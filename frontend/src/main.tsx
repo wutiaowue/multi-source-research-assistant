@@ -12,6 +12,13 @@ const sources = [
   { key: 'knowledge', name: '知识库', vendor: 'RAGFlow' },
 ] as const
 
+const researchExamples = [
+  { label: '梳理行业热点', question: '梳理近 30 天中国新能源汽车行业的主要动态，按时间列出关键事件，并分析它们对市场的影响。' },
+  { label: '对比竞品功能', question: '对比三款主流 AI 搜索产品的检索方式、引用能力和定价，用表格总结各自适合的场景。' },
+  { label: '分析销售趋势', question: '根据业务数据库或我上传的销售表，分析最近一个完整季度的月度销售趋势和主要变化，列出关键数据。' },
+  { label: '提炼附件要点', question: '阅读我上传的文件，提炼主要结论、关键数据和待核实的问题，并整理成一份简短研报。' },
+]
+
 const HISTORY_KEY = 'research-assistant.conversations.v1'
 
 type Availability = Record<string, boolean>
@@ -322,6 +329,16 @@ function App() {
             </div>}
           </div>
           <div className="composer-area">
+            {turns.length === 0 && <div className="research-examples" role="group" aria-label="研究示例">
+              {researchExamples.map(({ label, question: example }) => (
+                <button key={label} type="button" disabled={busy} onClick={() => {
+                  setQuestion(example)
+                  textarea.current?.focus()
+                }}>
+                  {label} <span aria-hidden="true">↗</span>
+                </button>
+              ))}
+            </div>}
             <form className="composer" onSubmit={submit}>
               <label htmlFor="question" className="sr-only">研究问题</label>
               <textarea ref={textarea} id="question" value={question} rows={3} maxLength={6000} required
