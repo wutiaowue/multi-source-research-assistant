@@ -15,6 +15,7 @@ from tavily import TavilyClient
 
 from .config import Settings
 from .documents import read_attachment
+from .mineru_cloud import MinerUCloudError
 
 logger = logging.getLogger(__name__)
 attachments: ContextVar[dict[str, Path]] = ContextVar("attachments")
@@ -57,11 +58,15 @@ def build_agent(settings: Settings, checkpointer, *, model=None):
             if cached.exists():
                 text = cached.read_text(encoding="utf-8")
             else:
-                text = await read_attachment(path, structured)
+                text = await read_attachment(
+                    path, structured, filename=filename, mineru_token=settings.mineru_token,
+                )
                 cached.write_text(text, encoding="utf-8")
+        except MinerUCloudError as exc:
+            return str(exc)
         except Exception:
             logger.warning("Attachment parsing failed for format %s", path.suffix)
-            return "附件解析失败，请检查文件格式、内容及 MinerU 模型环境。"
+            return "附件读取失败，请检查文件格式和内容。"
         return text[:24000] + ("\n[内容超出读取上限]" if len(text) > 24000 else "")
 
     @tool

@@ -184,7 +184,9 @@ function App() {
             <div className="upload">
               <label htmlFor="files" className="field-label">附件</label>
               <input ref={fileInput} id="files" type="file" multiple disabled={busy}
+                aria-describedby="cloud-attachment-note"
                 accept=".pdf,.doc,.docx,.xlsx,.md,.txt" onChange={(event) => setFiles(Array.from(event.target.files ?? []))} />
+              <small id="cloud-attachment-note">PDF 和 Word 由 MinerU 云端解析。</small>
               {attachments.length > 0 && <small>会话附件：{attachments.join('、')}</small>}
             </div>
             {availability && !availability.deepseek && <p className="notice">配置 DeepSeek API 密钥后即可提交任务。</p>}

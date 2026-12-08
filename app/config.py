@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @dataclass(frozen=True)
 class Settings:
     deepseek_key: str
+    mineru_token: str
     tavily_key: str
     ragflow_url: str
     ragflow_key: str
@@ -25,6 +26,7 @@ class Settings:
         load_dotenv(ROOT / ".env")
         return cls(
             deepseek_key=os.getenv("DEEPSEEK_API_KEY", ""),
+            mineru_token=os.getenv("MINERU_API_TOKEN", "").strip(),
             tavily_key=os.getenv("TAVILY_API_KEY", ""),
             ragflow_url=os.getenv("RAGFLOW_API_URL", "").rstrip("/"),
             ragflow_key=os.getenv("RAGFLOW_API_KEY", ""),

@@ -2,12 +2,15 @@
 
 import argparse
 import asyncio
+import io
 import json
 import os
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
+import httpx
 import pandas as pd
 import uvicorn
 from docx import Document
@@ -15,6 +18,7 @@ from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from pypdf import PdfReader
+from reportlab.pdfgen.canvas import Canvas
 from tavily import TavilyClient
 
 from app.config import ROOT, Settings
@@ -36,7 +40,9 @@ class Model(FakeMessagesListChatModel):
             expected = {
                 "search_web": "公开样例",
                 "search_knowledge": "口径为国内零售",
-                "read_uploaded_file": "口径 173" if last.tool_call_id == "read-word" else "25",
+                "read_uploaded_file": {
+                    "read-word": "口径 173", "read-pdf": "PDF 527", "read-excel": "25",
+                }.get(last.tool_call_id),
                 "lookup_monthly_sales": "2400" if os.getenv("RESEARCH_TEST_MYSQL_PASSWORD") else None,
             }.get(last.name)
             if expected:
@@ -60,6 +66,7 @@ def factory(settings, checkpointer):
         call("search_knowledge", "retrieve", question="销量口径是什么？"),
         AIMessage(content="知识库测试结果"),
         call("read_uploaded_file", "read-word", filename="样例.docx"),
+        call("read_uploaded_file", "read-pdf", filename="扫描样例.pdf"),
         call("read_uploaded_file", "read-excel", filename="销量.xlsx"),
         AIMessage(content="# 联调样例研报\n\n统计口径见附件。\n\n| 月份 | 销量 |\n|---|---:|\n| 10 月 | 42 |"),
         AIMessage(content="# 追问结果\n\n已复核。"),
@@ -87,6 +94,7 @@ def make_app():
     settings = replace(
         Settings.load(), deepseek_key="fixture", tavily_key="fixture",
         ragflow_key="fixture", ragflow_url="http://fixture.invalid",
+        mineru_token="mineru-fixture",
         mysql_port=int(os.getenv("RESEARCH_TEST_MYSQL_PORT", "3307")),
         mysql_user=os.getenv("RESEARCH_TEST_MYSQL_USER", "research_reader"),
         mysql_password=os.getenv("RESEARCH_TEST_MYSQL_PASSWORD", ""),
@@ -101,17 +109,70 @@ def make_fixtures():
     word.add_paragraph("新能源汽车月度简报")
     word.add_table(rows=1, cols=1).cell(0, 0).text = "口径 173"
     word.save(TEST_ROOT / "样例.docx")
+    pdf = Canvas(str(TEST_ROOT / "扫描样例.pdf"))
+    pdf.drawString(48, 720, "PDF 527")
+    pdf.save()
     pd.DataFrame({"销量": [17, 25]}).to_excel(TEST_ROOT / "销量.xlsx", index=False)
+
+
+def mineru_test_transport():
+    uploads = {}
+    polls = {}
+
+    def respond(request):
+        if request.url.host == "mineru.net":
+            assert request.headers["Authorization"] == "Bearer mineru-fixture"
+        else:
+            assert "Authorization" not in request.headers
+        if request.url.path == "/api/v4/file-urls/batch":
+            assert request.method == "POST"
+            body = json.loads(request.content)
+            assert body["model_version"] == "vlm"
+            file, = body["files"]
+            filename = file["name"]
+            assert filename in {"样例.docx", "扫描样例.pdf"}
+            assert bool(file.get("is_ocr")) == filename.endswith(".pdf")
+            batch = f"batch-{len(uploads)}"
+            uploads[batch] = filename
+            return httpx.Response(200, json={"code": 0, "data": {
+                "batch_id": batch, "file_urls": [f"https://storage.example/{batch}"],
+            }})
+        batch = request.url.path.rsplit("/", 1)[-1]
+        filename = uploads[batch]
+        if request.url.host == "storage.example":
+            assert request.method == "PUT" and "Content-Type" not in request.headers
+            assert request.content == (TEST_ROOT / filename).read_bytes()
+            polls[batch] = 0
+            return httpx.Response(200)
+        if request.url.host == "mineru.net":
+            assert request.method == "GET"
+            assert request.url.path == f"/api/v4/extract-results/batch/{batch}"
+            polls[batch] += 1
+            item = {"state": "running"} if polls[batch] == 1 else {
+                "state": "done", "full_zip_url": f"https://cdn.example/{batch}",
+            }
+            return httpx.Response(200, json={"code": 0, "data": {"extract_result": [item]}})
+        assert request.url.host == "cdn.example" and polls[batch] == 2
+        text = "口径 173" if filename.endswith(".docx") else "PDF 527"
+        output = io.BytesIO()
+        with ZipFile(output, "w") as archive:
+            archive.writestr("result/full.md", f"# {text}")
+            archive.writestr("result/document_content_list.json", json.dumps(
+                [{"type": "text", "text": text, "page_idx": 0}], ensure_ascii=False
+            ))
+        return httpx.Response(200, content=output.getvalue())
+
+    return httpx.MockTransport(respond)
 
 
 def run_api():
     with TestClient(make_app()) as client:
         assert client.get("/api/health").json()["services"]["deepseek"]
-        with (TEST_ROOT / "样例.docx").open("rb") as word, (TEST_ROOT / "销量.xlsx").open("rb") as excel:
-            response = client.post(
-                "/api/tasks", data={"question": "生成样例研报", "sources": ["web", "database", "knowledge"]},
-                files=[("files", ("样例.docx", word)), ("files", ("销量.xlsx", excel))],
-            )
+        response = client.post(
+            "/api/tasks", data={"question": "生成样例研报", "sources": ["web", "database", "knowledge"]},
+            files=[("files", (name, (TEST_ROOT / name).read_bytes()))
+                   for name in ("样例.docx", "扫描样例.pdf", "销量.xlsx")],
+        )
         assert response.status_code == 202, response.text
         task = response.json()
         with client.websocket_connect(f"/ws/{task['id']}") as ws:
@@ -130,6 +191,8 @@ def run_api():
         assert "联调样例研报" in text and "42" in text
         structure = pdf_path.parents[1] / "uploads" / task["id"] / "0.docx.structure.json"
         assert "口径 173" in json.dumps(json.loads(structure.read_text(encoding="utf-8")), ensure_ascii=False)
+        pdf_structure = structure.with_name("1.pdf.structure.json")
+        assert json.loads(pdf_structure.read_text(encoding="utf-8"))[0]["page_idx"] == 0
         follow_up = client.post("/api/tasks", data={"question": "请复核", "session_id": task["session_id"]})
         assert follow_up.status_code == 202, follow_up.text
         follow_up_task = follow_up.json()
@@ -144,7 +207,7 @@ def run_api():
         assert client.get(f"/api/tasks/{cancel['id']}/files/report.pdf").status_code == 404
         bad_upload = client.post("/api/tasks", data={"question": "无效附件"}, files={"files": ("bad.exe", b"data")})
         assert bad_upload.status_code == 422
-        print("PASS: Three specialist delegations, DOCX and Excel input, WebSocket, both downloads, follow-up and cancellation")
+        print("PASS: Three specialists, MinerU Cloud DOCX/PDF, Excel, WebSocket, both downloads, follow-up and cancellation")
 
 
 if __name__ == "__main__":
@@ -153,7 +216,12 @@ if __name__ == "__main__":
     args.add_argument("--port", type=int, default=8000)
     options = args.parse_args()
     make_fixtures()
+    async_client = httpx.AsyncClient
+    mineru_transport = mineru_test_transport()
     with (
+        patch("app.mineru_cloud.AsyncClient", side_effect=lambda **kwargs: async_client(
+            transport=mineru_transport, **kwargs
+        )),
         patch.object(TavilyClient, "search", return_value={"results": [{"title": "Fixture", "url": "https://example.org", "content": "公开样例"}]}),
         patch.object(TimedRAGFlow, "list_chats", return_value=[KnowledgeFixture()]),
     ):
