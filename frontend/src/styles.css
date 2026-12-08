@@ -39,7 +39,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .history .new-chat.ant-btn { height: 42px; justify-content: flex-start; border-color: #d2ded3; color: var(--accent); font-weight: 640; padding-inline: 12px; }
 .plus { font-size: 17px; line-height: 1; }
 .history-list { min-height: 0; overflow-y: auto; margin-top: 25px; }
-.history-list h2 { margin: 0 12px 10px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.history-list h2 { margin: 0 12px 10px; color: var(--muted); font-size: 15px; font-weight: 650; }
 .history-toggle { display: none; }
 .history-item {
   display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px;
