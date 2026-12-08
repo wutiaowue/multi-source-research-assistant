@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -14,6 +15,7 @@ from .mineru_cloud import parse_document
 
 ATTACHMENT_TYPES = {".pdf", ".doc", ".docx", ".xlsx", ".md", ".txt"}
 _MARKDOWN = MarkdownIt("commonmark").enable("table")
+_REPORT_FIELD = re.compile(r"^ {0,3}\*\*[^*\n]+?(?:\*\*[ \t]*[：:]|[：:]\*\*)")
 _FONT = "ResearchReportCJK"
 
 
@@ -62,6 +64,27 @@ def read_workbook(path: Path) -> str:
                 f"{frame.head(20).to_csv(index=False)}\n{summary}"
             )
     return "\n\n".join(sections)
+
+
+def format_report_markdown(markdown: str) -> str:
+    """Separate report metadata fields while preserving Markdown in the body."""
+    lines = markdown.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    title_seen = False
+    for token in _MARKDOWN.parse("\n".join(lines)):
+        if token.level != 0:
+            continue
+        if token.type == "heading_open":
+            if title_seen:
+                break
+            title_seen = True
+        elif title_seen and token.type == "hr":
+            break
+        elif title_seen and token.type == "paragraph_open" and token.map:
+            start, end = token.map
+            for index in range(start + 1, end):
+                if _REPORT_FIELD.match(lines[index]):
+                    lines[index] = "\n" + lines[index]
+    return "\n".join(lines)
 
 
 def _inline_text(token) -> str:

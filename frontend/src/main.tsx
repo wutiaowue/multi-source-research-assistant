@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { remarkReportFields } from './report-format'
 import './styles.css'
 
 const sources = [
@@ -420,7 +421,7 @@ function App() {
                 {file.endsWith('.pdf') ? 'PDF ↓' : 'Markdown ↓'}</a>)}
             </nav>}
           </div>
-          {report ? <div className="markdown" key={report.id}><Markdown remarkPlugins={[remarkGfm]}>{report.markdown}</Markdown></div>
+          {report ? <div className="markdown" key={report.id}><Markdown remarkPlugins={[remarkGfm, remarkReportFields]}>{report.markdown}</Markdown></div>
             : <div className="empty-report"><span className="document-icon" aria-hidden>▤</span><p>生成的研报会显示在这里</p></div>}
         </aside>
       </main>

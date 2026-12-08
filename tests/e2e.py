@@ -68,7 +68,17 @@ def factory(settings, checkpointer):
         call("read_uploaded_file", "read-word", filename="样例.docx"),
         call("read_uploaded_file", "read-pdf", filename="扫描样例.pdf"),
         call("read_uploaded_file", "read-excel", filename="销量.xlsx"),
-        AIMessage(content="# 联调样例研报\n\n统计口径见附件。\n\n| 月份 | 销量 |\n|---|---:|\n| 10 月 | 42 |"),
+        AIMessage(content=(
+            "# 联调样例研报\n\n"
+            "**资料来源**：公开资料、业务数据库、知识库\n"
+            "**统计口径：** 国内零售，详见附件。\n"
+            "**重要局限（请先阅读）**：联调样例。\n"
+            "- 只展示一个月的数据。\n\n"
+            "## 核心结论\n\n"
+            "**销量**：见下表。\n"
+            "**口径**：与附件一致。\n\n"
+            "| 月份 | 销量 |\n|---|---:|\n| 10 月 | 42 |"
+        )),
         AIMessage(content="# 追问结果\n\n已复核。"),
     ]
     return build_agent(settings, checkpointer, model=Model(responses=responses))
@@ -188,6 +198,15 @@ def run_api():
         pdf = client.get(f"/api/tasks/{task['id']}/files/report.pdf")
         assert markdown.status_code == pdf.status_code == 200
         assert "42" in markdown.text and pdf.content.startswith(b"%PDF-")
+        exported = markdown.text.replace("\r\n", "\n")
+        assert exported == task["markdown"]
+        assert (
+            "**资料来源**：公开资料、业务数据库、知识库\n\n"
+            "**统计口径：** 国内零售，详见附件。\n\n"
+            "**重要局限（请先阅读）**：联调样例。\n"
+            "- 只展示一个月的数据。"
+        ) in exported
+        assert "**销量**：见下表。\n**口径**：与附件一致。" in exported
         pdf_path = TEST_ROOT / "data" / task["session_id"] / task["id"] / "report.pdf"
         page = PdfReader(pdf_path).pages[0]
         text = page.extract_text()

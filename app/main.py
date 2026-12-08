@@ -15,7 +15,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
 from .config import ROOT, Settings
-from .documents import ATTACHMENT_TYPES, write_report_pdf
+from .documents import ATTACHMENT_TYPES, format_report_markdown, write_report_pdf
 from .research import SOURCE_LABELS, active_sources, attachments, build_agent
 
 logger = logging.getLogger(__name__)
@@ -116,6 +116,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
                             result = messages[-1].text
                 if not result.strip():
                     raise ValueError("模型未返回报告正文")
+                result = format_report_markdown(result)
                 task.publish("export", "正在生成 Markdown 和 PDF")
                 destination = data_dir / session.id / task.id
                 destination.mkdir(parents=True, exist_ok=True)
