@@ -326,7 +326,22 @@ function App() {
               <label htmlFor="question" className="sr-only">研究问题</label>
               <textarea ref={textarea} id="question" value={question} rows={3} maxLength={6000} required
                 placeholder={turns.length ? '继续追问，补充你的研究问题…' : '输入调研主题、时间范围或想回答的问题…'}
-                onChange={(event) => setQuestion(event.target.value)} disabled={busy} />
+                onChange={(event) => setQuestion(event.target.value)} disabled={busy}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
+                  if (event.altKey || event.metaKey) return
+                  const input = event.currentTarget
+                  if (event.ctrlKey) {
+                    event.preventDefault()
+                    const { selectionStart, selectionEnd, value, maxLength } = input
+                    if (value.length - (selectionEnd - selectionStart) >= maxLength) return
+                    input.setRangeText('\n', selectionStart, selectionEnd, 'end')
+                    setQuestion(input.value)
+                  } else if (!event.shiftKey) {
+                    event.preventDefault()
+                    if (!event.repeat) input.form?.requestSubmit()
+                  }
+                }} />
               {files.length > 0 && <ul className="selected-files" aria-label="已选择的附件">
                 {files.map((file, index) => <li key={`${file.name}-${index}`} title={file.name}>
                   <span>{file.name}</span>
