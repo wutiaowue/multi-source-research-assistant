@@ -1,0 +1,33 @@
+[project]
+name = "multi-source-research-assistant"
+version = "0.1.0"
+description = "多源研报助手"
+requires-python = "==3.13.14"
+dependencies = [
+    "deepagents==0.7.46",
+    "fastapi==0.165.2",
+    "langchain==1.5.2",
+    "langchain-core==1.9.2",
+    "langchain-deepseek==1.2.1",
+    "langgraph==1.2.25",
+    "markdown-it-py==4.3.0",
+    "mineru==4.3.0",
+    "mysql-connector-python==26.10.0",
+    "openpyxl==3.1.5",
+    "pandas==3.1.2",
+    "pydantic==2.14.4",
+    "python-dotenv==1.2.4",
+    "python-multipart==0.0.34",
+    "ragflow-sdk==1.1.0",
+    "reportlab==5.1.3",
+    "requests==2.34.2",
+    "tavily-python==0.8.5",
+    "uvicorn==0.56.0",
+    "websockets==17.4",
+]
+
+[dependency-groups]
+dev = ["httpx==0.29.0", "pypdf==7.3.0", "python-docx==1.2.0"]
+
+[tool.uv]
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]

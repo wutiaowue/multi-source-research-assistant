@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv/
+.integration-check/
+.uv-cache/
+.npm-cache/
+.pnpm-store/
+__pycache__/
+*.py[cod]
+node_modules/
+dist/
+workspace-data/
+playwright-report/
+test-results/

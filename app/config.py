@@ -1,0 +1,37 @@
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@dataclass(frozen=True)
+class Settings:
+    deepseek_key: str
+    tavily_key: str
+    ragflow_url: str
+    ragflow_key: str
+    ragflow_chat_id: str
+    mysql_host: str
+    mysql_port: int
+    mysql_user: str
+    mysql_password: str
+    mysql_database: str
+
+    @classmethod
+    def load(cls):
+        load_dotenv(ROOT / ".env")
+        return cls(
+            deepseek_key=os.getenv("DEEPSEEK_API_KEY", ""),
+            tavily_key=os.getenv("TAVILY_API_KEY", ""),
+            ragflow_url=os.getenv("RAGFLOW_API_URL", "").rstrip("/"),
+            ragflow_key=os.getenv("RAGFLOW_API_KEY", ""),
+            ragflow_chat_id=os.getenv("RAGFLOW_CHAT_ID", ""),
+            mysql_host=os.getenv("MYSQL_HOST", "127.0.0.1"),
+            mysql_port=int(os.getenv("MYSQL_PORT", "3307")),
+            mysql_user=os.getenv("MYSQL_USER", "research_reader"),
+            mysql_password=os.getenv("MYSQL_PASSWORD", ""),
+            mysql_database=os.getenv("MYSQL_DATABASE", "research"),
+        )

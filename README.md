@@ -1,0 +1,52 @@
+# 多源研报助手
+
+## 开发初衷
+
+做行业调研时，资料经常散落在网页、业务数据库、知识库和手头的附件里。读扫描件和长文档、核对表格里的数字、整理口径，再把材料写成能分享的报告，这些步骤都要在不同工具中完成。多源研报助手把这些工作放进一个任务。输入调研问题、选择资料来源并上传附件，即可查看执行进度、追问已有结论，并下载 Markdown 或 PDF 研报。
+
+## 首版功能
+
+- 一个主智能体按需调度三个专家，分别使用 Tavily、MySQL 和 RAGFlow。
+- MinerU 读取 PDF、DOC 和 DOCX，pandas 分析 XLSX。Markdown 和 TXT 以文本读取。
+- WebSocket 推送进度。可在同一会话追问、取消当前任务和下载两种格式的报告。
+- 会话和任务状态保存在进程内，附件、解析结果和报告保存在本地 `workspace-data/`。首版用于本地单用户运行。
+
+## 本地启动
+
+项目的后端锁文件面向 Windows x64。准备 Python `3.13.14`、uv `0.13.13`、Node.js `24.23.0` 和 pnpm `12.26.0`。
+
+```powershell
+Copy-Item .env.example .env
+uv sync --locked
+```
+
+在 `.env` 填写 `DEEPSEEK_API_KEY` 才能运行研搜。按需配置 `TAVILY_API_KEY`、RAGFlow 地址与密钥，以及 MySQL 连接信息。`RAGFLOW_CHAT_ID` 可用于指定知识库聊天助手，留空时使用列表中第一个可用助手。
+
+数据库专家查询 `monthly_sales`。使用管理员账号执行 [`sql/schema.sql`](sql/schema.sql) 可以建立演示表，再为项目使用的账号授予该表的 `SELECT` 权限。演示数据用于走通流程。
+
+在两个终端分别启动后端和前端。
+
+```powershell
+uv run --locked uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+```powershell
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+打开 `http://127.0.0.1:5173`。MinerU 首次解析 PDF 可能需要下载模型文件。
+
+如果后端端口被占用，可以用 `--port` 指定其他端口，并在启动 Vite 的终端将 `RESEARCH_BACKEND_PORT` 设置为同一端口。
+
+## 验证
+
+```powershell
+uv run --locked python -m tests.e2e
+cd frontend
+pnpm typecheck
+pnpm build
+```
+
+集成测试使用脚本模型和 Tavily、RAGFlow 测试数据，覆盖智能体委派、附件解析、进度、追问、取消和报告下载。
