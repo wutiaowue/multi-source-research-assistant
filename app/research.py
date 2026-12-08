@@ -33,9 +33,6 @@ class TimedRAGFlow(RAGFlow):
             headers=self.authorization_header, timeout=30,
         )
 
-    def delete(self, path, json):
-        return requests.delete(self.api_url + path, json=json, headers=self.authorization_header, timeout=15)
-
 
 def build_agent(settings: Settings, checkpointer, *, model=None):
     if model is None:
@@ -122,16 +119,18 @@ def build_agent(settings: Settings, checkpointer, *, model=None):
         chats = client.list_chats(id=settings.ragflow_chat_id or None)
         if not chats:
             return {"error": "未找到可用的 RAGFlow 聊天助手。"}
-        chat = chats[0]
-        session = chat.create_session("Multi-source research")
-        try:
-            answer = next(session.ask(question=question, stream=False))
-            return {"answer": answer.content, "references": getattr(answer, "reference", None)}
-        finally:
-            try:
-                chat.delete_sessions([session.id])
-            except Exception:
-                logger.warning("RAGFlow session cleanup failed")
+        response = client.post("/chat/completions", json={
+            "chat_id": chats[0].id,
+            "messages": [{"role": "user", "content": question}],
+            "store_history_messages": False,
+            "stream": False,
+        })
+        response.raise_for_status()
+        result = response.json()
+        if result["code"] != 0:
+            raise RuntimeError(f"RAGFlow chat completion failed (code {result['code']})")
+        data = result["data"]
+        return {"answer": data["answer"], "references": data.get("reference")}
 
     @tool
     async def search_knowledge(question: str) -> str:

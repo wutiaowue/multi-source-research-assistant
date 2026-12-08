@@ -76,17 +76,19 @@ def factory(settings, checkpointer):
 
 class KnowledgeFixture:
     id = "fixture"
-    content = "口径为国内零售。"
-    reference = []
 
-    def create_session(self, _name):
-        return self
-
-    def ask(self, **_options):
-        yield self
-
-    def delete_sessions(self, _ids):
-        pass
+    @staticmethod
+    def complete(path, *, json):
+        assert path == "/chat/completions"
+        assert json == {
+            "chat_id": "fixture",
+            "messages": [{"role": "user", "content": "销量口径是什么？"}],
+            "store_history_messages": False,
+            "stream": False,
+        }
+        return httpx.Response(200, request=httpx.Request("POST", "http://fixture.invalid"), json={
+            "code": 0, "data": {"answer": "口径为国内零售。", "reference": {"chunks": []}},
+        })
 
 
 def make_app():
@@ -224,6 +226,7 @@ if __name__ == "__main__":
         )),
         patch.object(TavilyClient, "search", return_value={"results": [{"title": "Fixture", "url": "https://example.org", "content": "公开样例"}]}),
         patch.object(TimedRAGFlow, "list_chats", return_value=[KnowledgeFixture()]),
+        patch.object(TimedRAGFlow, "post", side_effect=KnowledgeFixture.complete),
     ):
         if options.serve:
             uvicorn.run(make_app(), host="127.0.0.1", port=options.port, log_level="warning")
