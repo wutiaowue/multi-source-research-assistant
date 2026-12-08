@@ -189,8 +189,15 @@ def run_api():
         assert markdown.status_code == pdf.status_code == 200
         assert "42" in markdown.text and pdf.content.startswith(b"%PDF-")
         pdf_path = TEST_ROOT / "data" / task["session_id"] / task["id"] / "report.pdf"
-        text = PdfReader(pdf_path).pages[0].extract_text()
+        page = PdfReader(pdf_path).pages[0]
+        text = page.extract_text()
         assert "联调样例研报" in text and "42" in text
+        fonts = [ref.get_object() for ref in page["/Resources"]["/Font"].values()]
+        embedded_fonts = [
+            font for font in fonts
+            if "/FontDescriptor" in font and "/FontFile2" in font["/FontDescriptor"]
+        ]
+        assert embedded_fonts, "PDF must embed the font used for Chinese report text"
         structure = pdf_path.parents[1] / "uploads" / task["id"] / "0.docx.structure.json"
         assert "口径 173" in json.dumps(json.loads(structure.read_text(encoding="utf-8")), ensure_ascii=False)
         pdf_structure = structure.with_name("1.pdf.structure.json")

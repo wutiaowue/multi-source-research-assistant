@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -6,15 +7,28 @@ from markdown_it import MarkdownIt
 from reportlab.lib import colors
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.cidfonts import UnicodeCIDFont
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
 
 from .mineru_cloud import parse_document
 
 ATTACHMENT_TYPES = {".pdf", ".doc", ".docx", ".xlsx", ".md", ".txt"}
 _MARKDOWN = MarkdownIt("commonmark").enable("table")
-_FONT = "STSong-Light"
-pdfmetrics.registerFont(UnicodeCIDFont(_FONT))
+_FONT = "ResearchReportCJK"
+
+
+def _register_report_font():
+    if _FONT in pdfmetrics.getRegisteredFontNames():
+        return
+    windows_fonts = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+    for filename in ("msyh.ttc", "Deng.ttf", "simhei.ttf"):
+        font_file = windows_fonts / filename
+        if font_file.is_file():
+            pdfmetrics.registerFont(TTFont(_FONT, str(font_file)))
+            return
+    raise RuntimeError("导出 PDF 需要安装微软雅黑、等线或黑体中的一种中文字体。")
+
+
 _BODY = ParagraphStyle("正文", fontName=_FONT, fontSize=10.5, leading=17, wordWrap="CJK", spaceAfter=8)
 _HEADINGS = {
     f"h{level}": ParagraphStyle(
@@ -65,6 +79,7 @@ def _paragraph(text: str, style=_BODY):
 
 
 def write_report_pdf(markdown_file: Path, pdf_file: Path):
+    _register_report_font()
     content = markdown_file.read_text(encoding="utf-8")
     document = SimpleDocTemplate(str(pdf_file), title="多源研报", leftMargin=42, rightMargin=42)
     story = []

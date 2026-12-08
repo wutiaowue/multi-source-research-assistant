@@ -14,6 +14,7 @@
 ## 本地启动
 
 项目的后端锁文件面向 Windows x64。准备 Python `3.13.14`、uv `0.13.13`、Node.js `24.23.0` 和 pnpm `12.26.0`。
+PDF 导出需要微软雅黑、等线或黑体中的一种。导出时会将使用的字形嵌入 PDF。
 
 ```powershell
 Copy-Item .env.example .env
