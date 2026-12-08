@@ -36,7 +36,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开 `http://127.0.0.1:5173`。MinerU 首次解析 PDF 可能需要下载模型文件。
+打开 `http://127.0.0.1:5173`。PDF 使用 MinerU 的 Basic 模式，首次解析可能需要下载 OCR 和版面模型，默认保存在项目的 `.mineru/`。
 
 如果后端端口被占用，可以用 `--port` 指定其他端口，并在启动 Vite 的终端将 `RESEARCH_BACKEND_PORT` 设置为同一端口。
 

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -8,6 +9,8 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+
+from .config import ROOT
 
 ATTACHMENT_TYPES = {".pdf", ".doc", ".docx", ".xlsx", ".md", ".txt"}
 _MARKDOWN = MarkdownIt("commonmark").enable("table")
@@ -25,9 +28,10 @@ _HEADINGS = {
 async def read_attachment(path: Path, structured_path: Path) -> str:
     suffix = path.suffix.lower()
     if suffix in {".pdf", ".doc", ".docx"}:
+        os.environ.setdefault("MINERU_HOME", str(ROOT / ".mineru"))
         from mineru.parser import parse_async
 
-        tier = "standard" if suffix == ".pdf" else "flash"
+        tier = "basic" if suffix == ".pdf" else "flash"
         parsed = await parse_async(path, tier=tier, image_analysis=False)
         structured_path.write_text(parsed.to_json(), encoding="utf-8")
         return parsed.markdown()

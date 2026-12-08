@@ -6,6 +6,7 @@
 .uv-cache/
 .npm-cache/
 .pnpm-store/
+.mineru/
 __pycache__/
 *.py[cod]
 node_modules/
