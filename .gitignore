@@ -11,6 +11,7 @@ __pycache__/
 *.py[cod]
 node_modules/
 dist/
+dist-demo/
 workspace-data/
 playwright-report/
 test-results/

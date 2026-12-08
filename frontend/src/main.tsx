@@ -19,11 +19,15 @@ const researchExamples = [
   { label: '提炼附件要点', question: '阅读我上传的文件，提炼主要结论、关键数据和待核实的问题，并整理成一份简短研报。' },
 ]
 
-const HISTORY_KEY = 'research-assistant.conversations.v1'
+const demoMode = import.meta.env.MODE === 'demo'
+const HISTORY_KEY = demoMode ? 'research-assistant.demo.conversations.v1' : 'research-assistant.conversations.v1'
+const request = demoMode
+  ? async (path: string, options?: RequestInit) => (await import('./demo')).demoRequest(path, options)
+  : fetch
 
 type Availability = Record<string, boolean>
 type Status = 'queued' | 'running' | 'completed' | 'cancelled' | 'failed'
-type ResearchTask = {
+export type ResearchTask = {
   id: string
   session_id: string
   state: Status
@@ -79,7 +83,7 @@ function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdate: (tas
   useEffect(() => {
     const wsUrl = new URL(`/ws/${id}`, window.location.href)
     wsUrl.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const socket = new WebSocket(wsUrl)
+    const socket = demoMode ? undefined : new WebSocket(wsUrl)
     const controller = new AbortController()
     let timer: number | undefined
     let finished = false
@@ -92,23 +96,28 @@ function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdate: (tas
 
     async function poll() {
       try {
-        const result = await fetch(`/api/tasks/${id}`, { signal: controller.signal }).then(readResponse<ResearchTask>)
+        const result = await request(`/api/tasks/${id}`, { signal: controller.signal }).then(readResponse<ResearchTask>)
         receive(result)
       } catch (error) {
         if (controller.signal.aborted) return
         if (error instanceof RequestError && error.status === 404) {
-          receive({ ...task, state: 'failed', events: [...task.events, { kind: 'failed', message: '服务已重启，无法恢复这次执行。' }] })
+          const message = demoMode ? '页面已刷新，本次演示已结束。' : '服务已重启，无法恢复这次执行。'
+          receive({ ...task, state: 'failed', events: [...task.events, { kind: 'failed', message }] })
         }
       }
-      if (!controller.signal.aborted && !finished) timer = window.setTimeout(poll, 2500)
+      if (!controller.signal.aborted && !finished) timer = window.setTimeout(poll, demoMode ? 400 : 2500)
     }
 
-    socket.onmessage = (event) => receive(JSON.parse(event.data) as ResearchTask)
-    socket.onclose = () => { if (!controller.signal.aborted && !finished) void poll() }
+    if (socket) {
+      socket.onmessage = (event) => receive(JSON.parse(event.data) as ResearchTask)
+      socket.onclose = () => { if (!controller.signal.aborted && !finished) void poll() }
+    } else {
+      void poll()
+    }
     return () => {
       controller.abort()
       window.clearTimeout(timer)
-      socket.close()
+      socket?.close()
     }
   }, [id, onUpdate])
 
@@ -196,7 +205,7 @@ function App() {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetch('/api/health', { signal: controller.signal })
+    request('/api/health', { signal: controller.signal })
       .then(readResponse<{ services: Availability }>)
       .then(({ services }) => {
         setAvailability(services)
@@ -235,7 +244,7 @@ function App() {
     files.forEach((file) => body.append('files', file))
     if (conversation) body.append('session_id', conversation.id)
     try {
-      const result = await fetch('/api/tasks', { method: 'POST', body }).then(readResponse<ResearchTask>)
+      const result = await request('/api/tasks', { method: 'POST', body }).then(readResponse<ResearchTask>)
       const turn = { question: prompt, attachments: files.map((file) => file.name), task: result }
       setHistory((current) => {
         const previous = current.conversations.find((item) => item.id === result.session_id)
@@ -265,7 +274,7 @@ function App() {
     setCancelling(true)
     setError('')
     try {
-      const result = await fetch(`/api/tasks/${task.id}/cancel`, { method: 'POST' }).then(readResponse<ResearchTask>)
+      const result = await request(`/api/tasks/${task.id}/cancel`, { method: 'POST' }).then(readResponse<ResearchTask>)
       updateTask(result)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '取消失败')
@@ -291,10 +300,10 @@ function App() {
         <div className="brand"><span className="mark" aria-hidden>◈</span> 多源研报助手</div>
         <span className="connection" role="status">
           <span className={availability ? 'connected dot' : 'dot'} aria-hidden />
-          {availability ? '后端已连接' : '等待后端'}
+          {demoMode ? '在线演示 · 样例数据' : availability ? '后端已连接' : '等待后端'}
         </span>
       </header>
-      <main className="workspace">
+      <main className={demoMode ? 'workspace demo-workspace' : 'workspace'}>
         <aside className="history" aria-label="会话管理">
           <div className="history-actions">
             <Button className="new-chat" onClick={() => selectConversation(null)} disabled={submitting} block>
@@ -374,7 +383,7 @@ function App() {
                     event.target.value = ''
                   }} />
                 <button type="button" className="attachment-button" onClick={() => fileInput.current?.click()}
-                  disabled={busy} title="PDF 和 Word 由 MinerU 云端解析"><span aria-hidden>＋</span> 附件</button>
+                  disabled={busy} title={demoMode ? '演示仅在浏览器中展示文件名' : 'PDF 和 Word 由 MinerU 云端解析'}><span aria-hidden>＋</span> 附件</button>
                 <fieldset className="sources" disabled={busy}>
                   <legend className="sr-only">资料来源</legend>
                   {sources.map((source) => <label className="source" key={source.key}
@@ -403,7 +412,11 @@ function App() {
           <div className="report-header">
             <h2 id="report-title"><span className="report-heading-icon" aria-hidden>▤</span> 研报预览</h2>
             {report && <nav className="downloads" aria-label="下载报告">
-              {report.files.map((file) => <a href={`/api/tasks/${report.id}/files/${file}?session_id=${report.session_id}`} key={file}>
+              {demoMode ? <>
+                <a href={`data:text/markdown;charset=utf-8,${encodeURIComponent(report.markdown)}`}
+                  download="样例研报.md">Markdown ↓</a>
+                <button type="button" onClick={() => window.print()}>另存为 PDF</button>
+              </> : report.files.map((file) => <a href={`/api/tasks/${report.id}/files/${file}?session_id=${report.session_id}`} key={file}>
                 {file.endsWith('.pdf') ? 'PDF ↓' : 'Markdown ↓'}</a>)}
             </nav>}
           </div>

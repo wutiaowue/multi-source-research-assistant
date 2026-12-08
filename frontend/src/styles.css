@@ -69,7 +69,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .chat-markdown { margin-top: 6px; color: var(--ink); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
 .chat-markdown p { margin: 0 0 8px; }
 .report-link { color: var(--accent); padding: 4px 0; font-size: 13px; font-weight: 650; }
-.report-link:hover, .downloads a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.report-link:hover, .downloads a:hover, .downloads button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .progress-box { margin: 7px 0 9px; padding: 10px 13px; border-left: 2px solid #c3d8ca; background: #f4f8f3; }
 .progress-label { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 13px; font-weight: 670; }
 .progress-box p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
@@ -149,4 +149,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .composer-actions { gap: 6px; }
   .source, .attachment-button { padding-inline: 5px; font-size: 11px; }
   .send.ant-btn { width: 32px; height: 32px; }
+}
+
+@media print {
+  body:has(.demo-workspace) { min-width: 0; background: white; }
+  body:has(.demo-workspace) .masthead, .demo-workspace > :not(.report), .demo-workspace .report-header { display: none; }
+  .demo-workspace { display: block; height: auto; }
+  .demo-workspace .report { display: block; border: 0; background: white; }
+  .demo-workspace .markdown { overflow: visible; padding: 0; }
 }
