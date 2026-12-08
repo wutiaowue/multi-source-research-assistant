@@ -216,7 +216,13 @@ def run_api():
         assert client.get(f"/api/tasks/{cancel['id']}/files/report.pdf").status_code == 404
         bad_upload = client.post("/api/tasks", data={"question": "无效附件"}, files={"files": ("bad.exe", b"data")})
         assert bad_upload.status_code == 422
-        print("PASS: Three specialists, MinerU Cloud DOCX/PDF, Excel, WebSocket, both downloads, follow-up and cancellation")
+    with TestClient(make_app()) as restarted:
+        path = f"/api/tasks/{task['id']}/files"
+        for filename in ("report.md", "report.pdf"):
+            assert restarted.get(f"{path}/{filename}", params={"session_id": task["session_id"]}).status_code == 200
+            assert restarted.get(f"{path}/{filename}", params={"session_id": cancel["session_id"]}).status_code == 404
+        assert restarted.get(f"{path}/0.docx", params={"session_id": task["session_id"]}).status_code == 404
+    print("PASS: Three specialists, attachments, WebSocket, report downloads after restart, follow-up and cancellation")
 
 
 if __name__ == "__main__":

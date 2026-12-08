@@ -9,7 +9,7 @@
 - 一个主智能体按需调度三个专家，分别使用 Tavily、MySQL 和 RAGFlow。
 - MinerU 云端读取 PDF、DOC 和 DOCX，pandas 分析 XLSX。Markdown 和 TXT 以文本读取。
 - WebSocket 推送进度。可在同一会话追问、取消当前任务和下载两种格式的报告。
-- 会话和任务状态保存在进程内，附件、解析结果和报告保存在本地 `workspace-data/`。首版用于本地单用户运行。
+- 会话历史保存在当前浏览器。后端重启后仍能查看历史对话和下载已有研报，续问需要新建会话。附件、解析结果和报告保存在本地 `workspace-data/`。
 
 ## 本地启动
 

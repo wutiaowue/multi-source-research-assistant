@@ -241,11 +241,20 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             pass
 
     @app.get("/api/tasks/{task_id}/files/{filename}")
-    def download(task_id: str, filename: str):
-        task = get_task(task_id)
-        if task.state != "completed" or filename not in REPORT_FILES:
+    def download(task_id: str, filename: str, session_id: str | None = None):
+        if filename not in REPORT_FILES:
             raise HTTPException(404, "报告文件不存在")
-        return FileResponse(data_dir / task.session_id / task.id / filename, filename=filename)
+        task = tasks.get(task_id)
+        if task:
+            if task.state != "completed":
+                raise HTTPException(404, "报告文件不存在")
+            session_id = task.session_id
+        if not re.fullmatch(r"[0-9a-f]{32}", task_id) or not re.fullmatch(r"[0-9a-f]{32}", session_id or ""):
+            raise HTTPException(404, "报告文件不存在")
+        folder = data_dir / session_id / task_id
+        if not all((folder / name).is_file() for name in REPORT_FILES):
+            raise HTTPException(404, "报告文件不存在")
+        return FileResponse(folder / filename, filename=filename)
 
     return app
 
