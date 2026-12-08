@@ -47,6 +47,10 @@ const samples = {
 
 const tasks = new Map<string, { started: number; task: ResearchTask; result: string; sourceSummary: string }>()
 
+function demoId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
 function startTask(body: FormData) {
   const prompt = String(body.get('question') ?? '')
   const previousSession = body.get('session_id')
@@ -58,8 +62,8 @@ function startTask(body: FormData) {
     .map(([, label]) => label)
   const sourceSummary = chosenSources.join('、') || '未选择'
   const task: ResearchTask = {
-    id: crypto.randomUUID(),
-    session_id: typeof previousSession === 'string' ? previousSession : crypto.randomUUID(),
+    id: demoId(),
+    session_id: typeof previousSession === 'string' ? previousSession : demoId(),
     state: 'queued',
     events: [{ kind: 'queued', message: '正在准备演示任务' }],
     markdown: '',
