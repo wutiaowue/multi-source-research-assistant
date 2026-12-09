@@ -175,6 +175,23 @@ def _paragraph(text: str, style=_BODY):
     return Paragraph(escape(text).replace("\n", "<br/>"), style)
 
 
+class _ReportTable(LongTable):
+    def split(self, availWidth, availHeight):
+        # Let ReportLab retry on a fresh page before splitting inside a row.
+        if self._frame._atTop:
+            return super().split(availWidth, availHeight)
+
+        split_in_row = self.splitInRow
+        self.splitInRow = 0
+        try:
+            parts = super().split(availWidth, availHeight)
+        finally:
+            self.splitInRow = split_in_row
+        for part in parts:
+            part.splitInRow = split_in_row
+        return parts
+
+
 def write_report_pdf(markdown_file: Path, pdf_file: Path, links: set[str] | None = None):
     _register_report_font()
     content = markdown_file.read_text(encoding="utf-8")
@@ -198,7 +215,7 @@ def write_report_pdf(markdown_file: Path, pdf_file: Path, links: set[str] | None
                 table_rows.append([])
             case "table_close":
                 widths = [document.width / len(table_rows[0])] * len(table_rows[0])
-                table = LongTable(table_rows, colWidths=widths, repeatRows=1, splitInRow=1)
+                table = _ReportTable(table_rows, colWidths=widths, repeatRows=1, splitInRow=1)
                 table.setStyle(TableStyle([
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8f0ed")),
                     ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#cbd6d1")),
