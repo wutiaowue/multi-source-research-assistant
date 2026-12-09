@@ -423,9 +423,10 @@ function App() {
           </div>
           {report ? <div className="markdown" key={report.id}><Markdown remarkPlugins={[remarkGfm, remarkReportFields]}
             components={{ a: ({ node, children, ...props }) => {
-              const citation = typeof children === 'string' && /^证据 \d+ · /.test(children)
-              return <a {...props} target={citation ? '_blank' : undefined}
-                rel={citation ? 'noopener noreferrer' : undefined}>{children}</a>
+              const citation = typeof children === 'string' ? /^(证据 \d+) · /.exec(children) : null
+              if (!citation) return <a {...props}>{children}</a>
+              return <a {...props} className="evidence-link" target="_blank" rel="noopener noreferrer"
+                aria-label={citation.input} title={citation.input}>{citation[1]}</a>
             } }}>{report.markdown}</Markdown></div>
             : <div className="empty-report"><span className="document-icon" aria-hidden>▤</span><p>生成的研报会显示在这里</p></div>}
         </aside>

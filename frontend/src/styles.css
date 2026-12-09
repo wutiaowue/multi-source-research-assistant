@@ -121,6 +121,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .markdown p, .markdown ul, .markdown ol, .markdown blockquote { margin: 0 0 .8em; }
 .markdown ul, .markdown ol, .chat-markdown ul, .chat-markdown ol { padding-left: 1.5em; list-style: revert; }
 .markdown a, .chat-markdown a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.markdown .evidence-link {
+  display: inline-block; margin: 2px 3px; padding: 0 3px; border: 1px solid var(--line);
+  border-radius: 5px; background: var(--side); font-size: 11px; line-height: 1.5; white-space: nowrap;
+  text-underline-offset: 2px;
+}
+.markdown .evidence-link:hover { border-color: var(--accent); }
 .markdown table { border-collapse: collapse; margin: 12px 0; width: 100%; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
 .markdown th { background: #eaf0e8; }
