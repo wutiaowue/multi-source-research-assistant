@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
     server: {
       host: '127.0.0.1',
       proxy: {
-        '/api': `http://127.0.0.1:${port}`,
+        '/api': { target: `http://127.0.0.1:${port}`, changeOrigin: false },
         '/ws': { target: `ws://127.0.0.1:${port}`, ws: true },
       },
     },

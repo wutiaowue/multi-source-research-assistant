@@ -47,6 +47,12 @@ class Model(FakeMessagesListChatModel):
             }.get(last.name)
             if expected:
                 assert expected in last.text, f"{last.name} did not return fixture data"
+            if last.name == "search_web":
+                assert "[[E1]]" in last.text
+            if last.tool_call_id == "read-pdf":
+                assert "[[E2]] 第 2 页" in last.text
+            if last.tool_call_id == "read-excel":
+                assert "第 3 行 [[E5]]" in last.text, last.text
         return self._generate(messages, stop, **kwargs)
 
 
@@ -58,7 +64,7 @@ def factory(settings, checkpointer):
     responses = [
         call("task", "delegate", description="查询公开信息", subagent_type="web-research"),
         call("search_web", "search", query="示例月报"),
-        AIMessage(content="公开资料测试结果"),
+        AIMessage(content="公开资料测试结果 [[E1]]"),
         call("task", "ask-db", description="查询 2026 年 10 月销量", subagent_type="database-research"),
         call("lookup_monthly_sales", "query", start_month="2026-10", end_month="2026-10"),
         AIMessage(content="业务表格测试结果"),
@@ -77,9 +83,10 @@ def factory(settings, checkpointer):
             "## 核心结论\n\n"
             "**销量**：见下表。\n"
             "**口径**：与附件一致。\n\n"
+            "公开资料 [[E1]]、扫描件 [[E2]]、原始行 [[E5]]。未知编号 [[E999]]。\n\n"
             "| 月份 | 销量 |\n|---|---:|\n| 10 月 | 42 |"
         )),
-        AIMessage(content="# 追问结果\n\n已复核。"),
+        AIMessage(content="# 追问结果\n\n已复核。[[E2]]"),
     ]
     return build_agent(settings, checkpointer, model=Model(responses=responses))
 
@@ -122,9 +129,13 @@ def make_fixtures():
     word.add_table(rows=1, cols=1).cell(0, 0).text = "口径 173"
     word.save(TEST_ROOT / "样例.docx")
     pdf = Canvas(str(TEST_ROOT / "扫描样例.pdf"))
+    pdf.drawString(48, 720, "Cover")
+    pdf.showPage()
     pdf.drawString(48, 720, "PDF 527")
     pdf.save()
-    pd.DataFrame({"销量": [17, 25]}).to_excel(TEST_ROOT / "销量.xlsx", index=False)
+    pd.DataFrame({"销量": [17, None, 25], "备注": ["正常", "<样例>", "复核"]}).to_excel(
+        TEST_ROOT / "销量.xlsx", index=False, sheet_name="原始 销量&"
+    )
 
 
 def mineru_test_transport():
@@ -170,7 +181,7 @@ def mineru_test_transport():
         with ZipFile(output, "w") as archive:
             archive.writestr("result/full.md", f"# {text}")
             archive.writestr("result/document_content_list.json", json.dumps(
-                [{"type": "text", "text": text, "page_idx": 0}], ensure_ascii=False
+                [{"type": "text", "text": text, "page_idx": int(filename.endswith(".pdf"))}], ensure_ascii=False
             ))
         return httpx.Response(200, content=output.getvalue())
 
@@ -207,10 +218,28 @@ def run_api():
             "- 只展示一个月的数据。"
         ) in exported
         assert "**销量**：见下表。\n**口径**：与附件一致。" in exported
+        origin = f"http://testserver/api/evidence/{task['session_id']}/{task['id']}"
+        urls = [
+            "https://example.org",
+            f"{origin}/1.pdf#page=2",
+            f"{origin}/2.xlsx?sheet=%E5%8E%9F%E5%A7%8B+%E9%94%80%E9%87%8F%26&row=3",
+        ]
+        assert all(f"](<{url}>)" in exported for url in urls), exported
+        assert "[[E999]]" not in exported and "证据未核实" in exported
+        assert client.get(urls[1]).content == (TEST_ROOT / "扫描样例.pdf").read_bytes()
+        assert client.get(urls[1]).headers["content-disposition"].startswith("inline")
+        row_page = client.get(urls[2])
+        assert row_page.status_code == 200 and "第 3 行" in row_page.text and "&lt;样例&gt;" in row_page.text
+        assert client.get(urls[2].replace("row=3", "row=21")).status_code == 404
+        assert client.get(urls[2].replace("sheet=%E5%8E%9F%E5%A7%8B+%E9%94%80%E9%87%8F%26", "sheet=Missing")).status_code == 404
+        assert client.get(f"{origin}/1.pdf.structure.json").status_code == 404
+        assert client.get(f"{origin}/1.xlsx?sheet=Sheet1&row=2").status_code == 404
         pdf_path = TEST_ROOT / "data" / task["session_id"] / task["id"] / "report.pdf"
         page = PdfReader(pdf_path).pages[0]
         text = page.extract_text()
         assert "联调样例研报" in text and "42" in text
+        links = [ref.get_object()["/A"]["/URI"] for ref in page["/Annots"]]
+        assert set(links) == set(urls)
         fonts = [ref.get_object() for ref in page["/Resources"]["/Font"].values()]
         embedded_fonts = [
             font for font in fonts
@@ -220,7 +249,7 @@ def run_api():
         structure = pdf_path.parents[1] / "uploads" / task["id"] / "0.docx.structure.json"
         assert "口径 173" in json.dumps(json.loads(structure.read_text(encoding="utf-8")), ensure_ascii=False)
         pdf_structure = structure.with_name("1.pdf.structure.json")
-        assert json.loads(pdf_structure.read_text(encoding="utf-8"))[0]["page_idx"] == 0
+        assert json.loads(pdf_structure.read_text(encoding="utf-8"))[0]["page_idx"] == 1
         follow_up = client.post("/api/tasks", data={"question": "请复核", "session_id": task["session_id"]})
         assert follow_up.status_code == 202, follow_up.text
         follow_up_task = follow_up.json()
@@ -228,6 +257,7 @@ def run_api():
             while follow_up_task["state"] in {"queued", "running"}:
                 follow_up_task = ws.receive_json()
         assert follow_up_task["state"] == "completed" and "已复核" in follow_up_task["markdown"], follow_up_task
+        assert urls[1] in follow_up_task["markdown"]
         cancel = client.post("/api/tasks", data={"question": "取消测试"}).json()
         blocked = client.post("/api/tasks", data={"question": "并发追问", "session_id": cancel["session_id"]})
         assert blocked.status_code == 409
@@ -241,7 +271,8 @@ def run_api():
             assert restarted.get(f"{path}/{filename}", params={"session_id": task["session_id"]}).status_code == 200
             assert restarted.get(f"{path}/{filename}", params={"session_id": cancel["session_id"]}).status_code == 404
         assert restarted.get(f"{path}/0.docx", params={"session_id": task["session_id"]}).status_code == 404
-    print("PASS: Three specialists, attachments, WebSocket, report downloads after restart, follow-up and cancellation")
+        assert restarted.get(urls[1]).status_code == restarted.get(urls[2]).status_code == 200
+    print("PASS: Three specialists, uploads, WebSocket, web/PDF/Excel citations, report downloads, follow-up and cancellation")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,55 @@
+import re
+from contextvars import ContextVar
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+
+current_evidence: ContextVar["Evidence"] = ContextVar("current_evidence")
+_CITATION = re.compile(r"\[\[(E[0-9]+)\]\]")
+
+
+def web_url(value: str) -> bool:
+    if not value or re.search(r"[\s\x00-\x1f\x7f<>\\]", value):
+        return False
+    try:
+        parts = urlsplit(value)
+        return parts.scheme in {"http", "https"} and bool(parts.hostname) and parts.username is None
+    except ValueError:
+        return False
+
+
+class Evidence:
+    def __init__(self):
+        self.entries: dict[str, tuple[str, str]] = {}
+        self.ids: dict[str, str] = {}
+
+    def add(self, url: str, label: str) -> str:
+        key = self.ids.get(url)
+        if key is None:
+            key = f"E{len(self.entries) + 1}"
+            self.entries[key] = (url, label)
+            self.ids[url] = key
+        return f"[[{key}]]"
+
+    def resolve(self, markdown: str, base_url: str) -> tuple[str, set[str]]:
+        links = set()
+
+        def replace(match: re.Match) -> str:
+            key = match[1]
+            if key not in self.entries:
+                return "（证据未核实）"
+            url, label = self.entries[key]
+            if url.startswith("/"):
+                url = base_url.rstrip("/") + url
+            links.add(url)
+            return f"[证据 {key[1:]} · {label}](<{url}>)"
+
+        return _CITATION.sub(replace, markdown), links
+
+
+def cite_attachment(path: Path, *, page: int = 0, sheet: str = "", row: int = 0) -> str:
+    session_id, _, upload_id, filename = path.parts[-4:]
+    url = f"/api/evidence/{session_id}/{upload_id}/{filename}"
+    if page:
+        return current_evidence.get().add(f"{url}#page={page}", f"PDF 第 {page} 页")
+    query = urlencode({"sheet": sheet, "row": row})
+    return current_evidence.get().add(f"{url}?{query}", f"Excel 第 {row} 行")

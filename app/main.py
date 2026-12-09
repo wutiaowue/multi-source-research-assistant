@@ -4,18 +4,20 @@ import re
 import shutil
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from html import escape
 from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
 from .config import ROOT, Settings
-from .documents import ATTACHMENT_TYPES, format_report_markdown, write_report_pdf
+from .documents import ATTACHMENT_TYPES, format_report_markdown, workbook_rows, write_report_pdf
+from .evidence import Evidence, current_evidence
 from .research import SOURCE_LABELS, active_sources, attachments, build_agent
 
 logger = logging.getLogger(__name__)
@@ -23,6 +25,7 @@ MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_FILES = 8
 FINAL_STATES = {"completed", "cancelled", "failed"}
 REPORT_FILES = {"report.md", "report.pdf"}
+IDENTIFIER = re.compile(r"[0-9a-f]{32}")
 
 
 class SessionRequest(BaseModel):
@@ -34,6 +37,7 @@ class Session:
     id: str
     files: dict[str, Path] = field(default_factory=dict)
     current: str | None = None
+    evidence: Evidence = field(default_factory=Evidence)
 
 
 @dataclass
@@ -85,9 +89,11 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             raise HTTPException(404, "任务不存在")
         return task
 
-    async def execute(task: ResearchTask, session: Session, question: str, sources: list[str]):
+    async def execute(task: ResearchTask, session: Session, question: str, sources: list[str], base_url: str):
         attachment_context = attachments.set(dict(session.files))
         source_context = active_sources.set(frozenset(sources))
+        evidence = session.evidence
+        evidence_context = current_evidence.set(evidence)
         task.state = "running"
         task.publish("running", "开始分析研究问题")
         try:
@@ -117,12 +123,13 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
                 if not result.strip():
                     raise ValueError("模型未返回报告正文")
                 result = format_report_markdown(result)
+                result, links = evidence.resolve(result, base_url)
                 task.publish("export", "正在生成 Markdown 和 PDF")
                 destination = data_dir / session.id / task.id
                 destination.mkdir(parents=True, exist_ok=True)
                 markdown = destination / "report.md"
                 markdown.write_text(result, encoding="utf-8")
-                await asyncio.to_thread(write_report_pdf, markdown, destination / "report.pdf")
+                await asyncio.to_thread(write_report_pdf, markdown, destination / "report.pdf", links)
                 task.markdown = result
                 task.settle("completed", "报告已生成")
         except asyncio.CancelledError:
@@ -136,6 +143,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
         finally:
             active_sources.reset(source_context)
             attachments.reset(attachment_context)
+            current_evidence.reset(evidence_context)
 
     @app.get("/api/health")
     def health():
@@ -151,6 +159,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
 
     @app.post("/api/tasks", status_code=202)
     async def submit(
+        request: Request,
         question: Annotated[str, Form(min_length=1, max_length=6000)],
         sources: Annotated[list[str], Form()] = [],
         session_id: Annotated[str | None, Form()] = None,
@@ -203,7 +212,9 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
         session.files.update(incoming)
         sessions[session.id] = session
         task.publish("queued", "任务已提交")
-        task.worker = asyncio.create_task(execute(task, session, question.strip(), list(dict.fromkeys(sources))))
+        task.worker = asyncio.create_task(execute(
+            task, session, question.strip(), list(dict.fromkeys(sources)), str(request.base_url),
+        ))
         return task.snapshot()
 
     @app.get("/api/tasks/{task_id}")
@@ -250,12 +261,54 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             if task.state != "completed":
                 raise HTTPException(404, "报告文件不存在")
             session_id = task.session_id
-        if not re.fullmatch(r"[0-9a-f]{32}", task_id) or not re.fullmatch(r"[0-9a-f]{32}", session_id or ""):
+        if not IDENTIFIER.fullmatch(task_id) or not IDENTIFIER.fullmatch(session_id or ""):
             raise HTTPException(404, "报告文件不存在")
         folder = data_dir / session_id / task_id
         if not all((folder / name).is_file() for name in REPORT_FILES):
             raise HTTPException(404, "报告文件不存在")
         return FileResponse(folder / filename, filename=filename)
+
+    @app.get("/api/evidence/{session_id}/{upload_id}/{filename}")
+    def open_evidence(
+        session_id: str,
+        upload_id: str,
+        filename: str,
+        sheet: Annotated[str, Query(max_length=31)] = "",
+        row: Annotated[int | None, Query(ge=1, le=21)] = None,
+    ):
+        if not (
+            IDENTIFIER.fullmatch(session_id) and IDENTIFIER.fullmatch(upload_id)
+            and re.fullmatch(r"[0-7]\.(pdf|xlsx)", filename)
+        ):
+            raise HTTPException(404, "证据附件不存在")
+        path = data_dir / session_id / "uploads" / upload_id / filename
+        if not path.resolve().is_relative_to(data_dir.resolve()) or not path.is_file():
+            raise HTTPException(404, "证据附件不存在")
+        if path.suffix == ".pdf":
+            return FileResponse(path, media_type="application/pdf", content_disposition_type="inline",
+                                filename=filename, headers={"X-Content-Type-Options": "nosniff"})
+        if not sheet or row is None:
+            raise HTTPException(422, "请指定工作表和行号")
+        try:
+            values = workbook_rows(path, sheet, row)
+        except Exception as exc:
+            raise HTTPException(422, "读取工作表失败") from exc
+        if not values:
+            raise HTTPException(404, "找不到工作表或行")
+        rows = []
+        for number, cells in enumerate(values, start=max(1, row - 2)):
+            highlight = ' class="selected"' if number == row else ""
+            data = "".join(f"<td>{escape(str(cell)) if cell is not None else ''}</td>" for cell in cells)
+            rows.append(f'<tr{highlight}><th scope="row">{number}</th>{data}</tr>')
+        title = f"{escape(sheet)} · 第 {row} 行"
+        return HTMLResponse(f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title}</title><style>
+body{{font:16px system-ui,sans-serif;background:#fafbf7;color:#1c2d26;margin:24px}}
+table{{border-collapse:collapse}}th,td{{border:1px solid #d2ded3;padding:8px 12px;white-space:pre-wrap}}
+th{{background:#f3f5ef}}.selected{{background:#e4efe5;outline:2px solid #174a3c;outline-offset:-2px}}
+</style></head><body><main><h1>{title}</h1>
+<table aria-label="目标行及相邻行">{''.join(rows)}</table></main></body></html>""")
 
     return app
 
