@@ -36,7 +36,7 @@ export type ResearchTask = {
   markdown: string
   files: string[]
 }
-type Turn = { question: string; attachments: string[]; task: ResearchTask }
+type Turn = { question: string; timeRange?: string; attachments: string[]; task: ResearchTask }
 type Conversation = { id: string; turns: Turn[] }
 type History = { conversations: Conversation[]; selected: string | null }
 
@@ -44,6 +44,19 @@ const statusText: Record<Status, string> = {
   queued: '等待执行', running: '正在调研', completed: '已完成', cancelled: '已取消', failed: '失败',
 }
 const active = (task?: ResearchTask) => task?.state === 'running' || task?.state === 'queued'
+
+function suggestedTimeRange(question: string) {
+  const ranges = Array.from(question.matchAll(
+    /(?:最近|过去|近)\s*(?:\d+|[一二两三四五六七八九十]+)\s*(?:个\s*)?(?:完整\s*)?(?:天|周|月|季度|年)|[上本]个?(?:完整)?(?:月|周|季度|年)|\d{4}\s*年\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?|\d{1,2}\s*月(?:\s*\d{1,2}\s*日)?|\b\d{4}-\d{2}(?:-\d{2})?\b/g,
+  ))
+  if (ranges.length === 1) return ranges[0][0]
+  if (ranges.length === 2) {
+    const [start, end] = ranges
+    const separator = question.slice(start.index + start[0].length, end.index)
+    if (/^\s*(?:至|到|~|～|—|–)\s*$/.test(separator)) return `${start[0]} 至 ${end[0]}`
+  }
+  return ''
+}
 
 function loadHistory(): History {
   try {
@@ -134,6 +147,7 @@ function ConversationTurn({ turn, onPreview }: { turn: Turn; onPreview: (task: R
         <span className="message-name">你</span>
         <div className="user-bubble">
           <p>{turn.question}</p>
+          {turn.timeRange && <p className="turn-time-range">时间范围 · {turn.timeRange}</p>}
           {turn.attachments.length > 0 && <ul className="sent-files" aria-label="本条消息的附件">
             {turn.attachments.map((file, index) => <li key={`${file}-${index}`}>{file}</li>)}
           </ul>}
@@ -167,6 +181,8 @@ function App() {
   const [availability, setAvailability] = useState<Availability>()
   const [selectedSources, setSelectedSources] = useState<string[]>([])
   const [question, setQuestion] = useState('')
+  const [confirmingPlan, setConfirmingPlan] = useState(false)
+  const [timeOverride, setTimeOverride] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
   const [reportId, setReportId] = useState<string>()
   const [submitting, setSubmitting] = useState(false)
@@ -176,6 +192,7 @@ function App() {
   const [historyOpen, setHistoryOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const planHeading = useRef<HTMLHeadingElement>(null)
   const thread = useRef<HTMLDivElement>(null)
   const reportPanel = useRef<HTMLElement>(null)
   const conversation = history.conversations.find((item) => item.id === history.selected)
@@ -184,6 +201,7 @@ function App() {
   const report = turns.find((turn) => turn.task.id === reportId && turn.task.state === 'completed')?.task
     ?? [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
   const busy = submitting || active(task)
+  const planTimeRange = confirmingPlan ? timeOverride ?? suggestedTimeRange(question) : ''
 
   const updateTask = useRef((next: ResearchTask) => {
     setHistory((current) => ({
@@ -222,9 +240,15 @@ function App() {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
   }, [history.selected, turns.length, task?.state])
 
+  useEffect(() => {
+    if (confirmingPlan) planHeading.current?.focus()
+  }, [confirmingPlan])
+
   function selectConversation(id: string | null) {
     setHistory((current) => ({ ...current, selected: id }))
     setQuestion('')
+    setConfirmingPlan(false)
+    setTimeOverride(null)
     setFiles([])
     setReportId(undefined)
     setError('')
@@ -233,20 +257,28 @@ function App() {
     textarea.current?.focus()
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function reviewPlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (confirmingPlan || !question.trim() || busy || !availability?.deepseek) return
+    setError('')
+    setConfirmingPlan(true)
+  }
+
+  async function executePlan() {
     const prompt = question.trim()
-    if (!prompt || busy || !availability?.deepseek) return
+    if (!confirmingPlan || !prompt || busy || !availability?.deepseek) return
+    const scope = planTimeRange.trim()
     setSubmitting(true)
     setError('')
     const body = new FormData()
     body.append('question', prompt)
+    if (scope) body.append('time_range', scope)
     selectedSources.forEach((source) => body.append('sources', source))
     files.forEach((file) => body.append('files', file))
     if (conversation) body.append('session_id', conversation.id)
     try {
       const result = await request('/api/tasks', { method: 'POST', body }).then(readResponse<ResearchTask>)
-      const turn = { question: prompt, attachments: files.map((file) => file.name), task: result }
+      const turn = { question: prompt, timeRange: scope, attachments: files.map((file) => file.name), task: result }
       setHistory((current) => {
         const previous = current.conversations.find((item) => item.id === result.session_id)
         return {
@@ -258,6 +290,8 @@ function App() {
         }
       })
       setQuestion('')
+      setConfirmingPlan(false)
+      setTimeOverride(null)
       setFiles([])
       setReportId(undefined)
       if (fileInput.current) fileInput.current.value = ''
@@ -339,7 +373,7 @@ function App() {
             </div>}
           </div>
           <div className="composer-area">
-            {turns.length === 0 && <div className="research-examples" role="group" aria-label="研究示例">
+            {turns.length === 0 && !confirmingPlan && <div className="research-examples" role="group" aria-label="研究示例">
               {researchExamples.map(({ label, question: example }) => (
                 <button key={label} type="button" disabled={busy} onClick={() => {
                   setQuestion(example)
@@ -349,8 +383,13 @@ function App() {
                 </button>
               ))}
             </div>}
-            <form className="composer" onSubmit={submit}>
-              <label htmlFor="question" className="sr-only">研究问题</label>
+            <form className={confirmingPlan ? 'composer research-plan' : 'composer'} onSubmit={reviewPlan}
+              aria-labelledby={confirmingPlan ? 'research-plan-title' : undefined}>
+              {confirmingPlan && <header className="plan-heading">
+                <h2 id="research-plan-title" ref={planHeading} tabIndex={-1}>确认研究计划</h2>
+                <p>确认后开始搜索，你可以先修改以下内容。</p>
+              </header>}
+              <label htmlFor="question" className={confirmingPlan ? 'plan-label' : 'sr-only'}>研究问题</label>
               <textarea ref={textarea} id="question" value={question} rows={3} maxLength={6000} required
                 placeholder={turns.length ? '继续追问，补充你的研究问题…' : '输入调研主题、时间范围或想回答的问题…'}
                 onChange={(event) => setQuestion(event.target.value)} disabled={busy}
@@ -366,9 +405,16 @@ function App() {
                     setQuestion(input.value)
                   } else if (!event.shiftKey) {
                     event.preventDefault()
-                    if (!event.repeat) input.form?.requestSubmit()
+                    if (!event.repeat && !confirmingPlan) input.form?.requestSubmit()
                   }
                 }} />
+              {confirmingPlan && <div className="plan-time">
+                <label htmlFor="time-range" className="plan-label">时间范围</label>
+                <input id="time-range" value={planTimeRange} maxLength={200} disabled={busy}
+                  placeholder="例如上个完整月，或近 30 天" aria-describedby="time-range-hint"
+                  onChange={(event) => setTimeOverride(event.target.value)} />
+                <p id="time-range-hint">填写后以此为准。留空时沿用问题中的时间要求。</p>
+              </div>}
               {files.length > 0 && <ul className="selected-files" aria-label="已选择的附件">
                 {files.map((file, index) => <li key={`${file.name}-${index}`} title={file.name}>
                   <span>{file.name}</span>
@@ -386,7 +432,7 @@ function App() {
                 <button type="button" className="attachment-button" onClick={() => fileInput.current?.click()}
                   disabled={busy} title={demoMode ? '演示仅在浏览器中展示文件名' : 'PDF 和 Word 由 MinerU 云端解析'}><span aria-hidden>＋</span> 附件</button>
                 <fieldset className="sources" disabled={busy}>
-                  <legend className="sr-only">资料来源</legend>
+                  <legend className={confirmingPlan ? 'plan-label' : 'sr-only'}>资料来源</legend>
                   {sources.map((source) => <label className="source" key={source.key}
                     title={availability?.[source.key] ? source.vendor : `${source.vendor} 未配置`}>
                     <input type="checkbox" checked={selectedSources.includes(source.key)} disabled={!availability?.[source.key]}
@@ -395,14 +441,23 @@ function App() {
                     <span>{source.name}</span>
                   </label>)}
                 </fieldset>
-                <div className="send-actions">
+                {!confirmingPlan && <div className="send-actions">
                   {active(task) && <Button onClick={cancel} loading={cancelling}>取消任务</Button>}
                   <Button className="send" type="primary" htmlType="submit" disabled={!question.trim() || busy || !availability?.deepseek}
-                    loading={submitting} aria-label={turns.length ? '提交追问' : '发送问题'} title={turns.length ? '提交追问' : '发送问题'}>
+                    aria-label={turns.length ? '提交追问' : '发送问题'} title="查看研究计划">
                     <span aria-hidden>↑</span>
                   </Button>
-                </div>
+                </div>}
               </div>
+              {confirmingPlan && <div className="plan-actions">
+                <Button htmlType="button" disabled={submitting} onClick={() => {
+                  setConfirmingPlan(false)
+                  setError('')
+                  textarea.current?.focus()
+                }}>返回编辑</Button>
+                <Button htmlType="button" type="primary" disabled={!question.trim() || busy || !availability?.deepseek}
+                  loading={submitting} onClick={() => void executePlan()}>确认并执行</Button>
+              </div>}
             </form>
             {availability && !availability.deepseek && <p className="notice">配置 DeepSeek API 密钥后即可提交任务。</p>}
             {error && <p className="notice" role="alert">{error}</p>}

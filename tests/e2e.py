@@ -36,6 +36,9 @@ class Model(FakeMessagesListChatModel):
         last = messages[-1]
         if "取消测试" in last.text:
             await asyncio.sleep(8)
+        if last.text.endswith("研究问题：生成国内零售销量样例研报"):
+            assert "本轮允许使用的来源：公开资料、业务数据库、知识库" in last.text
+            assert "已确认的时间范围：2026 年 10 月" in last.text
         if isinstance(last, ToolMessage):
             expected = {
                 "search_web": "公开样例",
@@ -191,8 +194,12 @@ def mineru_test_transport():
 def run_api():
     with TestClient(make_app()) as client:
         assert client.get("/api/health").json()["services"]["deepseek"]
+        assert client.post("/api/tasks", data={"question": "月报", "time_range": "月" * 201}).status_code == 422
         response = client.post(
-            "/api/tasks", data={"question": "生成样例研报", "sources": ["web", "database", "knowledge"]},
+            "/api/tasks", data={
+                "question": "生成国内零售销量样例研报", "sources": ["web", "database", "knowledge"],
+                "time_range": " 2026 年 10 月 ",
+            },
             files=[("files", (name, (TEST_ROOT / name).read_bytes()))
                    for name in ("样例.docx", "扫描样例.pdf", "销量.xlsx")],
         )

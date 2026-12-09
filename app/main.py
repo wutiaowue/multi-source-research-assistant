@@ -89,7 +89,9 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             raise HTTPException(404, "任务不存在")
         return task
 
-    async def execute(task: ResearchTask, session: Session, question: str, sources: list[str], base_url: str):
+    async def execute(
+        task: ResearchTask, session: Session, question: str, sources: list[str], base_url: str, time_range: str,
+    ):
         attachment_context = attachments.set(dict(session.files))
         source_context = active_sources.set(frozenset(sources))
         evidence = session.evidence
@@ -98,7 +100,11 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
         task.publish("running", "开始分析研究问题")
         try:
             selected = "、".join(SOURCE_LABELS[source] for source in sources) or "仅使用附件或会话已有材料"
-            message = f"本轮允许使用的来源：{selected}\n附件：{', '.join(session.files) or '无'}\n\n研究问题：{question}"
+            time_scope = f"\n已确认的时间范围：{time_range}" if time_range else ""
+            message = (
+                f"本轮允许使用的来源：{selected}\n附件：{', '.join(session.files) or '无'}"
+                f"{time_scope}\n\n研究问题：{question}"
+            )
             config = {"configurable": {"thread_id": session.id}, "recursion_limit": 65}
             result = ""
             async with asyncio.timeout(300):
@@ -164,6 +170,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
         sources: Annotated[list[str], Form()] = [],
         session_id: Annotated[str | None, Form()] = None,
         files: Annotated[list[UploadFile], File()] = [],
+        time_range: Annotated[str, Form(max_length=200)] = "",
     ):
         nonlocal agent
         if not question.strip() or any(source not in SOURCE_LABELS for source in sources):
@@ -213,7 +220,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
         sessions[session.id] = session
         task.publish("queued", "任务已提交")
         task.worker = asyncio.create_task(execute(
-            task, session, question.strip(), list(dict.fromkeys(sources)), str(request.base_url),
+            task, session, question.strip(), list(dict.fromkeys(sources)), str(request.base_url), time_range.strip(),
         ))
         return task.snapshot()
 
