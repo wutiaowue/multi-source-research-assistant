@@ -68,14 +68,17 @@ def read_workbook(path: Path, *, cite_rows: bool = False) -> str:
             if cite_rows:
                 raw = io.StringIO()
                 output = csv.writer(raw, lineterminator="\n")
+                headers = [str(name)[:240] for name in frame.columns[:40]]
                 for row, values in enumerate(
                     workbook.book[sheet].iter_rows(min_row=1, max_row=21, max_col=min(frame.shape[1], 40), values_only=True),
                     start=1,
                 ):
                     if not any(value is not None for value in values):
                         continue
-                    marker = cite_attachment(path, sheet=sheet, row=row)
-                    output.writerow([f"第 {row} 行 {marker}", *(str(value)[:240] if value is not None else "" for value in values)])
+                    cells = [str(value)[:240] if value is not None else "" for value in values]
+                    excerpt = "，".join(f"{header}：{cell}" for header, cell in zip(headers, cells) if cell)
+                    marker = cite_attachment(path, sheet=sheet, row=row, excerpt=excerpt)
+                    output.writerow([f"第 {row} 行 {marker}", *cells])
                 preview = raw.getvalue()
             sections.append(
                 f"工作表 {sheet}，共 {len(frame)} 行。以下为前 20 行和统计摘要。\n{preview}\n{summary}"
@@ -107,7 +110,7 @@ def pdf_page_evidence(path: Path, structured_path: Path) -> str:
         excerpt = " ".join(items)[:1400]
         if len(excerpt) + 60 > remaining:
             break
-        marker = cite_attachment(path, page=page)
+        marker = cite_attachment(path, page=page, excerpt=excerpt)
         excerpts.append(f"{marker} 第 {page} 页：{excerpt}")
         remaining -= len(excerpt) + 60
     return "\n".join(excerpts)

@@ -54,6 +54,10 @@ class Model(FakeMessagesListChatModel):
                 assert expected in last.text, f"{last.name} did not return fixture data"
             if last.name == "search_web":
                 assert "[[E1]]" in last.text
+            if last.name == "search_knowledge":
+                chunk = json.loads(last.text)["references"]["chunks"][0]
+                assert chunk["citation"].startswith("[[M")
+                assert "2026 年 10 月国内零售量 8000 辆" in chunk["content"]
             if last.tool_call_id == "read-pdf":
                 assert "[[E2]] 第 2 页" in last.text
             if last.tool_call_id == "read-excel":
@@ -89,7 +93,12 @@ def factory(settings, checkpointer):
             "**销量**：见下表。\n"
             "**口径**：与附件一致。\n\n"
             "公开资料 [[E1]]、扫描件 [[E2]]、原始行 [[E5]]。未知编号 [[E999]]。\n\n"
-            "| 月份 | 销量 |\n|---|---:|\n| 10 月 | 42 |"
+            "| 月份 | 销量 |\n|---|---:|\n| 10 月 | 42 |\n\n"
+            "```scope-check\n"
+            '[{"group":"甲车企销量","value":"12000","unit":"辆","period":"2026-10","basis":"全球交付量",'
+            '"definition":"全球市场向客户交付的车辆数量","evidence":"E1"},'
+            '{"group":"甲车企销量","value":"8000","unit":"辆","period":"2026 年 10 月","basis":"国内零售量",'
+            '"definition":"中国境内终端消费者的购车数量","evidence":"E2"}]\n```'
         )),
         AIMessage(content="# 追问结果\n\n已复核。[[E2]]"),
     ]
@@ -109,7 +118,10 @@ class KnowledgeFixture:
             "stream": False,
         }
         return httpx.Response(200, request=httpx.Request("POST", "http://fixture.invalid"), json={
-            "code": 0, "data": {"answer": "口径为国内零售。", "reference": {"chunks": []}},
+            "code": 0, "data": {"answer": "口径为国内零售。", "reference": {"chunks": [{
+                "document_name": "销量口径手册",
+                "content": "2026 年 10 月国内零售量 8000 辆，指中国境内终端消费者的购车数量。",
+            }]}},
         })
 
 
@@ -181,7 +193,9 @@ def mineru_test_transport():
             }
             return httpx.Response(200, json={"code": 0, "data": {"extract_result": [item]}})
         assert request.url.host == "cdn.example" and polls[batch] == 2
-        text = "口径 173" if filename.endswith(".docx") else "PDF 527"
+        text = "口径 173" if filename.endswith(".docx") else (
+            "PDF 527。2026 年 10 月国内零售量 8000 辆，指中国境内终端消费者的购车数量。"
+        )
         output = io.BytesIO()
         with ZipFile(output, "w") as archive:
             archive.writestr("result/full.md", f"# {text}")
@@ -228,6 +242,10 @@ def run_api():
             "- 只展示一个月的数据。"
         ) in exported
         assert "**销量**：见下表。\n**口径**：与附件一致。" in exported
+        assert any(event["kind"] == "scope" for event in task["events"])
+        assert "## 数据口径检查" in exported and "统计口径不一致" in exported
+        assert "中国境内终端消费者的购车数量" in exported and "不可直接比较" in exported
+        assert "```scope-check" not in exported
         origin = f"http://testserver/api/evidence/{task['session_id']}/{task['id']}"
         urls = [
             "https://example.org",
@@ -245,10 +263,12 @@ def run_api():
         assert client.get(f"{origin}/1.pdf.structure.json").status_code == 404
         assert client.get(f"{origin}/1.xlsx?sheet=Sheet1&row=2").status_code == 404
         pdf_path = data_dir / task["session_id"] / task["id"] / "report.pdf"
-        page = PdfReader(pdf_path).pages[0]
+        pages = PdfReader(pdf_path).pages
+        page = pages[0]
         text = page.extract_text()
         assert "联调样例研报" in text and "42" in text
-        links = [ref.get_object()["/A"]["/URI"] for ref in page["/Annots"]]
+        assert any("数据口径检查" in report_page.extract_text() for report_page in pages)
+        links = [ref.get_object()["/A"]["/URI"] for report_page in pages for ref in report_page.get("/Annots", [])]
         assert set(links) == set(urls)
         fonts = [ref.get_object() for ref in page["/Resources"]["/Font"].values()]
         embedded_fonts = [
@@ -319,7 +339,10 @@ if __name__ == "__main__":
         patch("app.mineru_cloud.AsyncClient", side_effect=lambda **kwargs: async_client(
             transport=mineru_transport, **kwargs
         )),
-        patch.object(TavilyClient, "search", return_value={"results": [{"title": "Fixture", "url": "https://example.org", "content": "公开样例"}]}),
+        patch.object(TavilyClient, "search", return_value={"results": [{
+            "title": "Fixture", "url": "https://example.org",
+            "content": "公开样例：2026-10 全球交付量 12,000 辆，指全球市场向客户交付的车辆数量。",
+        }]}),
         patch.object(TimedRAGFlow, "list_chats", return_value=[KnowledgeFixture()]),
         patch.object(TimedRAGFlow, "post", side_effect=KnowledgeFixture.complete),
     ):

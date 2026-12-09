@@ -16,6 +16,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
 from .config import ROOT, Settings
+from .data_scope import check_report_scope
 from .documents import ATTACHMENT_TYPES, format_report_markdown, workbook_rows, write_report_pdf
 from .evidence import Evidence, current_evidence
 from .history import TaskHistory
@@ -144,7 +145,8 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
                             result = messages[-1].text
                 if not result.strip():
                     raise ValueError("模型未返回报告正文")
-                result = format_report_markdown(result)
+                task.publish("scope", "正在核对关键数字的时间、单位和统计口径")
+                result = check_report_scope(format_report_markdown(result), evidence)
                 result, index = evidence.resolve(result, base_url)
                 task.publish("export", "正在生成 Markdown 和 PDF")
                 destination = data_dir / session.id / task.id

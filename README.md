@@ -20,6 +20,7 @@
 - PDF 页码来自 MinerU 云端返回的结构化数据。Excel 行引用覆盖助手读取的前 20 条数据行。查询或汇总没有对应证据编号时，研报可用文字注明来源与局限。
 - Markdown 和 PDF 导出保留证据链接。打开附件证据时，需要原服务地址可访问，且附件仍存放在 `workspace-data/`。
 - 本地版从 `workspace-data/history.sqlite3` 读取会话历史。新任务的问题、已选来源、时间范围、状态、报告正文和证据索引保存在 SQLite，PDF 和附件保存在同目录下。刷新页面或后端重启后，可从左侧打开已完成的报告。后端重启会中断未完成的任务和智能体上下文，追问时请新建会话。升级前的浏览器历史仍可在原浏览器中查看。
+- 新研报的「数据口径检查」并列展示关键数字的原始单位、时间范围、统计口径、来源定义及证据。后端核对工具提供的来源片段，标记口径不一致、同口径数值冲突或证据不足。模型负责提取待比较项，来源缺项时保留核对提示。
 
 ## 本地启动
 
@@ -56,6 +57,7 @@ pnpm dev
 ## 验证
 
 ```powershell
+uv run --locked python -m unittest tests.test_data_scope
 uv run --locked python -m tests.e2e
 cd frontend
 pnpm typecheck
@@ -63,5 +65,6 @@ pnpm build
 ```
 
 集成测试使用脚本模型和 Tavily、RAGFlow、MinerU 云端测试响应，覆盖智能体委派、附件解析、进度、追问、取消和报告下载。
+口径检查的固定输入见 [`tests/fixtures/data_scope.json`](tests/fixtures/data_scope.json)，覆盖统计口径、时间和单位差异、证据缺项、同口径一致及同口径数值冲突。
 
 在 `frontend` 运行 `pnpm build:demo` 可生成独立的静态演示，输出目录为 `frontend/dist-demo/`。
