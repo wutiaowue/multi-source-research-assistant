@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkReportFields } from './report-format'
+import { useVoiceInput } from './use-voice-input'
 import './styles.css'
 
 const sources = [
@@ -21,6 +22,7 @@ const researchExamples = [
 ]
 
 const demoMode = import.meta.env.MODE === 'demo'
+const QUESTION_LIMIT = 6000
 const HISTORY_KEY = demoMode ? 'research-assistant.demo.conversations.v1' : 'research-assistant.conversations.v1'
 const request = demoMode
   ? async (path: string, options?: RequestInit) => (await import('./demo')).demoRequest(path, options)
@@ -198,6 +200,7 @@ function App() {
   const [availability, setAvailability] = useState<Availability>()
   const [selectedSources, setSelectedSources] = useState<string[]>([])
   const [question, setQuestion] = useState('')
+  const voice = useVoiceInput(setQuestion, QUESTION_LIMIT)
   const [confirmingPlan, setConfirmingPlan] = useState(false)
   const [timeOverride, setTimeOverride] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
@@ -220,6 +223,12 @@ function App() {
     ?? [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
   const busy = submitting || active(task)
   const planTimeRange = confirmingPlan ? timeOverride ?? suggestedTimeRange(question) : ''
+  const voiceStatus = {
+    idle: '',
+    starting: '正在连接麦克风…',
+    listening: '正在听，文字会实时显示。',
+    stopping: '正在完成转写…',
+  }[voice.phase]
 
   const updateTask = useRef((next: ResearchTask) => {
     setHistory((current) => ({
@@ -285,6 +294,7 @@ function App() {
   }, [confirmingPlan])
 
   function selectConversation(id: string | null) {
+    voice.cancel()
     setHistory((current) => ({ ...current, selected: id }))
     setQuestion('')
     setConfirmingPlan(false)
@@ -299,7 +309,8 @@ function App() {
 
   function reviewPlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (confirmingPlan || !question.trim() || busy || !availability?.deepseek) return
+    if (confirmingPlan || voice.active || !question.trim() || busy || !availability?.deepseek) return
+    voice.cancel()
     setError('')
     setConfirmingPlan(true)
   }
@@ -418,6 +429,7 @@ function App() {
             {turns.length === 0 && !confirmingPlan && <div className="research-examples" role="group" aria-label="研究示例">
               {researchExamples.map(({ label, question: example }) => (
                 <button key={label} type="button" disabled={busy} onClick={() => {
+                  voice.cancel()
                   setQuestion(example)
                   textarea.current?.focus()
                 }}>
@@ -432,11 +444,11 @@ function App() {
                 <p>确认后开始搜索，你可以先修改以下内容。</p>
               </header>}
               <label htmlFor="question" className={confirmingPlan ? 'plan-label' : 'sr-only'}>研究问题</label>
-              <textarea ref={textarea} id="question" value={question} rows={3} maxLength={6000} required
+              <textarea ref={textarea} id="question" value={question} rows={3} maxLength={QUESTION_LIMIT} required
                 placeholder={turns.length ? '继续追问，补充你的研究问题…' : '输入调研主题、时间范围或想回答的问题…'}
-                onChange={(event) => setQuestion(event.target.value)} disabled={busy}
+                onChange={(event) => setQuestion(event.target.value)} disabled={busy} readOnly={voice.active}
                 onKeyDown={(event) => {
-                  if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
+                  if (voice.active || event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
                   if (event.altKey || event.metaKey) return
                   const input = event.currentTarget
                   if (event.ctrlKey) {
@@ -485,12 +497,27 @@ function App() {
                 </fieldset>
                 {!confirmingPlan && <div className="send-actions">
                   {active(task) && <Button onClick={cancel} loading={cancelling}>取消任务</Button>}
-                  <Button className="send" type="primary" htmlType="submit" disabled={!question.trim() || busy || !availability?.deepseek}
+                  <Button className="voice-button" htmlType="button" onClick={() => voice.toggle(question)}
+                    disabled={busy || (!voice.active && question.length >= QUESTION_LIMIT)}
+                    type={voice.active ? 'primary' : 'default'}
+                    aria-label={voice.active ? '停止语音输入' : '语音输入'}
+                    aria-disabled={voice.phase === 'stopping' || undefined}
+                    title={voice.active ? '停止语音输入' : '语音输入'}
+                    aria-describedby={voiceStatus || voice.error ? 'voice-status' : undefined}
+                    icon={<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                      strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+                      {voice.active ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />
+                        : <><rect x="9" y="3" width="6" height="12" rx="3" />
+                          <path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6" /></>}
+                    </svg>} />
+                  <Button className="send" type="primary" htmlType="submit" disabled={voice.active || !question.trim() || busy || !availability?.deepseek}
                     aria-label={turns.length ? '提交追问' : '发送问题'} title="查看研究计划">
                     <span aria-hidden>↑</span>
                   </Button>
                 </div>}
               </div>
+              {(voice.error || voiceStatus) && <p id="voice-status" className={voice.error ? 'notice' : 'voice-status'}
+                role={voice.error ? 'alert' : 'status'}>{voice.error || voiceStatus}</p>}
               {confirmingPlan && <div className="plan-actions">
                 <Button htmlType="button" disabled={submitting} onClick={() => {
                   setConfirmingPlan(false)
