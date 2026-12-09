@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createLocalVoice, type VoiceEvents, type VoiceSession } from './local-voice'
 
 // Some browsers expose only the prefixed Web Speech API.
 type SpeechRecognition = {
@@ -28,8 +29,29 @@ const speechErrors: Record<string, string> = {
   'language-not-supported': '当前浏览器的语音识别服务不支持普通话。',
 }
 
-export function useVoiceInput(updateDraft: (draft: string) => void, maxLength: number) {
-  const recognition = useRef<SpeechRecognition | null>(null)
+function createBrowserVoice(events: VoiceEvents): VoiceSession {
+  const speechWindow = window as SpeechWindow
+  const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
+  if (!Recognition) throw new Error('当前浏览器不支持语音输入，可以继续手动输入。')
+  const instance = new Recognition()
+  instance.lang = 'zh-CN'
+  instance.continuous = true
+  instance.interimResults = true
+  let error = ''
+  instance.onstart = events.start
+  instance.onresult = ({ results }) => {
+    // The browser can revise or remove interim segments in later events.
+    events.result(Array.from(results, (result) => result[0].transcript).join(''))
+  }
+  instance.onerror = ({ error: code }) => {
+    error = speechErrors[code] ?? '语音识别中断，请重试。'
+  }
+  instance.onend = () => events.end(error)
+  return { start: () => instance.start(), stop: () => instance.stop(), abort: () => instance.abort() }
+}
+
+export function useVoiceInput(updateDraft: (draft: string) => void, maxLength: number, demoMode: boolean) {
+  const recognition = useRef<VoiceSession | null>(null)
   const [phase, setPhase] = useState<'idle' | 'starting' | 'listening' | 'stopping'>('idle')
   const [error, setError] = useState('')
 
@@ -59,51 +81,40 @@ export function useVoiceInput(updateDraft: (draft: string) => void, maxLength: n
       return
     }
 
-    const speechWindow = window as SpeechWindow
-    const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition
     if (!window.isSecureContext) {
       setError('请通过 HTTPS 或本机地址打开页面后使用语音输入。')
       return
     }
-    if (!Recognition) {
-      setError('当前浏览器不支持语音输入，可以继续手动输入。')
-      return
-    }
-
-    const instance = new Recognition()
-    instance.lang = 'zh-CN'
-    instance.continuous = true
-    instance.interimResults = true
-    recognition.current = instance
-    setError('')
-    setPhase('starting')
 
     const separator = draft && !/\s$/.test(draft) ? '\n' : ''
     let transcript = ''
-    instance.onstart = () => {
-      if (recognition.current === instance) setPhase('listening')
-    }
-    instance.onresult = ({ results }) => {
-      if (recognition.current !== instance) return
-      // The browser can revise or remove interim segments in later events.
-      transcript = Array.from(results, (result) => result[0].transcript).join('').trim()
-      updateDraft(transcript ? (draft + separator + transcript).slice(0, maxLength) : draft)
-    }
-    instance.onerror = ({ error: code }) => {
-      if (recognition.current === instance) setError(speechErrors[code] ?? '语音识别中断，请重试。')
-    }
-    instance.onend = () => {
-      if (recognition.current !== instance) return
-      recognition.current = null
-      setPhase('idle')
-      if (!transcript) setError((message) => message || speechErrors['no-speech'])
-    }
+    let instance: VoiceSession
     try {
+      const createSession = demoMode ? createBrowserVoice : createLocalVoice
+      instance = createSession({
+        start() {
+          if (recognition.current === instance) setPhase('listening')
+        },
+        result(text) {
+          if (recognition.current !== instance) return
+          transcript = text.trim()
+          updateDraft(transcript ? (draft + separator + transcript).slice(0, maxLength) : draft)
+        },
+        end(error) {
+          if (recognition.current !== instance) return
+          recognition.current = null
+          setPhase('idle')
+          setError(error || (transcript ? '' : speechErrors['no-speech']))
+        },
+      })
+      recognition.current = instance
+      setError('')
+      setPhase('starting')
       instance.start()
-    } catch {
+    } catch (error) {
       recognition.current = null
       setPhase('idle')
-      setError('无法启动语音输入，请检查麦克风权限后重试。')
+      setError(error instanceof Error ? error.message : '无法启动语音输入，请检查麦克风权限后重试。')
     }
   }
 

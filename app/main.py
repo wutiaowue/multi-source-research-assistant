@@ -21,6 +21,7 @@ from .documents import ATTACHMENT_TYPES, format_report_markdown, workbook_rows, 
 from .evidence import Evidence, current_evidence
 from .history import TaskHistory
 from .research import SOURCE_LABELS, active_sources, attachments, build_agent
+from .voice import transcribe_voice
 
 logger = logging.getLogger(__name__)
 MAX_FILE_BYTES = 20 * 1024 * 1024
@@ -106,6 +107,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
                 history.save(task.turn())
 
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
+    app.add_api_websocket_route("/ws/voice/transcribe", transcribe_voice)
 
     async def execute(task: ResearchTask, session: Session, base_url: str):
         attachment_context = attachments.set(dict(session.files))

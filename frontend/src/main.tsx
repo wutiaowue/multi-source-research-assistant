@@ -200,7 +200,7 @@ function App() {
   const [availability, setAvailability] = useState<Availability>()
   const [selectedSources, setSelectedSources] = useState<string[]>([])
   const [question, setQuestion] = useState('')
-  const voice = useVoiceInput(setQuestion, QUESTION_LIMIT)
+  const voice = useVoiceInput(setQuestion, QUESTION_LIMIT, demoMode)
   const [confirmingPlan, setConfirmingPlan] = useState(false)
   const [timeOverride, setTimeOverride] = useState<string | null>(null)
   const [files, setFiles] = useState<File[]>([])
