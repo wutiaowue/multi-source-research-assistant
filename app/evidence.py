@@ -30,8 +30,8 @@ class Evidence:
             self.ids[url] = key
         return f"[[{key}]]"
 
-    def resolve(self, markdown: str, base_url: str) -> tuple[str, set[str]]:
-        links = set()
+    def resolve(self, markdown: str, base_url: str) -> tuple[str, dict[str, dict[str, str]]]:
+        index: dict[str, dict[str, str]] = {}
 
         def replace(match: re.Match) -> str:
             key = match[1]
@@ -40,10 +40,10 @@ class Evidence:
             url, label = self.entries[key]
             if url.startswith("/"):
                 url = base_url.rstrip("/") + url
-            links.add(url)
+            index[key] = {"url": url, "label": label}
             return f"[证据 {key[1:]} · {label}](<{url}>)"
 
-        return _CITATION.sub(replace, markdown), links
+        return _CITATION.sub(replace, markdown), index
 
 
 def cite_attachment(path: Path, *, page: int = 0, sheet: str = "", row: int = 0) -> str:

@@ -7,6 +7,7 @@ import json
 import os
 from dataclasses import replace
 from pathlib import Path
+from uuid import uuid4
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -22,6 +23,7 @@ from reportlab.pdfgen.canvas import Canvas
 from tavily import TavilyClient
 
 from app.config import ROOT, Settings
+from app.history import TaskHistory
 from app.main import create_app
 from app.research import TimedRAGFlow, build_agent
 
@@ -36,7 +38,7 @@ class Model(FakeMessagesListChatModel):
         last = messages[-1]
         if "取消测试" in last.text:
             await asyncio.sleep(8)
-        if last.text.endswith("研究问题：生成国内零售销量样例研报"):
+        if last.text.endswith("研究问题：生成国内零售销量持久化测试研报"):
             assert "本轮允许使用的来源：公开资料、业务数据库、知识库" in last.text
             assert "已确认的时间范围：2026 年 10 月" in last.text
         if isinstance(last, ToolMessage):
@@ -111,7 +113,7 @@ class KnowledgeFixture:
         })
 
 
-def make_app():
+def make_app(data_dir=TEST_ROOT / "data"):
     TEST_ROOT.mkdir(parents=True, exist_ok=True)
     settings = replace(
         Settings.load(), deepseek_key="fixture", tavily_key="fixture",
@@ -121,7 +123,7 @@ def make_app():
         mysql_user=os.getenv("RESEARCH_TEST_MYSQL_USER", "research_reader"),
         mysql_password=os.getenv("RESEARCH_TEST_MYSQL_PASSWORD", ""),
     )
-    return create_app(data_dir=TEST_ROOT / "data", agent_factory=factory, settings=settings)
+    return create_app(data_dir=data_dir, agent_factory=factory, settings=settings)
 
 
 def make_fixtures():
@@ -192,12 +194,13 @@ def mineru_test_transport():
 
 
 def run_api():
-    with TestClient(make_app()) as client:
+    data_dir = TEST_ROOT / f"history-{uuid4().hex}"
+    with TestClient(make_app(data_dir)) as client:
         assert client.get("/api/health").json()["services"]["deepseek"]
         assert client.post("/api/tasks", data={"question": "月报", "time_range": "月" * 201}).status_code == 422
         response = client.post(
             "/api/tasks", data={
-                "question": "生成国内零售销量样例研报", "sources": ["web", "database", "knowledge"],
+                "question": "生成国内零售销量持久化测试研报", "sources": ["web", "database", "knowledge"],
                 "time_range": " 2026 年 10 月 ",
             },
             files=[("files", (name, (TEST_ROOT / name).read_bytes()))
@@ -241,7 +244,7 @@ def run_api():
         assert client.get(urls[2].replace("sheet=%E5%8E%9F%E5%A7%8B+%E9%94%80%E9%87%8F%26", "sheet=Missing")).status_code == 404
         assert client.get(f"{origin}/1.pdf.structure.json").status_code == 404
         assert client.get(f"{origin}/1.xlsx?sheet=Sheet1&row=2").status_code == 404
-        pdf_path = TEST_ROOT / "data" / task["session_id"] / task["id"] / "report.pdf"
+        pdf_path = data_dir / task["session_id"] / task["id"] / "report.pdf"
         page = PdfReader(pdf_path).pages[0]
         text = page.extract_text()
         assert "联调样例研报" in text and "42" in text
@@ -272,14 +275,36 @@ def run_api():
         assert client.get(f"/api/tasks/{cancel['id']}/files/report.pdf").status_code == 404
         bad_upload = client.post("/api/tasks", data={"question": "无效附件"}, files={"files": ("bad.exe", b"data")})
         assert bad_upload.status_code == 422
-    with TestClient(make_app()) as restarted:
+    # Simulate a persisted running snapshot left by an abrupt shutdown.
+    interrupted = "f" * 32
+    store = TaskHistory(data_dir / "history.sqlite3")
+    store.save({"question": "中断测试", "attachments": [], "task": {
+        "id": interrupted, "session_id": interrupted, "state": "running", "events": [],
+        "markdown": "", "files": [], "evidence": {},
+    }})
+    with TestClient(make_app(data_dir)) as restarted:
+        assert (data_dir / "history.sqlite3").is_file()
+        conversations = restarted.get("/api/history").json()["conversations"]
+        assert [item["id"] for item in conversations] == [interrupted, cancel["session_id"], task["session_id"]]
+        assert conversations[0]["turns"][0]["task"]["events"][-1]["message"] == "服务已重启，任务中断。"
+        assert restarted.get(f"/api/tasks/{interrupted}").json()["state"] == "failed"
+        turns = conversations[2]["turns"]
+        assert [turn["task"]["id"] for turn in turns] == [task["id"], follow_up_task["id"]]
+        assert turns[0]["question"] == "生成国内零售销量持久化测试研报"
+        assert turns[0]["timeRange"] == "2026 年 10 月"
+        assert turns[0]["attachments"] == ["样例.docx", "扫描样例.pdf", "销量.xlsx"]
+        persisted = restarted.get(f"/api/tasks/{task['id']}").json()
+        assert persisted == turns[0]["task"] == task
+        assert {item["url"] for item in persisted["evidence"].values()} == set(urls)
+        assert conversations[1]["turns"][0]["task"]["state"] == "cancelled"
         path = f"/api/tasks/{task['id']}/files"
         for filename in ("report.md", "report.pdf"):
             assert restarted.get(f"{path}/{filename}", params={"session_id": task["session_id"]}).status_code == 200
+            assert restarted.get(f"{path}/{filename}").status_code == 200
             assert restarted.get(f"{path}/{filename}", params={"session_id": cancel["session_id"]}).status_code == 404
         assert restarted.get(f"{path}/0.docx", params={"session_id": task["session_id"]}).status_code == 404
         assert restarted.get(urls[1]).status_code == restarted.get(urls[2]).status_code == 200
-    print("PASS: Three specialists, uploads, WebSocket, web/PDF/Excel citations, report downloads, follow-up and cancellation")
+    print("PASS: Specialists, uploads, citations, exports, follow-up, cancellation and SQLite history after restart")
 
 
 if __name__ == "__main__":

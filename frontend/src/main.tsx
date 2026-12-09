@@ -35,10 +35,27 @@ export type ResearchTask = {
   events: { kind: string; message: string }[]
   markdown: string
   files: string[]
+  evidence?: Record<string, { url: string; label: string }>
 }
 type Turn = { question: string; timeRange?: string; attachments: string[]; task: ResearchTask }
 type Conversation = { id: string; turns: Turn[] }
 type History = { conversations: Conversation[]; selected: string | null }
+
+function mergeHistory(current: History, saved: Conversation[]): History {
+  const older = new Map(current.conversations.map((item) => [item.id, item.turns]))
+  const conversations = saved.map((item) => {
+    const byId = new Map(older.get(item.id)?.map((turn) => [turn.task.id, turn]))
+    older.delete(item.id)
+    const turns = item.turns.map((turn) => {
+      const cached = byId.get(turn.task.id)
+      byId.delete(turn.task.id)
+      return cached && active(turn.task) && cached.task.events.length > turn.task.events.length ? cached : turn
+    })
+    return { ...item, turns: [...turns, ...byId.values()] }
+  })
+  conversations.push(...Array.from(older, ([id, turns]) => ({ id, turns })))
+  return { ...current, conversations }
+}
 
 const statusText: Record<Status, string> = {
   queued: '等待执行', running: '正在调研', completed: '已完成', cancelled: '已取消', failed: '失败',
@@ -189,6 +206,7 @@ function App() {
   const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState('')
   const [storageError, setStorageError] = useState(false)
+  const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'failed'>(demoMode ? 'ready' : 'loading')
   const [historyOpen, setHistoryOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -215,12 +233,34 @@ function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(history))
+      const browserHistory = demoMode ? history : {
+        selected: history.selected,
+        conversations: history.conversations.flatMap((item) => {
+          const turns = item.turns.filter((turn) => turn.task.evidence === undefined)
+          return turns.length ? [{ ...item, turns }] : []
+        }),
+      }
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(browserHistory))
       setStorageError(false)
     } catch {
       setStorageError(true)
     }
   }, [history])
+
+  useEffect(() => {
+    if (demoMode) return
+    const controller = new AbortController()
+    request('/api/history', { signal: controller.signal })
+      .then(readResponse<{ conversations: Conversation[] }>)
+      .then(({ conversations }) => {
+        setHistory((current) => mergeHistory(current, conversations))
+        setHistoryStatus('ready')
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setHistoryStatus('failed')
+      })
+    return () => controller.abort()
+  }, [])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -327,7 +367,7 @@ function App() {
 
   return (
     <ConfigProvider theme={{ token: { colorPrimary: '#174a3c', borderRadius: 8, fontFamily: 'inherit' } }}>
-      {history.conversations.map(({ turns: taskTurns }) => {
+      {historyStatus !== 'loading' && history.conversations.map(({ turns: taskTurns }) => {
         const latest = taskTurns.at(-1)?.task
         return latest && active(latest) && <TaskConnection key={latest.id} task={latest} onUpdate={updateTask} />
       })}
@@ -349,7 +389,8 @@ function App() {
           </div>
           <nav id="history-list" className={historyOpen ? 'history-list open' : 'history-list'} aria-label="会话历史">
             <h2>会话历史</h2>
-            {history.conversations.length === 0 && <p className="muted">暂无会话</p>}
+            {historyStatus === 'loading' && <p className="muted" role="status">正在读取会话历史…</p>}
+            {historyStatus === 'ready' && history.conversations.length === 0 && <p className="muted">暂无会话</p>}
             {history.conversations.map((item) => {
               const title = item.turns[0]?.question ?? '研究会话'
               return <button key={item.id} type="button" title={title} className="history-item"
@@ -360,6 +401,7 @@ function App() {
               </button>
             })}
             {storageError && <p className="notice" role="status">浏览器无法保存会话历史。</p>}
+            {historyStatus === 'failed' && <p className="notice" role="status">无法读取服务端历史，请刷新重试。</p>}
           </nav>
         </aside>
 

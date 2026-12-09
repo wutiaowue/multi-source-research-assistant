@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from .config import ROOT, Settings
 from .documents import ATTACHMENT_TYPES, format_report_markdown, workbook_rows, write_report_pdf
 from .evidence import Evidence, current_evidence
+from .history import TaskHistory
 from .research import SOURCE_LABELS, active_sources, attachments, build_agent
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,11 @@ class ResearchTask:
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     worker: asyncio.Task | None = None
     markdown: str = ""
+    question: str = ""
+    time_range: str = ""
+    sources: list[str] = field(default_factory=list)
+    attachments: list[str] = field(default_factory=list)
+    evidence: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def publish(self, kind: str, message: str):
         self.events.append({"kind": kind, "message": message})
@@ -63,6 +69,13 @@ class ResearchTask:
         return {
             "id": self.id, "session_id": self.session_id, "state": self.state, "events": self.events,
             "markdown": self.markdown, "files": sorted(REPORT_FILES) if self.state == "completed" else [],
+            "evidence": self.evidence,
+        }
+
+    def turn(self):
+        return {
+            "question": self.question, "timeRange": self.time_range, "sources": self.sources,
+            "attachments": self.attachments, "task": self.snapshot(),
         }
 
 
@@ -72,38 +85,41 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
     settings = settings or Settings.load()
     checkpointer = InMemorySaver()
     agent = None
+    history = TaskHistory(data_dir / "history.sqlite3")
+    stopping = False
 
     @asynccontextmanager
     async def lifespan(_app):
+        nonlocal stopping
+        stopping = False
+        history.start()
         yield
+        stopping = True
         pending = [task.worker for task in tasks.values() if task.worker and not task.worker.done()]
         for worker in pending:
             worker.cancel()
         await asyncio.gather(*pending, return_exceptions=True)
+        for task in tasks.values():
+            if task.state not in FINAL_STATES:
+                task.settle("failed", "服务已停止，任务中断。")
+                history.save(task.turn())
 
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
 
-    def get_task(task_id: str) -> ResearchTask:
-        task = tasks.get(task_id)
-        if task is None:
-            raise HTTPException(404, "任务不存在")
-        return task
-
-    async def execute(
-        task: ResearchTask, session: Session, question: str, sources: list[str], base_url: str, time_range: str,
-    ):
+    async def execute(task: ResearchTask, session: Session, base_url: str):
         attachment_context = attachments.set(dict(session.files))
-        source_context = active_sources.set(frozenset(sources))
+        source_context = active_sources.set(frozenset(task.sources))
         evidence = session.evidence
         evidence_context = current_evidence.set(evidence)
         task.state = "running"
         task.publish("running", "开始分析研究问题")
         try:
-            selected = "、".join(SOURCE_LABELS[source] for source in sources) or "仅使用附件或会话已有材料"
-            time_scope = f"\n已确认的时间范围：{time_range}" if time_range else ""
+            history.save(task.turn())
+            selected = "、".join(SOURCE_LABELS[source] for source in task.sources) or "仅使用附件或会话已有材料"
+            time_scope = f"\n已确认的时间范围：{task.time_range}" if task.time_range else ""
             message = (
                 f"本轮允许使用的来源：{selected}\n附件：{', '.join(session.files) or '无'}"
-                f"{time_scope}\n\n研究问题：{question}"
+                f"{time_scope}\n\n研究问题：{task.question}"
             )
             config = {"configurable": {"thread_id": session.id}, "recursion_limit": 65}
             result = ""
@@ -129,17 +145,23 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
                 if not result.strip():
                     raise ValueError("模型未返回报告正文")
                 result = format_report_markdown(result)
-                result, links = evidence.resolve(result, base_url)
+                result, index = evidence.resolve(result, base_url)
                 task.publish("export", "正在生成 Markdown 和 PDF")
                 destination = data_dir / session.id / task.id
                 destination.mkdir(parents=True, exist_ok=True)
                 markdown = destination / "report.md"
                 markdown.write_text(result, encoding="utf-8")
-                await asyncio.to_thread(write_report_pdf, markdown, destination / "report.pdf", links)
+                await asyncio.to_thread(
+                    write_report_pdf, markdown, destination / "report.pdf", {item["url"] for item in index.values()},
+                )
                 task.markdown = result
+                task.evidence = index
                 task.settle("completed", "报告已生成")
         except asyncio.CancelledError:
-            task.settle("cancelled", "任务已取消")
+            if stopping:
+                task.settle("failed", "服务已停止，任务中断。")
+            else:
+                task.settle("cancelled", "任务已取消")
             raise
         except TimeoutError:
             task.settle("failed", "任务超过执行时限")
@@ -150,6 +172,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             active_sources.reset(source_context)
             attachments.reset(attachment_context)
             current_evidence.reset(evidence_context)
+            history.save(task.turn())
 
     @app.get("/api/health")
     def health():
@@ -188,7 +211,10 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             except ValueError as exc:
                 raise HTTPException(503, str(exc)) from exc
 
-        task = ResearchTask(uuid4().hex, session.id)
+        task = ResearchTask(
+            uuid4().hex, session.id, question=question.strip(), time_range=time_range.strip(),
+            sources=list(dict.fromkeys(sources)),
+        )
         tasks[task.id] = task
         previous = session.current
         session.current = task.id
@@ -211,6 +237,9 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
                 path = folder / f"{len(incoming)}{suffix}"
                 path.write_bytes(payload)
                 incoming[filename] = path
+            task.attachments = list(incoming)
+            task.publish("queued", "任务已提交")
+            history.save(task.turn())
         except (Exception, asyncio.CancelledError):
             shutil.rmtree(folder, ignore_errors=True)
             tasks.pop(task.id)
@@ -218,21 +247,32 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             raise
         session.files.update(incoming)
         sessions[session.id] = session
-        task.publish("queued", "任务已提交")
-        task.worker = asyncio.create_task(execute(
-            task, session, question.strip(), list(dict.fromkeys(sources)), str(request.base_url), time_range.strip(),
-        ))
+        task.worker = asyncio.create_task(execute(task, session, str(request.base_url)))
         return task.snapshot()
+
+    @app.get("/api/history")
+    def list_history():
+        return {"conversations": history.conversations()}
 
     @app.get("/api/tasks/{task_id}")
     def status(task_id: str):
-        return get_task(task_id).snapshot()
+        task = tasks.get(task_id)
+        snapshot = task.snapshot() if task else history.get(task_id)
+        if snapshot is None:
+            raise HTTPException(404, "任务不存在")
+        return snapshot
 
     @app.post("/api/tasks/{task_id}/cancel")
     async def cancel(task_id: str):
-        task = get_task(task_id)
+        task = tasks.get(task_id)
+        if task is None:
+            snapshot = history.get(task_id)
+            if snapshot is None:
+                raise HTTPException(404, "任务不存在")
+            return snapshot
         if task.state not in FINAL_STATES:
             task.settle("cancelled", "任务已取消")
+            history.save(task.turn())
             task.worker.cancel()
             await asyncio.gather(task.worker, return_exceptions=True)
         return task.snapshot()
@@ -242,7 +282,10 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
         await websocket.accept()
         task = tasks.get(task_id)
         if task is None:
-            await websocket.close(code=1008)
+            snapshot = history.get(task_id)
+            if snapshot:
+                await websocket.send_json(snapshot)
+            await websocket.close(code=1000 if snapshot else 1008)
             return
         try:
             while True:
@@ -263,11 +306,12 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
     def download(task_id: str, filename: str, session_id: str | None = None):
         if filename not in REPORT_FILES:
             raise HTTPException(404, "报告文件不存在")
-        task = tasks.get(task_id)
-        if task:
-            if task.state != "completed":
+        live_task = tasks.get(task_id)
+        task = live_task.snapshot() if live_task else history.get(task_id)
+        if task is not None:
+            if task["state"] != "completed" or (session_id is not None and session_id != task["session_id"]):
                 raise HTTPException(404, "报告文件不存在")
-            session_id = task.session_id
+            session_id = task["session_id"]
         if not IDENTIFIER.fullmatch(task_id) or not IDENTIFIER.fullmatch(session_id or ""):
             raise HTTPException(404, "报告文件不存在")
         folder = data_dir / session_id / task_id
