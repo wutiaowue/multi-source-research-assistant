@@ -97,3 +97,5 @@ pnpm build:demo
 口径检查的固定输入见 [`tests/fixtures/data_scope.json`](tests/fixtures/data_scope.json)，覆盖统计口径、时间和单位差异、证据缺项、同口径一致及同口径数值冲突。
 
 在 `frontend` 运行 `pnpm build:demo` 可生成独立的静态演示，输出目录为 `frontend/dist-demo/`。
+
+每次推送到 `main` 时，[部署静态演示](https://github.com/wutiaowue/multi-source-research-assistant/actions/workflows/deploy-demo.yml) 会自动执行类型检查和演示构建，成功后将 `frontend/dist-demo/` 发布到 GitHub Pages。也可以在该工作流页面选择 `main` 手动重新部署。无需再向 `gh-pages` 分支提交构建产物。
