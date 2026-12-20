@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createLocalVoice, type VoiceEvents, type VoiceSession } from './local-voice'
+import { createLocalVoice, type VoiceEvents, type VoiceSession } from '../lib/local-voice'
 
 // Some browsers expose only the prefixed Web Speech API.
 type SpeechRecognition = {

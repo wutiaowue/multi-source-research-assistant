@@ -1,0 +1,47 @@
+import logging
+
+from langchain_core.tools import tool
+
+from ..config import Settings
+from ..documents.attachments import pdf_page_evidence, read_attachment, read_workbook
+from ..documents.mineru_cloud import MinerUCloudError
+from ..evidence import current_evidence
+from ..services.context import attachments, evidence_gap
+
+logger = logging.getLogger(__name__)
+
+
+def attachment_tool(settings: Settings):
+    @tool
+    async def read_uploaded_file(filename: str) -> str:
+        """按附件清单中的准确文件名，读取本次任务或当前会话的附件。"""
+        path = attachments.get().get(filename)
+        if path is None:
+            return "找不到该附件，请使用任务所列的文件名。"
+        try:
+            structured = path.with_name(f"{path.name}.structure.json")
+            cached = path.with_name(f"{path.name}.text.md")
+            if path.suffix == ".xlsx":
+                text = read_workbook(path, cite_rows=True)
+            elif cached.exists():
+                text = cached.read_text(encoding="utf-8")
+            else:
+                text = await read_attachment(
+                    path, structured, filename=filename, mineru_token=settings.mineru_token,
+                )
+                cached.write_text(text, encoding="utf-8")
+            if path.suffix == ".pdf":
+                excerpts = pdf_page_evidence(path, structured)
+                if excerpts:
+                    text = f"可引用的 PDF 页码及摘录：\n{excerpts}\n\n原始解析正文：\n{text}"
+            elif path.suffix in {".md", ".txt", ".doc", ".docx"} and text.strip():
+                marker = current_evidence.get().add_material(f"附件 {filename}", text[:23000])
+                text = f"附件来源编号 {marker}\n{text}"
+        except MinerUCloudError as exc:
+            return evidence_gap(str(exc))
+        except Exception:
+            logger.warning("Attachment parsing failed for format %s", path.suffix)
+            return evidence_gap("附件读取失败，请检查文件格式和内容。")
+        return text[:24000] + ("\n[内容超出读取上限]" if len(text) > 24000 else "")
+
+    return read_uploaded_file

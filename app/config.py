@@ -21,6 +21,15 @@ class Settings:
     mysql_password: str
     mysql_database: str
 
+    @property
+    def services(self) -> dict[str, bool]:
+        return {
+            "deepseek": bool(self.deepseek_key),
+            "web": bool(self.tavily_key),
+            "database": bool(self.mysql_password),
+            "knowledge": bool(self.ragflow_key and self.ragflow_url),
+        }
+
     @classmethod
     def load(cls):
         load_dotenv(ROOT / ".env")

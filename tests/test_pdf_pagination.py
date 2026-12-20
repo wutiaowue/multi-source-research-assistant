@@ -4,7 +4,7 @@ from unittest import TestCase
 
 from pypdf import PdfReader
 
-from app.documents import write_report_pdf
+from app.documents.reports import write_report_pdf
 
 
 class PdfPaginationTests(TestCase):

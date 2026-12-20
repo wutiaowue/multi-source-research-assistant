@@ -1,0 +1,119 @@
+import asyncio
+import json
+from dataclasses import replace
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import AsyncMock, patch
+
+from langchain.agents.middleware import ModelRequest
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from tavily import TavilyClient
+
+from app.agent.prompts import word_limit
+from app.agent.subagents.web import finish_short_lookup
+from app.config import Settings
+from app.documents.reports import visible_length
+from app.services.context import task_context
+from app.services.state import ResearchTask, Session
+from app.tools.mysql import database_tool
+from app.tools.tavily import web_tool
+
+
+class SearchTests(IsolatedAsyncioTestCase):
+    def setUp(self):
+        settings = replace(Settings.load(), tavily_key="fixture", mysql_password="fixture")
+        self.web = web_tool(settings)
+        self.database = database_tool(settings)
+        self.search = self.enterContext(patch.object(TavilyClient, "search", return_value={"results": [
+            {"title": "年报", "url": "https://example.org", "content": "销量"},
+        ]}))
+        self.session = Session("session")
+        self.task = ResearchTask("first", self.session.id, question="2024 年的新能源汽车销量是多少？")
+        self.enterContext(task_context(self.task, self.session))
+
+    async def test_neutral_queries_share_inflight_results_only_in_one_turn(self):
+        first, second = await asyncio.gather(
+            self.web.ainvoke("中汽协 2024年 新能源汽车销量 1286.6万辆 35.5%"),
+            self.web.ainvoke("  中汽协  2024年  新能源汽车销量 "),
+        )
+        self.assertEqual(first, second)
+        self.search.assert_called_once_with("中汽协 2024年 新能源汽车销量", max_results=6, timeout=25)
+        with task_context(ResearchTask("next", self.session.id), self.session):
+            await self.web.ainvoke("中汽协 2024年 新能源汽车销量")
+        self.assertEqual(self.search.call_count, 2)
+
+    async def test_keep_explicit_amounts_and_distinct_periods(self):
+        self.task.question = "2024 年和 2025 年，10 万元以下的汽车销量各是多少？"
+        for year in (2024, 2025):
+            await self.web.ainvoke(f"{year}年 10万元以下 汽车销量 1,200万辆")
+            self.assertEqual(self.search.call_args.args[0], f"{year}年 10万元以下 汽车销量")
+        self.assertEqual(self.search.call_count, 2)
+
+    async def test_no_unitless_guesses_or_guessed_release_date(self):
+        self.task.question = "2024 年汽车销量及发布日期是什么？"
+        await self.web.ainvoke("中汽协 2024年12月 汽车销量 1288.8 1286.6 1286 2025年1月13日 发布")
+        self.assertEqual(self.search.call_args.args[0], "中汽协 2024年12月 汽车销量 发布")
+        await self.web.ainvoke("中汽协 2024年1-12月 汽车销量 发布")
+        self.assertEqual(self.search.call_args.args[0], "中汽协 2024年1-12月 汽车销量 发布")
+
+    async def test_preserve_user_numbers_product_names_and_periods(self):
+        self.task.question = "核实 2026-10 型号 QL-729B 的销量是否是 1120"
+        query = "2026-10 QL-729B 1120 销量"
+        await self.web.ainvoke(query)
+        self.assertEqual(self.search.call_args.args[0], query)
+
+    async def test_transient_search_failure_is_not_cached(self):
+        self.search.side_effect = [TimeoutError(), self.search.return_value]
+        with self.assertLogs("app.tools.tavily", level="WARNING"):
+            self.assertIn("检索失败", await self.web.ainvoke("月度销量"))
+        self.assertIn("[[E1]]", await self.web.ainvoke("月度销量"))
+        self.assertEqual(self.search.call_count, 2)
+
+    def test_explicit_upper_bound_and_visible_characters(self):
+        for text in ("限 120 字", "不超过120字", "120 字以内", "控制在 120 字"):
+            self.assertEqual(word_limit(text), 120)
+        self.assertIsNone(word_limit("对比 2024 年与 2025 年数据，至少 120 字"))
+        self.assertEqual(visible_length("# 月报\n\n**42** 辆[证据 1](<https://example.org>)。"), 9)
+
+    async def test_short_web_delegation_stops_after_three_searches(self):
+        messages = [HumanMessage(content="核对月报"), AIMessage(content="检索中")]
+        messages.extend(ToolMessage(content=f"资料{i}", name="search_web", tool_call_id=str(i)) for i in range(3))
+        request = ModelRequest(model=AsyncMock(), messages=messages, tools=[self.web])
+        handler = AsyncMock()
+        await finish_short_lookup.awrap_model_call(request, handler)
+        self.assertEqual(handler.call_args.args[0].tools, [self.web])
+        self.task.question += "限 120 字"
+        await finish_short_lookup.awrap_model_call(request, handler)
+        final = handler.call_args.args[0]
+        self.assertEqual(final.tools, [])
+        self.assertTrue(all(isinstance(m, HumanMessage) for m in final.messages))
+        for text in ("核对月报", "资料0", "资料1", "资料2"):
+            self.assertIn(text, final.messages[-1].text)
+
+    async def test_all_segments_cover_concurrent_queries_but_not_other_months(self):
+        with patch("mysql.connector.connect") as connect:
+            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            cursor.fetchall.return_value = [
+                {"period": "2026-10", "segment": segment, "units": units, "scope": "国内零售"}
+                for segment, units in [("纯电动", 2400), ("插电混动", 1500)]
+            ]
+            period = {"start_month": "2026-10", "end_month": "2026-10"}
+            results = await asyncio.gather(*(
+                self.database.ainvoke({**period, "segment": segment}) for segment in ("", "BEV", "PHEV", "纯电动")
+            ))
+            self.assertEqual(cursor.execute.call_count, 1)
+            rows = json.loads(results[0])
+            self.assertEqual(json.loads(results[1]), [rows[0]])
+            self.assertEqual(json.loads(results[2]), [rows[1]])
+            self.assertEqual(results[1], results[3])
+            await self.database.ainvoke({"start_month": "2026-09", "end_month": "2026-09"})
+            self.assertEqual(cursor.execute.call_count, 2)
+
+    async def test_do_not_filter_a_truncated_result_as_if_complete(self):
+        with patch("mysql.connector.connect") as connect:
+            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            row = {"period": "2026-10", "segment": "纯电动", "units": 2400, "scope": "国内零售"}
+            cursor.fetchall.side_effect = [[dict(row) for _ in range(240)], []]
+            period = {"start_month": "2015-01", "end_month": "2026-10"}
+            await self.database.ainvoke(period)
+            await self.database.ainvoke({**period, "segment": "插电混动"})
+            self.assertEqual(cursor.execute.call_count, 2)

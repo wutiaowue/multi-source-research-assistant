@@ -41,3 +41,15 @@ export function remarkReportFields() {
     })
   }
 }
+
+export function reportSummary(markdown: string) {
+  const lines = markdown.split('\n')
+  const label = /^(?:#{1,6}\s+|\*\*)?(?:总结|结论|摘要|核心发现|关键发现)(?:\*\*)?\s*[:：]?(?:\*\*)?\s*/
+  const conclusion = [...lines].reverse().findIndex((line) => label.test(line.trim()))
+  const content = conclusion >= 0 ? lines.slice(lines.length - conclusion - 1) : lines
+  if (conclusion >= 0) content[0] = content[0].trim().replace(label, '')
+  const paragraphs = content.map((line) => line.trim()).filter((line) => line && !/^(#|\||```|[-*_]{3,}$)/.test(line))
+  const text = paragraphs.slice(0, conclusion >= 0 ? 3 : 2).join('\n\n')
+  const points = Array.from(text)
+  return points.length > 320 ? `${points.slice(0, 320).join('')}…` : text
+}

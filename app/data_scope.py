@@ -73,7 +73,7 @@ def _group_key(row: dict[str, str]) -> str:
     return group
 
 
-def _read_rows(markdown: str) -> tuple[str, list | None]:
+def split_report_scope(markdown: str) -> tuple[str, list | None]:
     lines = markdown.splitlines(keepends=True)
     tokens = _MARKDOWN.parse(markdown)
     blocks = [token for token in tokens
@@ -166,7 +166,7 @@ def _compare(rows: list[dict[str, str]], has_gaps: bool) -> str:
 
 
 def check_report_scope(markdown: str, evidence: Evidence) -> str:
-    body, raw_rows = _read_rows(markdown)
+    body, raw_rows = split_report_scope(markdown)
     heading = "\n\n## 数据口径检查\n\n"
     if raw_rows == []:
         return body + heading + "未列出可核对的关键数字，无法判断口径是否一致。"

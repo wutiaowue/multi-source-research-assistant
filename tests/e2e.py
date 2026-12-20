@@ -5,6 +5,7 @@ import asyncio
 import io
 import json
 import os
+from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
@@ -22,10 +23,11 @@ from pypdf import PdfReader
 from reportlab.pdfgen.canvas import Canvas
 from tavily import TavilyClient
 
+from app.agent.main_agent import build_agent
 from app.config import ROOT, Settings
 from app.history import TaskHistory
 from app.main import create_app
-from app.research import TimedRAGFlow, build_agent
+from app.tools.ragflow import TimedRAGFlow
 
 TEST_ROOT = ROOT / ".integration-check" / "e2e"
 
@@ -38,9 +40,13 @@ class Model(FakeMessagesListChatModel):
         last = messages[-1]
         if "取消测试" in last.text:
             await asyncio.sleep(8)
-        if last.text.endswith("研究问题：生成国内零售销量持久化测试研报"):
-            assert "本轮允许使用的来源：公开资料、业务数据库、知识库" in last.text
-            assert "已确认的时间范围：2026 年 10 月" in last.text
+        if last.text.endswith("研究问题：生成 2026 年 10 月国内零售销量持久化测试研报"):
+            assert "本轮附件：样例.docx, 扫描样例.pdf, 销量.xlsx" in last.text
+            assert "本轮允许使用的来源" not in last.text
+        if last.text.endswith("研究问题：请复核"):
+            assert "本轮附件：无" in last.text
+            assert "会话已有附件：样例.docx, 扫描样例.pdf, 销量.xlsx" in last.text
+            assert any("联调样例研报" in message.text for message in messages[:-1])
         if isinstance(last, ToolMessage):
             expected = {
                 "search_web": "公开样例",
@@ -48,7 +54,7 @@ class Model(FakeMessagesListChatModel):
                 "read_uploaded_file": {
                     "read-word": "口径 173", "read-pdf": "PDF 527", "read-excel": "25",
                 }.get(last.tool_call_id),
-                "lookup_monthly_sales": "2400" if os.getenv("RESEARCH_TEST_MYSQL_PASSWORD") else None,
+                "lookup_monthly_sales": "2400",
             }.get(last.name)
             if expected:
                 assert expected in last.text, f"{last.name} did not return fixture data"
@@ -133,7 +139,7 @@ def make_app(data_dir=TEST_ROOT / "data"):
         mineru_token="mineru-fixture",
         mysql_port=int(os.getenv("RESEARCH_TEST_MYSQL_PORT", "3307")),
         mysql_user=os.getenv("RESEARCH_TEST_MYSQL_USER", "research_reader"),
-        mysql_password=os.getenv("RESEARCH_TEST_MYSQL_PASSWORD", ""),
+        mysql_password=os.getenv("RESEARCH_TEST_MYSQL_PASSWORD") or "fixture",
     )
     return create_app(data_dir=data_dir, agent_factory=factory, settings=settings)
 
@@ -211,12 +217,9 @@ def run_api():
     data_dir = TEST_ROOT / f"history-{uuid4().hex}"
     with TestClient(make_app(data_dir)) as client:
         assert client.get("/api/health").json()["services"]["deepseek"]
-        assert client.post("/api/tasks", data={"question": "月报", "time_range": "月" * 201}).status_code == 422
+        assert client.post("/api/tasks", data={"question": "  "}).status_code == 422
         response = client.post(
-            "/api/tasks", data={
-                "question": "生成国内零售销量持久化测试研报", "sources": ["web", "database", "knowledge"],
-                "time_range": " 2026 年 10 月 ",
-            },
+            "/api/tasks", data={"question": "生成 2026 年 10 月国内零售销量持久化测试研报"},
             files=[("files", (name, (TEST_ROOT / name).read_bytes()))
                    for name in ("样例.docx", "扫描样例.pdf", "销量.xlsx")],
         )
@@ -226,9 +229,11 @@ def run_api():
             while task["state"] in {"queued", "running"}:
                 task = ws.receive_json()
         assert task["state"] == "completed", task
-        assert {name for name in ("web-research", "database-research", "knowledge-research", "read_uploaded_file")
-                if any(name in event["message"] for event in task["events"])} == {
-                    "web-research", "database-research", "knowledge-research", "read_uploaded_file"}
+        calls = [event["message"].removeprefix("正在调用 ") for event in task["events"] if event["kind"] == "tool"]
+        assert calls == [
+            "web-research", "search_web", "database-research", "lookup_monthly_sales",
+            "knowledge-research", "search_knowledge", "read_uploaded_file", "read_uploaded_file", "read_uploaded_file",
+        ], calls
         markdown = client.get(f"/api/tasks/{task['id']}/files/report.md")
         pdf = client.get(f"/api/tasks/{task['id']}/files/report.pdf")
         assert markdown.status_code == pdf.status_code == 200
@@ -288,6 +293,7 @@ def run_api():
                 follow_up_task = ws.receive_json()
         assert follow_up_task["state"] == "completed" and "已复核" in follow_up_task["markdown"], follow_up_task
         assert urls[1] in follow_up_task["markdown"]
+        assert not any(event["kind"] == "tool" for event in follow_up_task["events"])
         cancel = client.post("/api/tasks", data={"question": "取消测试"}).json()
         blocked = client.post("/api/tasks", data={"question": "并发追问", "session_id": cancel["session_id"]})
         assert blocked.status_code == 409
@@ -298,7 +304,7 @@ def run_api():
     # Simulate a persisted running snapshot left by an abrupt shutdown.
     interrupted = "f" * 32
     store = TaskHistory(data_dir / "history.sqlite3")
-    store.save({"question": "中断测试", "attachments": [], "task": {
+    store.save({"question": "中断测试", "sources": ["web"], "timeRange": "上月", "attachments": [], "task": {
         "id": interrupted, "session_id": interrupted, "state": "running", "events": [],
         "markdown": "", "files": [], "evidence": {},
     }})
@@ -307,11 +313,13 @@ def run_api():
         conversations = restarted.get("/api/history").json()["conversations"]
         assert [item["id"] for item in conversations] == [interrupted, cancel["session_id"], task["session_id"]]
         assert conversations[0]["turns"][0]["task"]["events"][-1]["message"] == "服务已重启，任务中断。"
+        assert conversations[0]["turns"][0]["timeRange"] == "上月"
+        assert conversations[0]["turns"][0]["sources"] == ["web"]
         assert restarted.get(f"/api/tasks/{interrupted}").json()["state"] == "failed"
         turns = conversations[2]["turns"]
         assert [turn["task"]["id"] for turn in turns] == [task["id"], follow_up_task["id"]]
-        assert turns[0]["question"] == "生成国内零售销量持久化测试研报"
-        assert turns[0]["timeRange"] == "2026 年 10 月"
+        assert turns[0]["question"] == "生成 2026 年 10 月国内零售销量持久化测试研报"
+        assert all("timeRange" not in turn and "sources" not in turn for turn in turns)
         assert turns[0]["attachments"] == ["样例.docx", "扫描样例.pdf", "销量.xlsx"]
         persisted = restarted.get(f"/api/tasks/{task['id']}").json()
         assert persisted == turns[0]["task"] == task
@@ -335,8 +343,10 @@ if __name__ == "__main__":
     make_fixtures()
     async_client = httpx.AsyncClient
     mineru_transport = mineru_test_transport()
+    database = nullcontext() if os.getenv("RESEARCH_TEST_MYSQL_PASSWORD") else patch("mysql.connector.connect")
     with (
-        patch("app.mineru_cloud.AsyncClient", side_effect=lambda **kwargs: async_client(
+        database as connect,
+        patch("app.documents.mineru_cloud.AsyncClient", side_effect=lambda **kwargs: async_client(
             transport=mineru_transport, **kwargs
         )),
         patch.object(TavilyClient, "search", return_value={"results": [{
@@ -346,6 +356,11 @@ if __name__ == "__main__":
         patch.object(TimedRAGFlow, "list_chats", return_value=[KnowledgeFixture()]),
         patch.object(TimedRAGFlow, "post", side_effect=KnowledgeFixture.complete),
     ):
+        if connect is not None:
+            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            cursor.fetchall.return_value = [
+                {"period": "2026-10", "segment": "样例", "units": 2400, "scope": "国内零售"},
+            ]
         if options.serve:
             uvicorn.run(make_app(), host="127.0.0.1", port=options.port, log_level="warning")
         else:

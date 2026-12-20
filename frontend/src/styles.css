@@ -92,26 +92,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .composer:focus-within { border-color: #7b9d89; }
 .composer textarea { display: block; width: 100%; min-height: 58px; max-height: 190px; resize: vertical; border: 0; background: transparent; padding: 6px 4px; outline: none; font-size: 14px; line-height: 1.65; }
 .composer textarea::placeholder { color: #60746a; }
-.research-plan { padding: 14px; }
-.plan-heading { margin-bottom: 12px; }
-.plan-heading h2 { margin: 0; font-size: 16px; font-weight: 700; }
-.plan-heading h2:focus { width: fit-content; outline: 2px solid var(--accent); outline-offset: 3px; }
-.plan-heading p, .plan-time p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-.plan-label { display: block; margin-bottom: 5px; color: var(--ink); font-size: 13px; font-weight: 650; }
-.research-plan textarea, .plan-time input {
-  width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font-size: 14px;
-}
-.research-plan :is(textarea, .plan-time input):focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-.plan-time { margin-top: 12px; }
-.research-plan .attachment-button { align-self: flex-end; }
-.plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .composer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 7px; }
-.attachment-button, .source { display: inline-flex; align-items: center; gap: 5px; min-height: 29px; border: 1px solid #dbe5db; border-radius: 6px; padding: 3px 8px; color: var(--accent); background: #f4f8f3; font-size: 12px; white-space: nowrap; }
-.attachment-button:hover:not(:disabled), .source:has(input:checked) { background: #e4efe5; }
-.attachment-button:disabled, .source:has(input:disabled) { opacity: .64; }
-.sources { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 5px; padding: 0; margin: 0; border: 0; }
-.source:has(input:not(:disabled)) { cursor: pointer; }
-.source input { accent-color: var(--accent); width: 13px; height: 13px; }
+.attachment-button { display: inline-flex; align-items: center; gap: 5px; min-height: 29px; border: 1px solid #dbe5db; border-radius: 6px; padding: 3px 8px; color: var(--accent); background: #f4f8f3; font-size: 12px; white-space: nowrap; }
+.attachment-button:hover:not(:disabled) { background: #e4efe5; }
+.attachment-button:disabled { opacity: .64; }
 .send-actions { margin-left: auto; display: flex; gap: 7px; align-items: center; }
 .send.ant-btn, .voice-button.ant-btn { width: 35px; height: 35px; padding: 0; border-radius: 8px; }
 .send.ant-btn { font-size: 20px; font-weight: 700; }
@@ -154,7 +138,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .history { grid-row: span 2; }
   .chat { min-height: calc(100dvh - 64px); grid-template-rows: minmax(330px, calc(100dvh - 275px)) auto; }
   .chat:has(.research-examples) { grid-template-rows: minmax(250px, 1fr) auto; }
-  .chat:has(.research-plan) { grid-template-rows: minmax(160px, 1fr) auto; }
   .report { min-height: 200px; border-top: 1px solid var(--line); border-left: 0; }
 }
 @media (max-width: 560px) {
@@ -171,7 +154,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .composer-area { padding: 9px 12px 14px; }
   .research-examples { flex-direction: row; flex-wrap: wrap; margin-bottom: 12px; }
   .composer-actions { gap: 6px; }
-  .source, .attachment-button { padding-inline: 5px; font-size: 11px; }
+  .attachment-button { padding-inline: 5px; font-size: 11px; }
   .send.ant-btn, .voice-button.ant-btn { width: 32px; height: 32px; }
 }
 
