@@ -20,6 +20,12 @@ class TaskHistory:
                     turn TEXT NOT NULL
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS conversation_settings (
+                    session_id TEXT PRIMARY KEY,
+                    settings TEXT NOT NULL
+                )
+            """)
             unfinished = db.execute("SELECT id, turn FROM tasks WHERE state IN ('queued', 'running')").fetchall()
             for task_id, raw in unfinished:
                 turn = json.loads(raw)
@@ -40,7 +46,27 @@ class TaskHistory:
 
     def remove(self, task_id: str):
         with closing(sqlite3.connect(self.path)) as db, db:
-            db.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+            deleted = db.execute("DELETE FROM tasks WHERE id = ? RETURNING session_id", (task_id,)).fetchone()
+            if deleted:
+                db.execute("""
+                    DELETE FROM conversation_settings WHERE session_id = ?
+                    AND NOT EXISTS (SELECT 1 FROM tasks WHERE session_id = ?)
+                """, (deleted[0], deleted[0]))
+
+    def update_conversation(self, session_id: str, changes: dict) -> bool:
+        with closing(sqlite3.connect(self.path)) as db, db:
+            result = db.execute("""
+                INSERT INTO conversation_settings (session_id, settings)
+                SELECT ?, ? WHERE EXISTS (SELECT 1 FROM tasks WHERE session_id = ?)
+                ON CONFLICT(session_id) DO UPDATE SET settings = json_patch(settings, excluded.settings)
+            """, (session_id, json.dumps(changes, ensure_ascii=False), session_id))
+            return result.rowcount == 1
+
+    def delete_conversation(self, session_id: str) -> bool:
+        with closing(sqlite3.connect(self.path)) as db, db:
+            deleted = db.execute("DELETE FROM tasks WHERE session_id = ?", (session_id,))
+            db.execute("DELETE FROM conversation_settings WHERE session_id = ?", (session_id,))
+            return deleted.rowcount > 0
 
     def get_turn(self, task_id: str) -> dict | None:
         with closing(sqlite3.connect(self.path)) as db:
@@ -53,8 +79,16 @@ class TaskHistory:
 
     def conversations(self) -> list[dict]:
         with closing(sqlite3.connect(self.path)) as db:
-            rows = db.execute("SELECT session_id, turn FROM tasks ORDER BY position DESC").fetchall()
-        conversations: dict[str, list[dict]] = {}
-        for session_id, raw in rows:
-            conversations.setdefault(session_id, []).append(json.loads(raw))
-        return [{"id": session_id, "turns": turns[::-1]} for session_id, turns in conversations.items()]
+            rows = db.execute("""
+                SELECT session_id, turn, settings FROM tasks
+                LEFT JOIN conversation_settings USING (session_id)
+                ORDER BY position DESC
+            """).fetchall()
+        conversations = {}
+        for session_id, raw, settings in rows:
+            if session_id not in conversations:
+                conversations[session_id] = {"id": session_id, "turns": [], **json.loads(settings or "{}")}
+            conversations[session_id]["turns"].append(json.loads(raw))
+        for item in conversations.values():
+            item["turns"].reverse()
+        return list(conversations.values())

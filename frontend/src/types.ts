@@ -15,5 +15,6 @@ export type ResearchTask = {
 export type DraftFile = File | { name: string; restoredFrom: string }
 export type Draft = { question: string; files: DraftFile[] }
 export type Turn = { question: string; timeRange?: string; attachments: string[]; task: ResearchTask }
-export type Conversation = { id: string; turns: Turn[] }
+export type ConversationSettings = { title?: string; pinned?: boolean; group?: string | null; archived?: boolean }
+export type Conversation = ConversationSettings & { id: string; turns: Turn[]; fromServer?: boolean }
 export type History = { conversations: Conversation[]; selected: string | null }

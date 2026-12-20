@@ -43,8 +43,6 @@
   :root[data-theme="dark"] .composer { border-color: var(--control); }
   :root[data-theme="dark"] .composer:focus-within { border-color: var(--accent); }
   :root[data-theme="dark"] .composer textarea::placeholder { color: var(--muted); }
-  :root[data-theme="dark"] .history-item:hover { background: var(--tint); }
-  :root[data-theme="dark"] .history-item[aria-current] { border-color: var(--control); }
   :root[data-theme="dark"] :is(.user-bubble, .attachment-button, .selected-files li, .sent-files li, .document-icon) {
     border-color: var(--control);
   }
@@ -82,15 +80,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .history-list { min-height: 0; overflow-y: auto; margin-top: 25px; }
 .history-list h2 { margin: 0 12px 10px; color: var(--muted); font-size: 15px; font-weight: 650; }
 .history-toggle { display: none; }
-.history-item {
-  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px;
-  border: 1px solid transparent; border-radius: 7px; background: transparent;
-  color: var(--ink); font-size: 13px; text-align: left;
-}
-.history-item:hover { background: #e9eee6; }
-.history-item[aria-current] { background: var(--selected); border-color: #d8e4d8; color: var(--accent); }
-.history-icon { color: var(--muted); }
-.history-item > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .muted { margin: 0 12px; color: var(--muted); font-size: 13px; }
 .chat { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--paper); }
 .thread { min-height: 0; overflow: auto; overscroll-behavior: contain; }

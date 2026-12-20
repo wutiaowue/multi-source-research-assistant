@@ -117,10 +117,6 @@ def task_router(service: TaskService):
             session.changing = False
         return {"id": task_id}
 
-    @router.get("/api/history")
-    def list_history():
-        return {"conversations": history.conversations()}
-
     @router.get("/api/tasks/{task_id}")
     def status(task_id: str):
         snapshot = service.snapshot(task_id)

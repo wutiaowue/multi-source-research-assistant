@@ -69,6 +69,22 @@ class TaskService:
         task = self.tasks.get(task_id)
         return task.snapshot() if task else self.history.get(task_id)
 
+    def busy(self, session_id: str) -> bool:
+        session = self.sessions.get(session_id)
+        if not session:
+            return False
+        task = self.tasks.get(session.current)
+        return session.changing or bool(task and (task.state not in FINAL_STATES or (task.worker and not task.worker.done())))
+
+    def delete_conversation(self, session_id: str) -> bool:
+        if not self.history.delete_conversation(session_id):
+            return False
+        self.sessions.pop(session_id, None)
+        for task_id in [key for key, task in self.tasks.items() if task.session_id == session_id]:
+            del self.tasks[task_id]
+        self.checkpointer.delete_thread(session_id)
+        return True
+
     async def stop(self):
         self.stopping = True
         pending = [task.worker for task in self.tasks.values() if task.worker and not task.worker.done()]

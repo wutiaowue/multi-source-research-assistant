@@ -16,7 +16,7 @@ export function App() {
   const { dark, toggleTheme } = useTheme()
   const {
     history, historyStatus, storageError, availability, error, turns, task,
-    select, submit, submitting, cancel, cancelling, recall, updateTask,
+    select, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   } = useTasks()
   const [draftKey, setDraftKey] = useState(0)
   const [draft, setDraft] = useState<Draft>()
@@ -78,7 +78,11 @@ export function App() {
       </header>
       <main className={demoMode ? 'workspace demo-workspace' : 'workspace'}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
-          submitting={submitting} onSelect={selectConversation} />
+          submitting={submitting || cancelling} onSelect={selectConversation}
+          onManage={async (item, changes) => {
+            await manage(item, changes)
+            if (!changes && item.id === history.selected) selectConversation(null)
+          }} />
         <section className="chat" aria-label="研究对话">
           <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling}
             onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />

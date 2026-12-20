@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from .agent.main_agent import build_agent
 from .api.files import file_router
 from .api.health import health_router
+from .api.history import history_router
 from .api.tasks import task_router
 from .config import ROOT, Settings
 from .services.tasks import TaskService
@@ -28,6 +29,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
     app.add_api_websocket_route("/ws/voice/transcribe", transcribe_voice)
     app.include_router(health_router(settings))
+    app.include_router(history_router(service))
     app.include_router(task_router(service))
     app.include_router(file_router(service))
     return app

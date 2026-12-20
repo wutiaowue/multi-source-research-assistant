@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { UserMessage } from './UserMessage'
-import { active } from '../lib/history'
+import { active, statusText } from '../lib/history'
 import { reportSummary } from '../lib/report-format'
-import type { ResearchTask, Status, Turn } from '../types'
-
-const statusText: Record<Status, string> = {
-  queued: '等待执行', running: '正在调研', completed: '已完成', cancelled: '已取消', failed: '失败',
-}
+import type { ResearchTask, Turn } from '../types'
 
 function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: (task: ResearchTask) => void }) {
   const summary = task.state === 'completed' ? reportSummary(task.markdown) : ''

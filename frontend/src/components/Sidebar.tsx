@@ -1,7 +1,10 @@
 import Button from 'antd/es/button'
+import Modal from 'antd/es/modal'
 import { useState } from 'react'
-import { active } from '../lib/history'
-import type { History, HistoryStatus } from '../types'
+import { active, conversationTitle } from '../lib/history'
+import type { Conversation, ConversationSettings, History, HistoryStatus } from '../types'
+import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
+import './Sidebar.css'
 
 type Props = {
   history: History
@@ -9,14 +12,83 @@ type Props = {
   storageError: boolean
   submitting: boolean
   onSelect: (id: string | null) => void
+  onManage: (item: Conversation, changes: ConversationSettings | null) => Promise<void>
 }
 
-export function Sidebar({ history, historyStatus, storageError, submitting, onSelect }: Props) {
+const dialogTitles = { rename: '重命名会话', group: '新建分组', delete: '删除会话' }
+const RECENT_LIMIT = 5
+
+export function Sidebar({ history, historyStatus, storageError, submitting, onSelect, onManage }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [recentExpanded, setRecentExpanded] = useState(false)
+  const [menuId, setMenuId] = useState<string>()
+  const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
+  const [value, setValue] = useState('')
+  const [error, setError] = useState('')
+  const { conversations } = history
+  const pinned: Conversation[] = []
+  const recent: Conversation[] = []
+  const archived: Conversation[] = []
+  const groups = new Map<string, Conversation[]>()
+  for (const item of conversations) {
+    if (item.group && !groups.has(item.group)) groups.set(item.group, [])
+    if (item.archived) archived.push(item)
+    else if (item.pinned) pinned.push(item)
+    else if (item.group) groups.get(item.group)!.push(item)
+    else recent.push(item)
+  }
+  const names = [...groups.keys()]
+  const visibleGroups = [...groups].filter(([, items]) => items.length > 0)
+  const hiddenRecentCount = recent.length - RECENT_LIMIT
+  const deleting = dialog?.action === 'delete'
 
   function selectConversation(id: string | null) {
     onSelect(id)
     setHistoryOpen(false)
+    setMenuId(undefined)
+    setError('')
+  }
+
+  async function manage(item: Conversation, changes: ConversationSettings | null) {
+    setError('')
+    try {
+      await onManage(item, changes)
+      setDialog(undefined)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '无法更新会话，请重试。')
+    }
+  }
+
+  function confirm() {
+    if (!dialog || submitting || (!deleting && !value.trim())) return
+    const { item, action } = dialog
+    void manage(item, deleting ? null : action === 'rename' ? { title: value.trim() } : { group: value.trim() })
+  }
+
+  function renderItem(item: Conversation) {
+    const title = conversationTitle(item)
+    return (
+      <div className="history-row" key={item.id}>
+        <button type="button" title={title} className="history-item"
+          aria-current={item.id === history.selected ? 'true' : undefined} disabled={submitting}
+          onClick={() => selectConversation(item.id)}>
+          <HistoryIcon name={item.pinned ? 'pin' : 'message'} />
+          <span>{title}
+            {item.group && (item.pinned || item.archived) && <small className="history-membership" title={item.group}>{item.group}</small>}
+          </span>
+          {item.turns.some((turn) => active(turn.task)) && <span className="busy-dot" aria-label="正在调研" />}
+        </button>
+        <ConversationMenu item={item} groups={names} open={menuId === item.id}
+          disabled={submitting || historyStatus === 'loading'}
+          onOpen={(open) => setMenuId((prev) => open ? item.id : prev === item.id ? undefined : prev)}
+          onChange={(changes) => void manage(item, changes)}
+          onDialog={(action) => {
+            setError('')
+            setValue(action === 'rename' ? title.replace(/\s+/g, ' ').slice(0, 80) : '')
+            setDialog({ item, action })
+          }} />
+      </div>
+    )
   }
 
   return (
@@ -28,22 +100,59 @@ export function Sidebar({ history, historyStatus, storageError, submitting, onSe
         <button type="button" className="history-toggle" aria-expanded={historyOpen} aria-controls="history-list"
           onClick={() => setHistoryOpen(!historyOpen)}>会话历史 <span aria-hidden>{historyOpen ? '−' : '＋'}</span></button>
       </div>
-      <nav id="history-list" className={historyOpen ? 'history-list open' : 'history-list'} aria-label="会话历史">
+      <nav id="history-list" className={historyOpen ? 'history-list open' : 'history-list'} aria-label="会话历史"
+        onScroll={() => setMenuId(undefined)}>
         <h2>会话历史</h2>
         {historyStatus === 'loading' && <p className="muted" role="status">正在读取会话历史…</p>}
-        {historyStatus === 'ready' && history.conversations.length === 0 && <p className="muted">暂无会话</p>}
-        {history.conversations.map((item) => {
-          const title = item.turns[0]?.question ?? '研究会话'
-          return <button key={item.id} type="button" title={title} className="history-item"
-            aria-current={item.id === history.selected ? 'true' : undefined} disabled={submitting}
-            onClick={() => selectConversation(item.id)}>
-            <span className="history-icon" aria-hidden>▤</span><span>{title}</span>
-            {active(item.turns.at(-1)?.task) && <span className="busy-dot" aria-label="正在调研" />}
-          </button>
-        })}
+        {historyStatus === 'ready' && !conversations.length && <p className="muted">暂无会话</p>}
+        {error && !dialog && <p className="notice" role="alert">{error}</p>}
+        <h3>置顶</h3>
+        {pinned.map(renderItem)}
+        {historyStatus === 'ready' && !pinned.length && <p className="muted">暂无置顶会话</p>}
+        {recent.length > 0 && <>
+          <h3>最近</h3>
+          <div id="history-recent-items">
+            {(recentExpanded ? recent : recent.slice(0, RECENT_LIMIT)).map(renderItem)}
+          </div>
+          {hiddenRecentCount > 0 && (
+            <button type="button" className="history-recent-toggle" aria-expanded={recentExpanded}
+              aria-controls="history-recent-items" onClick={() => setRecentExpanded(!recentExpanded)}>
+              {recentExpanded ? '收起' : `查看更多 (${hiddenRecentCount})`}
+            </button>
+          )}
+        </>}
+        <h3>分组</h3>
+        {historyStatus === 'ready' && !visibleGroups.length && <p className="muted">暂无分组</p>}
+        {visibleGroups.map(([name, items]) => (
+          <details className="history-group" key={name} open>
+            <summary><HistoryIcon name="folder" /><span title={name}>{name}</span><small>{items.length}</small></summary>
+            {items.map(renderItem)}
+          </details>
+        ))}
+        <details className="history-group history-archive">
+          <summary><HistoryIcon name="archive" /><span>归档</span><small>{archived.length}</small></summary>
+          {archived.map(renderItem)}
+          {historyStatus === 'ready' && !archived.length && <p className="muted">暂无归档会话</p>}
+        </details>
         {storageError && <p className="notice" role="status">浏览器无法保存会话历史。</p>}
         {historyStatus === 'failed' && <p className="notice" role="status">无法读取服务端历史，请刷新重试。</p>}
       </nav>
+      {dialog && <Modal open title={dialogTitles[dialog.action]} centered width={380}
+        okText={deleting ? '确认删除' : dialog.action === 'group' ? '创建并移入' : '保存'} cancelText="取消"
+        okButtonProps={{ danger: deleting, disabled: !deleting && !value.trim() }} confirmLoading={submitting}
+        onOk={confirm} onCancel={() => { if (!submitting) { setDialog(undefined); setError('') } }}>
+        {deleting ? <p className="history-warning">
+          确认永久删除「{conversationTitle(dialog.item)}」的全部 {dialog.item.turns.length} 轮对话？此操作无法撤销。
+          {dialog.item.fromServer && '磁盘中的报告和附件将保留。'}
+        </p> : (
+          <input className="history-input" autoFocus aria-label={dialog.action === 'group' ? '分组名称' : '会话名称'}
+            placeholder={dialog.action === 'group' ? '输入分组名称' : '输入会话名称'}
+            maxLength={dialog.action === 'group' ? 40 : 80} value={value} disabled={submitting}
+            onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) confirm() }} />
+        )}
+        {error && <p className="notice" role="alert">{error}</p>}
+      </Modal>}
     </aside>
   )
 }

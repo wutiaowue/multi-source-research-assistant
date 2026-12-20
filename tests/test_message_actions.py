@@ -140,3 +140,45 @@ class MessageActionTests(TestCase):
             self.assertEqual(self.observed["修改后"][1]["记录.txt"].read_text(encoding="utf8"), "原附件")
             self.assertEqual([t["question"] for t in self.history()[0]["turns"]], ["原问题", "修改后"])
             self.assertEqual(self.history()[0]["turns"][0]["task"]["sent_at"], first["sent_at"])
+
+    def test_conversation_settings_survive_follow_up_and_restart(self):
+        first = self.complete(self.submit("首问"))
+        sid = first["session_id"]
+        path = f"/api/history/{sid}"
+        changes = {"title": "  市场趋势  ", "pinned": True, "group": "行业"}
+        self.assertEqual(self.client.patch(path, json=changes).status_code, 200)
+        self.complete(self.submit("追问", sid))
+        self.assertEqual(self.client.patch(path, json={"archived": True}).status_code, 200)
+        with TestClient(create_app(data_dir=self.folder, agent_factory=self.factory)) as client:
+            item, = client.get("/api/history").json()["conversations"]
+            self.assertEqual([t["question"] for t in item["turns"]], ["首问", "追问"])
+            self.assertEqual(item["title"], "市场趋势")
+            self.assertEqual(item["group"], "行业")
+            self.assertTrue(item["archived"] and item["pinned"])
+            self.assertEqual(client.patch(path, json={"pinned": False, "archived": False, "group": None}).status_code, 200)
+            item, = client.get("/api/history").json()["conversations"]
+            self.assertFalse(item.get("archived") or item.get("pinned") or item.get("group"))
+            self.assertEqual(item["title"], "市场趋势")
+            self.assertEqual(client.delete(path).status_code, 200)
+            self.assertEqual(client.get("/api/history").json()["conversations"], [])
+
+    def test_delete_history_is_scoped_and_blocks_running_tasks(self):
+        other = self.complete(self.submit("保留"))
+        first = self.complete(self.submit("删除", attachment="保留文件"))
+        sid = first["session_id"]
+        path = f"/api/history/{sid}"
+        for bad in [{"title": "  "}, {"group": "长" * 41}, {"turns": []}, {}]:
+            self.assertEqual(self.client.patch(path, json=bad).status_code, 422)
+        self.assertEqual(self.client.patch("/api/history/missing", json={"pinned": True}).status_code, 404)
+        pending = self.pending(sid)
+        self.assertEqual(self.client.delete(path).status_code, 409)
+        self.assertEqual(self.client.patch(path, json={"archived": True}).status_code, 409)
+        self.assertEqual(self.client.post(f"/api/tasks/{pending['id']}/cancel").status_code, 200)
+        self.assertEqual(self.client.delete(path).status_code, 200)
+        self.assertEqual(self.client.delete(path).status_code, 404)
+        for task in (first, pending):
+            self.assertEqual(self.client.get(f"/api/tasks/{task['id']}").status_code, 404)
+        self.assertEqual(self.client.post("/api/tasks", data={"session_id": sid, "question": "已删除"}).status_code, 404)
+        self.assertEqual([c["id"] for c in self.history()], [other["session_id"]])
+        self.assertTrue((self.folder / sid / first["id"] / "report.pdf").is_file())
+        self.assertTrue((self.folder / sid / "uploads" / first["id"] / "0.txt").is_file())

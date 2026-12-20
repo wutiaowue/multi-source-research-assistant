@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { demoMode, request, RequestError, submitTask } from '../lib/api'
 import { active, loadHistory, mergeHistory, saveHistory } from '../lib/history'
-import type { Availability, Conversation, DraftFile, HistoryStatus, ResearchTask, Turn } from '../types'
+import type { Availability, Conversation, ConversationSettings, DraftFile, HistoryStatus, ResearchTask, Turn } from '../types'
 
 export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdate: (task: ResearchTask) => void }) {
   const { id } = task
@@ -108,6 +108,26 @@ export function useTasks() {
     setError('')
   }
 
+  async function manage(item: Conversation, changes: ConversationSettings | null) {
+    if (submitting || cancelling) throw new Error('请等待当前操作完成')
+    setSubmitting(true)
+    try {
+      if (item.fromServer || (demoMode && !changes)) {
+        await request(`/api/history/${encodeURIComponent(item.id)}`, changes ? {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes),
+        } : { method: 'DELETE' })
+      }
+      setHistory((current) => ({
+        selected: !changes && current.selected === item.id ? null : current.selected,
+        conversations: changes
+          ? current.conversations.map((c) => c.id === item.id ? { ...c, ...changes } : c)
+          : current.conversations.filter((c) => c.id !== item.id),
+      }))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   async function submit(question: string, files: DraftFile[], edit?: Turn) {
     if (submitting || cancelling) return false
     setSubmitting(true)
@@ -124,7 +144,7 @@ export function useTasks() {
         return {
           selected: result.session_id,
           conversations: [
-            { id: result.session_id, turns: [...kept, turn] },
+            { ...previous, id: result.session_id, fromServer: !demoMode, turns: [...kept, turn] },
             ...current.conversations.filter((item) => item.id !== result.session_id),
           ],
         }
@@ -179,6 +199,6 @@ export function useTasks() {
 
   return {
     history, historyStatus, storageError, availability, error, turns, task,
-    select, submit, submitting, cancel, cancelling, recall, updateTask,
+    select, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   }
 }

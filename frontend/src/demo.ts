@@ -95,6 +95,12 @@ export function demoRequest(path: string, options?: RequestInit): Response {
   if (path === '/api/tasks' && options?.body instanceof FormData) return startTask(options.body)
 
   const [, , , id, action] = path.split('/')
+  if (path.startsWith('/api/history/') && options?.method === 'DELETE') {
+    for (const [key, entry] of tasks) {
+      if (entry.task.session_id === id) tasks.delete(key)
+    }
+    return Response.json({ id })
+  }
   const entry = tasks.get(id)
   if (!entry) return Response.json({ detail: '演示任务已结束' }, { status: 404 })
   const { task, started, result } = entry
