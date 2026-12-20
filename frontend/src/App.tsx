@@ -10,34 +10,48 @@ import { TaskConnection, useTasks } from './hooks/useTasks'
 import { useTheme } from './hooks/useTheme'
 import { demoMode } from './lib/api'
 import { active } from './lib/history'
-import type { ResearchTask } from './types'
+import type { Draft, DraftFile, ResearchTask, Turn } from './types'
 
 export function App() {
   const { dark, toggleTheme } = useTheme()
   const {
     history, historyStatus, storageError, availability, error, turns, task,
-    select, submit, submitting, cancel, cancelling, updateTask,
+    select, submit, submitting, cancel, cancelling, recall, updateTask,
   } = useTasks()
   const [draftKey, setDraftKey] = useState(0)
-  const [reportId, setReportId] = useState<string>()
+  const [draft, setDraft] = useState<Draft>()
+  const [selection, setSelection] = useState<{ id: string; latest?: string }>()
   const reportPanel = useRef<HTMLElement>(null)
-  const report = turns.find((turn) => turn.task.id === reportId && turn.task.state === 'completed')?.task
-    ?? [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
+  const latest = [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
+  const report = selection && selection.latest === latest?.id
+    ? turns.find((turn) => turn.task.id === selection.id)?.task ?? latest
+    : latest
 
   function selectConversation(id: string | null) {
     select(id)
+    setDraft(undefined)
     setDraftKey((key) => key + 1)
-    setReportId(undefined)
+    setSelection(undefined)
   }
 
-  async function send(question: string, files: File[]) {
-    const accepted = await submit(question, files)
-    if (accepted) setReportId(undefined)
+  async function send(question: string, files: DraftFile[], edit?: Turn) {
+    const accepted = await submit(question, files, edit)
+    if (accepted) setDraft(undefined)
     return accepted
   }
 
+  async function withdraw(turn: Turn) {
+    if (await recall(turn)) {
+      setDraft({
+        question: turn.question,
+        files: turn.attachments.map((name) => ({ name, restoredFrom: turn.task.id })),
+      })
+      setDraftKey((key) => key + 1)
+    }
+  }
+
   function preview(next: ResearchTask) {
-    setReportId(next.id)
+    setSelection({ id: next.id, latest: latest?.id })
     if (reportPanel.current && reportPanel.current.getBoundingClientRect().top >= window.innerHeight) {
       reportPanel.current.scrollIntoView({ block: 'start' })
     }
@@ -51,10 +65,9 @@ export function App() {
         ...(dark && { colorBgContainer: '#22332e', colorBorder: '#435c52', colorText: '#e4eee8' }),
       },
     }}>
-      {historyStatus !== 'loading' && history.conversations.map(({ turns: taskTurns }) => {
-        const latest = taskTurns.at(-1)?.task
-        return latest && active(latest) && <TaskConnection key={latest.id} task={latest} onUpdate={updateTask} />
-      })}
+      {historyStatus !== 'loading' && history.conversations.flatMap((item) => item.turns
+        .filter((turn) => active(turn.task))
+        .map(({ task }) => <TaskConnection key={task.id} task={task} onUpdate={updateTask} />))}
       <header className="masthead">
         <div className="brand"><span className="mark" aria-hidden>◈</span> 多源研报助手</div>
         <span className="connection" role="status">
@@ -67,8 +80,9 @@ export function App() {
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
           submitting={submitting} onSelect={selectConversation} />
         <section className="chat" aria-label="研究对话">
-          <Conversation turns={turns} onPreview={preview} />
-          <Composer key={draftKey} autoFocus={draftKey > 0} task={task} availability={availability}
+          <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling}
+            onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />
+          <Composer key={draftKey} draft={draft} autoFocus={draftKey > 0} task={task} availability={availability}
             submitting={submitting} cancelling={cancelling} error={error} onSubmit={send} onCancel={cancel} />
         </section>
         <ReportPreview ref={reportPanel} report={report} />

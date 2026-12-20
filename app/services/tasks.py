@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from copy import deepcopy
 from pathlib import Path
 
 from langchain_core.messages import AIMessage
@@ -21,14 +22,48 @@ class TaskService:
         self.settings = settings
         self.agent_factory = agent_factory
         self.agent = None
+        self.checkpointer = InMemorySaver()
         self.sessions: dict[str, Session] = {}
         self.tasks: dict[str, ResearchTask] = {}
+        self.recalled_files: dict[str, dict[str, Path]] = {}
         self.history = TaskHistory(data_dir / "history.sqlite3")
         self.stopping = False
 
     def prepare_agent(self):
         if self.agent is None:
-            self.agent = self.agent_factory(self.settings, InMemorySaver())
+            self.agent = self.agent_factory(self.settings, self.checkpointer)
+
+    async def start(self, task: ResearchTask, session: Session, incoming: dict[str, Path],
+                    base_url: str, replacing: ResearchTask | None):
+        # An edit inherits finished operations, but recall rewinds to before the first version.
+        task.before = replacing.before if replacing else session
+        if replacing:
+            await self.cancel(replacing)
+            task.edited = True
+        next_session = Session(
+            session.id, current=task.id, files=session.files | incoming,
+            evidence=deepcopy(session.evidence), checkpoint_id=session.checkpoint_id,
+        )
+        task.attachments = list(incoming)
+        task.publish("queued", "任务已提交")
+        self.history.save(task.turn(), replaces=replacing.id if replacing else None)
+        self.sessions[session.id] = next_session
+        self.tasks[task.id] = task
+        task.worker = asyncio.create_task(self.execute(task, next_session, base_url))
+
+    async def recall(self, task: ResearchTask, session: Session):
+        before = task.before
+        await self.cancel(task)
+        self.history.remove(task.id)
+        if task.attachments:
+            self.recalled_files[task.id] = {name: session.files[name] for name in task.attachments}
+        if before and before.current:
+            self.sessions[session.id] = before
+        else:
+            self.sessions.pop(session.id)
+        if not before or not before.checkpoint_id:
+            self.checkpointer.delete_thread(session.id)
+        self.tasks.pop(task.id)
 
     def snapshot(self, task_id: str):
         task = self.tasks.get(task_id)
@@ -75,12 +110,20 @@ class TaskService:
             logger.exception("Research task %s failed", task.id)
             task.settle("failed", "研搜任务失败，请检查模型连接和服务日志")
         finally:
+            checkpoint = self.checkpointer.get_tuple({"configurable": {"thread_id": session.id}})
+            if checkpoint:
+                session.checkpoint_id = checkpoint.config["configurable"]["checkpoint_id"]
+            task.before = None
             self.history.save(task.turn())
 
     async def research(self, task: ResearchTask, session: Session) -> str:
         previous = [name for name in session.files if name not in task.attachments]
         message = turn_message(task.question, task.attachments, previous)
+        if task.edited:
+            message = "上一条问题已修改，以本次问题为准。仅复用符合本次要求的已完成操作和证据。\n" + message
         config = {"configurable": {"thread_id": session.id}, "recursion_limit": 65}
+        if session.checkpoint_id:
+            config["configurable"]["checkpoint_id"] = session.checkpoint_id
         result = ""
         async for part in self.agent.astream(
             {"messages": [{"role": "user", "content": message}]},

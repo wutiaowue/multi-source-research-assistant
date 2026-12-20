@@ -52,11 +52,17 @@ function demoId() {
 function startTask(body: FormData) {
   const prompt = String(body.get('question') ?? '')
   const previousSession = body.get('session_id')
+  const editId = body.get('edit_task_id')
+  const original = typeof editId === 'string' ? tasks.get(editId) : undefined
+  const replacing = original && original.task.session_id === previousSession &&
+    (original.task.state === 'running' || original.task.state === 'queued')
+  if (replacing) tasks.delete(original.task.id)
   const sample = /附件|上传的文件/.test(prompt) ? samples.document
     : /销量|销售/.test(prompt) ? samples.sales
       : /搜索产品|竞品/.test(prompt) ? samples.competitors : samples.industry
   const task: ResearchTask = {
     id: demoId(),
+    sent_at: new Date().toISOString(),
     session_id: typeof previousSession === 'string' ? previousSession : demoId(),
     state: 'queued',
     events: [{ kind: 'queued', message: '正在准备演示任务' }],
@@ -79,7 +85,7 @@ ${sample.table}
 
 ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演示，可在对话中切换前后的报告。' : '可以在当前会话继续追问，体验生成下一份报告的流程。'}`
   tasks.set(task.id, { started: Date.now(), task, result, step: sample.step })
-  return Response.json(task, { status: 202 })
+  return Response.json({ ...task, replaced_id: replacing ? editId : undefined }, { status: 202 })
 }
 
 export function demoRequest(path: string, options?: RequestInit): Response {
@@ -92,6 +98,13 @@ export function demoRequest(path: string, options?: RequestInit): Response {
   const entry = tasks.get(id)
   if (!entry) return Response.json({ detail: '演示任务已结束' }, { status: 404 })
   const { task, started, result } = entry
+  if (action === 'recall') {
+    if (task.state !== 'running' && task.state !== 'queued') {
+      return Response.json({ detail: '任务已结束，无法撤回' }, { status: 409 })
+    }
+    tasks.delete(id)
+    return Response.json({ id })
+  }
   if (task.state === 'cancelled' || task.state === 'completed') return Response.json(task)
   if (action === 'cancel') {
     task.state = 'cancelled'

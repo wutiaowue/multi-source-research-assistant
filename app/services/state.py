@@ -1,5 +1,6 @@
 import asyncio
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..evidence import Evidence
@@ -14,6 +15,8 @@ class Session:
     files: dict[str, Path] = field(default_factory=dict)
     current: str | None = None
     evidence: Evidence = field(default_factory=Evidence)
+    checkpoint_id: str | None = None
+    changing: bool = False
 
 
 @dataclass
@@ -27,6 +30,10 @@ class ResearchTask:
     markdown: str = ""
     question: str = ""
     attachments: list[str] = field(default_factory=list)
+    sent_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    upload_id: str | None = None
+    before: Session | None = None
+    edited: bool = False
     evidence: dict[str, dict[str, str]] = field(default_factory=dict)
 
     def publish(self, kind: str, message: str):
@@ -42,10 +49,11 @@ class ResearchTask:
         return {
             "id": self.id, "session_id": self.session_id, "state": self.state, "events": self.events,
             "markdown": self.markdown, "files": sorted(REPORT_FILES) if self.state == "completed" else [],
-            "evidence": self.evidence,
+            "evidence": self.evidence, "sent_at": self.sent_at,
         }
 
     def turn(self):
         return {
             "question": self.question, "attachments": self.attachments, "task": self.snapshot(),
+            **({"upload_id": self.upload_id} if self.upload_id else {}),
         }

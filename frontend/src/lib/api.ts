@@ -1,4 +1,4 @@
-import type { ResearchTask } from '../types'
+import type { DraftFile, ResearchTask } from '../types'
 
 export const demoMode = import.meta.env.MODE === 'demo'
 const send = demoMode
@@ -18,10 +18,17 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   return response.json()
 }
 
-export function submitTask(question: string, files: File[], sessionId?: string) {
+export function submitTask(question: string, files: DraftFile[], sessionId?: string, editId?: string) {
   const body = new FormData()
   body.append('question', question)
-  files.forEach((file) => body.append('files', file))
+  for (const file of files) {
+    if (file instanceof File) body.append('files', file)
+    else {
+      body.set('restore_task_id', file.restoredFrom)
+      body.append('retained_files', file.name)
+    }
+  }
   if (sessionId) body.append('session_id', sessionId)
-  return request<ResearchTask>('/api/tasks', { method: 'POST', body })
+  if (editId) body.append('edit_task_id', editId)
+  return request<ResearchTask & { replaced_id?: string }>('/api/tasks', { method: 'POST', body })
 }

@@ -30,30 +30,54 @@ def task_router(service: TaskService):
         question: Annotated[str, Form(min_length=1, max_length=6000)],
         session_id: Annotated[str | None, Form()] = None,
         files: Annotated[list[UploadFile], File()] = [],
+        edit_task_id: Annotated[str | None, Form()] = None,
+        restore_task_id: Annotated[str | None, Form()] = None,
+        retained_files: Annotated[list[str], Form()] = [],
     ):
         if not question.strip():
             raise HTTPException(422, "请填写研究问题")
+        original = history.get_turn(edit_task_id) if edit_task_id else None
+        if edit_task_id and (not original or original["task"]["session_id"] != session_id):
+            raise HTTPException(404, "找不到待编辑的消息")
+        if edit_task_id and (files or retained_files):
+            raise HTTPException(422, "编辑消息时沿用原附件")
         session = sessions.get(session_id) if session_id else Session(uuid4().hex)
+        if session is None and original:
+            session = Session(session_id)
         if session is None:
             raise HTTPException(404, "会话不存在")
-        if session.current:
-            current = tasks[session.current]
-            if current.state not in FINAL_STATES or (current.worker and not current.worker.done()):
-                raise HTTPException(409, "当前会话已有任务正在运行")
+        current = tasks.get(session.current)
+        replacing = current if current and current.id == edit_task_id and current.state not in FINAL_STATES else None
+        if session.changing or (current and not replacing and current.worker and not current.worker.done()):
+            raise HTTPException(409, "当前会话已有任务正在运行")
         try:
             service.prepare_agent()
         except ValueError as exc:
             raise HTTPException(503, str(exc)) from exc
 
         task = ResearchTask(uuid4().hex, session.id, question=question.strip())
-        tasks[task.id] = task
-        previous = session.current
-        session.current = task.id
         incoming: dict[str, Path] = {}
         folder = service.data_dir / session.id / "uploads" / task.id
+        session.changing = True
         try:
-            if len(files) > MAX_FILES:
+            if len(files) + len(retained_files) > MAX_FILES:
                 raise HTTPException(422, f"每次最多上传 {MAX_FILES} 个附件")
+            if original:
+                task.upload_id = original.get("upload_id", edit_task_id)
+                for index, name in enumerate(original["attachments"]):
+                    path = folder.parent / task.upload_id / f"{index}{Path(name).suffix.lower()}"
+                    if not path.is_file():
+                        raise HTTPException(409, "原消息附件已不可用")
+                    incoming[name] = path
+            if retained_files:
+                saved = service.recalled_files.get(restore_task_id, {})
+                for name in retained_files:
+                    if name not in saved or not saved[name].is_file():
+                        raise HTTPException(409, "撤回的附件不可用，请重新上传")
+                    folder.mkdir(parents=True, exist_ok=True)
+                    path = folder / f"{len(incoming)}{saved[name].suffix}"
+                    shutil.copyfile(saved[name], path)
+                    incoming[name] = path
             for upload in files:
                 filename = (upload.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
                 suffix = Path(filename).suffix.lower()
@@ -68,18 +92,30 @@ def task_router(service: TaskService):
                 path = folder / f"{len(incoming)}{suffix}"
                 path.write_bytes(payload)
                 incoming[filename] = path
-            task.attachments = list(incoming)
-            task.publish("queued", "任务已提交")
-            history.save(task.turn())
+            await service.start(task, session, incoming, str(request.base_url), replacing)
         except (Exception, asyncio.CancelledError):
             shutil.rmtree(folder, ignore_errors=True)
-            tasks.pop(task.id)
-            session.current = previous
             raise
-        session.files.update(incoming)
-        sessions[session.id] = session
-        task.worker = asyncio.create_task(service.execute(task, session, str(request.base_url)))
-        return task.snapshot()
+        finally:
+            session.changing = False
+        if retained_files:
+            service.recalled_files.pop(restore_task_id, None)
+        return {**task.snapshot(), **({"replaced_id": replacing.id} if replacing else {})}
+
+    @router.post("/api/tasks/{task_id}/recall")
+    async def recall(task_id: str):
+        task = tasks.get(task_id)
+        if not task or task.state in FINAL_STATES:
+            raise HTTPException(409, "任务已结束，无法撤回")
+        session = sessions[task.session_id]
+        if session.current != task_id or session.changing:
+            raise HTTPException(409, "当前消息已变更")
+        session.changing = True
+        try:
+            await service.recall(task, session)
+        finally:
+            session.changing = False
+        return {"id": task_id}
 
     @router.get("/api/history")
     def list_history():

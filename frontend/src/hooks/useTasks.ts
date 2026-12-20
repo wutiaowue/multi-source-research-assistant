@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { demoMode, request, RequestError, submitTask } from '../lib/api'
 import { active, loadHistory, mergeHistory, saveHistory } from '../lib/history'
-import type { Availability, Conversation, HistoryStatus, ResearchTask } from '../types'
+import type { Availability, Conversation, DraftFile, HistoryStatus, ResearchTask, Turn } from '../types'
 
 export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdate: (task: ResearchTask) => void }) {
   const { id } = task
@@ -108,18 +108,23 @@ export function useTasks() {
     setError('')
   }
 
-  async function submit(question: string, files: File[]) {
+  async function submit(question: string, files: DraftFile[], edit?: Turn) {
+    if (submitting || cancelling) return false
     setSubmitting(true)
     setError('')
     try {
-      const result = await submitTask(question, files, conversation?.id)
-      const turn = { question, attachments: files.map((file) => file.name), task: result }
+      const localOnly = edit && !active(edit.task) && !demoMode && edit.task.evidence === undefined
+      const { replaced_id, ...result } = await submitTask(question, files,
+        localOnly ? undefined : conversation?.id, localOnly ? undefined : edit?.task.id)
+      const attachments = edit && !localOnly ? edit.attachments : files.map((file) => file.name)
+      const turn = { question, attachments, task: result }
       setHistory((current) => {
         const previous = current.conversations.find((item) => item.id === result.session_id)
+        const kept = previous?.turns.filter((item) => item.task.id !== replaced_id) ?? []
         return {
           selected: result.session_id,
           conversations: [
-            { id: result.session_id, turns: [...(previous?.turns ?? []), turn] },
+            { id: result.session_id, turns: [...kept, turn] },
             ...current.conversations.filter((item) => item.id !== result.session_id),
           ],
         }
@@ -135,8 +140,31 @@ export function useTasks() {
     }
   }
 
+  async function recall(turn: Turn) {
+    if (submitting || cancelling || !active(turn.task)) return false
+    setSubmitting(true)
+    setError('')
+    try {
+      await request(`/api/tasks/${turn.task.id}/recall`, { method: 'POST' })
+      setHistory((current) => {
+        const conversations = current.conversations.flatMap((item) => {
+          if (item.id !== turn.task.session_id) return [item]
+          const turns = item.turns.filter((t) => t.task.id !== turn.task.id)
+          return turns.length ? [{ ...item, turns }] : []
+        })
+        return { conversations, selected: conversations.some((c) => c.id === current.selected) ? current.selected : null }
+      })
+      return true
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '撤回失败')
+      return false
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   async function cancel() {
-    if (!task || cancelling) return
+    if (!task || cancelling || submitting) return
     setCancelling(true)
     setError('')
     try {
@@ -151,6 +179,6 @@ export function useTasks() {
 
   return {
     history, historyStatus, storageError, availability, error, turns, task,
-    select, submit, submitting, cancel, cancelling, updateTask,
+    select, submit, submitting, cancel, cancelling, recall, updateTask,
   }
 }

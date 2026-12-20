@@ -3,7 +3,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useVoiceInput } from '../hooks/use-voice-input'
 import { demoMode } from '../lib/api'
 import { active } from '../lib/history'
-import type { Availability, ResearchTask } from '../types'
+import type { Availability, Draft, DraftFile, ResearchTask } from '../types'
 
 const QUESTION_LIMIT = 6000
 const researchExamples = [
@@ -15,22 +15,24 @@ const researchExamples = [
 
 type Props = {
   task?: ResearchTask
+  draft?: Draft
   availability?: Availability
   autoFocus: boolean
   submitting: boolean
   cancelling: boolean
   error: string
-  onSubmit: (question: string, files: File[]) => Promise<boolean>
+  onSubmit: (question: string, files: DraftFile[]) => Promise<boolean>
   onCancel: () => void
 }
 
-export function Composer({ task, availability, autoFocus, submitting, cancelling, error, onSubmit, onCancel }: Props) {
-  const [question, setQuestion] = useState('')
+export function Composer({ task, draft, availability, autoFocus, submitting, cancelling, error, onSubmit, onCancel }: Props) {
+  const [question, setQuestion] = useState(draft?.question ?? '')
   const voice = useVoiceInput(setQuestion, QUESTION_LIMIT, demoMode)
-  const [files, setFiles] = useState<File[]>([])
+  const [files, setFiles] = useState<DraftFile[]>(draft?.files ?? [])
   const fileInput = useRef<HTMLInputElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
-  const busy = submitting || active(task)
+  const running = active(task)
+  const busy = submitting || running || cancelling
   const canSend = !voice.active && !!question.trim() && !busy && availability?.deepseek
   const sendLabel = task ? '提交追问' : '发送问题'
   const voiceStatus = {
@@ -100,7 +102,6 @@ export function Composer({ task, availability, autoFocus, submitting, cancelling
           <button type="button" className="attachment-button" onClick={() => fileInput.current?.click()}
             disabled={busy} title={demoMode ? '演示仅在浏览器中展示文件名' : 'PDF 和 Word 由 MinerU 云端解析'}><span aria-hidden>＋</span> 附件</button>
           <div className="send-actions">
-            {active(task) && <Button onClick={onCancel} loading={cancelling}>取消任务</Button>}
             <Button className="voice-button" htmlType="button" onClick={() => voice.toggle(question)}
               disabled={busy || (!voice.active && question.length >= QUESTION_LIMIT)}
               type={voice.active ? 'primary' : 'default'}
@@ -114,10 +115,18 @@ export function Composer({ task, availability, autoFocus, submitting, cancelling
                   : <><rect x="9" y="3" width="6" height="12" rx="3" />
                     <path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6" /></>}
               </svg>} />
-            <Button className="send" type="primary" htmlType="submit" disabled={!canSend}
-              aria-label={sendLabel} title={sendLabel}>
-              <span aria-hidden>↑</span>
-            </Button>
+            {running ? (
+              <Button className="send" type="primary" htmlType="button" onClick={onCancel}
+                aria-label="中止任务" title="中止任务" disabled={submitting} loading={cancelling}
+                icon={<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <rect x="1" y="1" width="12" height="12" rx="2" fill="currentColor" />
+                </svg>} />
+            ) : (
+              <Button className="send" type="primary" htmlType="submit" disabled={!canSend}
+                aria-label={sendLabel} title={sendLabel}>
+                <span aria-hidden>↑</span>
+              </Button>
+            )}
           </div>
         </div>
         {(voice.error || voiceStatus) && <p id="voice-status" className={voice.error ? 'notice' : 'voice-status'}

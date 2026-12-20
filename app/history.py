@@ -28,18 +28,28 @@ class TaskHistory:
                 task["events"].append({"kind": "failed", "message": "服务已重启，任务中断。"})
                 db.execute("UPDATE tasks SET state = 'failed', turn = ? WHERE id = ?", (json.dumps(turn), task_id))
 
-    def save(self, turn: dict):
+    def save(self, turn: dict, *, replaces: str | None = None):
         task = turn["task"]
         with closing(sqlite3.connect(self.path)) as db, db:
+            if replaces:
+                db.execute("DELETE FROM tasks WHERE id = ?", (replaces,))
             db.execute("""
                 INSERT INTO tasks (id, session_id, state, turn) VALUES (?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET state = excluded.state, turn = excluded.turn
             """, (task["id"], task["session_id"], task["state"], json.dumps(turn, ensure_ascii=False)))
 
-    def get(self, task_id: str) -> dict | None:
+    def remove(self, task_id: str):
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+
+    def get_turn(self, task_id: str) -> dict | None:
         with closing(sqlite3.connect(self.path)) as db:
             row = db.execute("SELECT turn FROM tasks WHERE id = ?", (task_id,)).fetchone()
-        return json.loads(row[0])["task"] if row else None
+        return json.loads(row[0]) if row else None
+
+    def get(self, task_id: str) -> dict | None:
+        turn = self.get_turn(task_id)
+        return turn["task"] if turn else None
 
     def conversations(self) -> list[dict]:
         with closing(sqlite3.connect(self.path)) as db:
