@@ -4,6 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f3f4ee">
+    <script>
+      // Set the palette before the first paint, including on static demo pages.
+      let savedTheme
+      try { savedTheme = localStorage.getItem('research-assistant.theme.v1') } catch {}
+      const dark = savedTheme === 'dark' || (savedTheme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      if (dark) document.querySelector('meta[name="theme-color"]').content = '#14211e'
+    </script>
     <title>多源研报助手</title>
   </head>
   <body>
