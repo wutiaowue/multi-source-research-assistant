@@ -1,12 +1,12 @@
 .history-list h3 {
   margin: 16px 10px 5px; color: var(--muted); font-size: 12px; font-weight: 600;
 }
-.history-recent-toggle {
+.history-overflow-toggle {
   display: block; width: 100%; min-height: 36px; padding: 6px 10px; border-radius: 9px;
   color: var(--accent); font-size: 13px; text-align: left;
 }
-.history-recent-toggle:hover { background: var(--selected); }
-.history-recent-toggle:focus-visible { outline-offset: -2px; }
+.history-overflow-toggle:hover { background: var(--selected); }
+.history-overflow-toggle:focus-visible { outline-offset: -2px; }
 .history-row, .history-group summary {
   display: flex; align-items: center; border-radius: 9px; color: var(--ink); font-size: 13px;
 }
@@ -38,7 +38,7 @@
 @media (pointer: coarse), (max-width: 560px) {
   .history-more { width: 40px; height: 40px; margin: 0; }
   .history-item { min-height: 42px; }
-  .history-recent-toggle { min-height: 44px; }
+  .history-overflow-toggle { min-height: 44px; }
 }
 .history-group summary::-webkit-details-marker { display: none; }
 .history-group summary small { color: var(--muted); font-size: 12px; }
@@ -48,6 +48,7 @@
 }
 .history-group[open] summary::after { transform: rotate(135deg); }
 .history-group .history-row { margin-left: 10px; }
+.history-group .history-overflow-toggle { margin-left: 10px; width: calc(100% - 10px); }
 .history-archive { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 8px; }
 
 .history-menu { width: 188px; }

@@ -1,6 +1,6 @@
 import Button from 'antd/es/button'
 import Modal from 'antd/es/modal'
-import { useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { active, conversationTitle } from '../lib/history'
 import type { Conversation, ConversationSettings, History, HistoryStatus } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
@@ -16,11 +16,32 @@ type Props = {
 }
 
 const dialogTitles = { rename: '重命名会话', group: '新建分组', delete: '删除会话' }
-const RECENT_LIMIT = 5
+const VISIBLE_CONVERSATIONS = 5
+
+function HistoryItems({ items, renderItem }: {
+  items: Conversation[]
+  renderItem: (item: Conversation) => ReactNode
+}) {
+  const [expanded, setExpanded] = useState(false)
+  const id = useId()
+  const hiddenCount = items.length - VISIBLE_CONVERSATIONS
+  return (
+    <>
+      <div id={id}>
+        {(expanded ? items : items.slice(0, VISIBLE_CONVERSATIONS)).map(renderItem)}
+      </div>
+      {hiddenCount > 0 && (
+        <button type="button" className="history-overflow-toggle" aria-expanded={expanded}
+          aria-controls={id} onClick={() => setExpanded(!expanded)}>
+          {expanded ? '收起' : `查看更多 (${hiddenCount})`}
+        </button>
+      )}
+    </>
+  )
+}
 
 export function Sidebar({ history, historyStatus, storageError, submitting, onSelect, onManage }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [recentExpanded, setRecentExpanded] = useState(false)
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
   const [value, setValue] = useState('')
@@ -39,7 +60,6 @@ export function Sidebar({ history, historyStatus, storageError, submitting, onSe
   }
   const names = [...groups.keys()]
   const visibleGroups = [...groups].filter(([, items]) => items.length > 0)
-  const hiddenRecentCount = recent.length - RECENT_LIMIT
   const deleting = dialog?.action === 'delete'
 
   function selectConversation(id: string | null) {
@@ -107,31 +127,23 @@ export function Sidebar({ history, historyStatus, storageError, submitting, onSe
         {historyStatus === 'ready' && !conversations.length && <p className="muted">暂无会话</p>}
         {error && !dialog && <p className="notice" role="alert">{error}</p>}
         <h3>置顶</h3>
-        {pinned.map(renderItem)}
+        <HistoryItems items={pinned} renderItem={renderItem} />
         {historyStatus === 'ready' && !pinned.length && <p className="muted">暂无置顶会话</p>}
         {recent.length > 0 && <>
           <h3>最近</h3>
-          <div id="history-recent-items">
-            {(recentExpanded ? recent : recent.slice(0, RECENT_LIMIT)).map(renderItem)}
-          </div>
-          {hiddenRecentCount > 0 && (
-            <button type="button" className="history-recent-toggle" aria-expanded={recentExpanded}
-              aria-controls="history-recent-items" onClick={() => setRecentExpanded(!recentExpanded)}>
-              {recentExpanded ? '收起' : `查看更多 (${hiddenRecentCount})`}
-            </button>
-          )}
+          <HistoryItems items={recent} renderItem={renderItem} />
         </>}
         <h3>分组</h3>
         {historyStatus === 'ready' && !visibleGroups.length && <p className="muted">暂无分组</p>}
         {visibleGroups.map(([name, items]) => (
           <details className="history-group" key={name} open>
             <summary><HistoryIcon name="folder" /><span title={name}>{name}</span><small>{items.length}</small></summary>
-            {items.map(renderItem)}
+            <HistoryItems items={items} renderItem={renderItem} />
           </details>
         ))}
         <details className="history-group history-archive">
           <summary><HistoryIcon name="archive" /><span>归档</span><small>{archived.length}</small></summary>
-          {archived.map(renderItem)}
+          <HistoryItems items={archived} renderItem={renderItem} />
           {historyStatus === 'ready' && !archived.length && <p className="muted">暂无归档会话</p>}
         </details>
         {storageError && <p className="notice" role="status">浏览器无法保存会话历史。</p>}
