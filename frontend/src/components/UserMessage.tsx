@@ -2,12 +2,33 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { active } from '../lib/history'
 import type { Turn } from '../types'
 
+const timeZone = 'Asia/Shanghai'
 const shanghaiTime = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
 const shanghaiDate = new Intl.DateTimeFormat('zh-CN', {
-  timeZone: 'Asia/Shanghai', dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23',
+  timeZone, dateStyle: 'medium', timeStyle: 'short', hourCycle: 'h23',
 })
+const shanghaiCalendar = new Intl.DateTimeFormat('zh-CN', {
+  timeZone, year: 'numeric', month: 'numeric', day: 'numeric',
+})
+const shanghaiWeekday = new Intl.DateTimeFormat('zh-CN', { timeZone, weekday: 'long' })
+const shanghaiMonthDay = new Intl.DateTimeFormat('zh-CN', { timeZone, month: 'long', day: 'numeric' })
+
+function calendarDay(date: Date) {
+  const { year, month, day } = Object.fromEntries(
+    shanghaiCalendar.formatToParts(date).map(({ type, value }) => [type, value]),
+  )
+  return Date.UTC(Number(year), Number(month) - 1, Number(day))
+}
+
+function formatMessageTime(sent: Date) {
+  const daysAgo = (calendarDay(new Date()) - calendarDay(sent)) / 86_400_000
+  const time = shanghaiTime.format(sent)
+  if (daysAgo === 0) return time
+  const prefix = daysAgo > 0 && daysAgo <= 7 ? shanghaiWeekday : shanghaiMonthDay
+  return `${prefix.format(sent)} ${time}`
+}
 
 type Props = {
   turn: Turn
@@ -95,7 +116,7 @@ export function UserMessage({ turn, pending, editing, blocked, onToggle, onEdit,
       <div className="message-actions" role="group" aria-label="消息操作">
         <span role="status">{feedback}</span>
         {sent && Number.isFinite(sent.getTime()) &&
-          <time dateTime={turn.task.sent_at} title={shanghaiDate.format(sent) + '（上海时间）'}>{shanghaiTime.format(sent)}</time>}
+          <time dateTime={turn.task.sent_at} title={shanghaiDate.format(sent) + '（上海时间）'}>{formatMessageTime(sent)}</time>}
         <button type="button" aria-label="复制" title="复制" onClick={copy}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <rect x="8" y="8" width="13" height="13" rx="3" />
