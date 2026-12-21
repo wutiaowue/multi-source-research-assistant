@@ -15,3 +15,5 @@ dist-demo/
 workspace-data/
 playwright-report/
 test-results/
+/.agents/skills/
+/问题解决与优化.md
