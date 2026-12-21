@@ -20,7 +20,7 @@ const paths = {
   delete: 'M3 6h18M9 6V3h6v3M5 6l1 14a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1l1-14m-9 4v7m4-7v7',
   check: 'M4 12l5 5L20 6',
   back: 'M19 12H5m6-6-6 6 6 6',
-  message: 'M21 14a4 4 0 0 1-4 4H9l-5 3v-4a4 4 0 0 1-1-3V8a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z',
+  message: 'M21 14a4 4 0 0 1-4 4H9l-5 3v-4a4 4 0 0 1-1-3V8a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4zM8.5 11h7M12 7.5v7',
 }
 
 export function HistoryIcon({ name }: { name: keyof typeof paths }) {
