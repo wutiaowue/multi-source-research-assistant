@@ -6,6 +6,8 @@ import { active, conversationTitle } from '../lib/history'
 import type { Conversation, ConversationSettings } from '../types'
 
 const paths = {
+  search: 'M21 21l-5-5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0z',
+  close: 'M6 6l12 12M18 6 6 18',
   pin: 'M16 3l5 5-3 1-4 5v4l-8-8h4l5-4zM10 14l-7 7',
   unpin: 'M3 3l18 18M10 14l-7 7M13 8l3-5 5 5-5 3M7 10H5l9 9v-2',
   edit: 'M4 16L16 4a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4M12 21h9',

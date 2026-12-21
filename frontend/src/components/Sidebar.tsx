@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { active, conversationTitle } from '../lib/history'
 import type { Conversation, ConversationSettings, History, HistoryStatus } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
+import { HistorySearch, searchHistory } from './HistorySearch'
 import './Sidebar.css'
 
 type Props = {
@@ -28,7 +29,7 @@ function HistoryItems({ items, renderItem }: {
   return (
     <>
       <div id={id}>
-        {(expanded ? items : items.slice(0, VISIBLE_CONVERSATIONS)).map(renderItem)}
+        {(expanded ? items : items.slice(0, VISIBLE_CONVERSATIONS)).map((item) => renderItem(item))}
       </div>
       {hiddenCount > 0 && (
         <button type="button" className="history-overflow-toggle" aria-expanded={expanded}
@@ -46,7 +47,11 @@ export function Sidebar({ history, historyStatus, storageError, submitting, onSe
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
   const { conversations } = history
+  const term = query.trim().toLowerCase()
+  const searching = term.length > 0
+  const matches = searching ? searchHistory(conversations, term) : []
   const pinned: Conversation[] = []
   const recent: Conversation[] = []
   const archived: Conversation[] = []
@@ -85,20 +90,30 @@ export function Sidebar({ history, historyStatus, storageError, submitting, onSe
     void manage(item, deleting ? null : action === 'rename' ? { title: value.trim() } : { group: value.trim() })
   }
 
-  function renderItem(item: Conversation) {
+  function changeQuery(next: string) {
+    setQuery(next)
+    setMenuId(undefined)
+  }
+
+  function renderItem(item: Conversation, excerpt?: string) {
     const title = conversationTitle(item)
+    const isResult = excerpt !== undefined
+    const membership = isResult
+      ? [item.group, item.archived && '已归档'].filter(Boolean).join(' · ')
+      : (item.pinned || item.archived) && item.group
     return (
       <div className="history-row" key={item.id}>
         <button type="button" title={title} className="history-item"
           aria-current={item.id === history.selected ? 'true' : undefined} disabled={submitting}
           onClick={() => selectConversation(item.id)}>
           <HistoryIcon name={item.pinned ? 'pin' : 'message'} />
-          <span>{title}
-            {item.group && (item.pinned || item.archived) && <small className="history-membership" title={item.group}>{item.group}</small>}
+          <span><span className="history-title">{title}</span>
+            {membership && <small className="history-membership" title={membership}>{membership}</small>}
+            {excerpt && <small className="history-match" title={excerpt}>追问 · {excerpt}</small>}
           </span>
           {item.turns.some((turn) => active(turn.task)) && <span className="busy-dot" aria-label="正在调研" />}
         </button>
-        <ConversationMenu item={item} groups={names} open={menuId === item.id}
+        <ConversationMenu item={item} groups={names} open={menuId === item.id && searching === isResult}
           disabled={submitting || historyStatus === 'loading'}
           onOpen={(open) => setMenuId((prev) => open ? item.id : prev === item.id ? undefined : prev)}
           onChange={(changes) => void manage(item, changes)}
@@ -123,29 +138,36 @@ export function Sidebar({ history, historyStatus, storageError, submitting, onSe
       <nav id="history-list" className={historyOpen ? 'history-list open' : 'history-list'} aria-label="会话历史"
         onScroll={() => setMenuId(undefined)}>
         <h2>会话历史</h2>
+        <HistorySearch value={query} onChange={changeQuery} />
         {historyStatus === 'loading' && <p className="muted" role="status">正在读取会话历史…</p>}
-        {historyStatus === 'ready' && !conversations.length && <p className="muted">暂无会话</p>}
         {error && !dialog && <p className="notice" role="alert">{error}</p>}
-        <h3>置顶</h3>
-        <HistoryItems items={pinned} renderItem={renderItem} />
-        {historyStatus === 'ready' && !pinned.length && <p className="muted">暂无置顶会话</p>}
-        {recent.length > 0 && <>
-          <h3>最近</h3>
-          <HistoryItems items={recent} renderItem={renderItem} />
-        </>}
-        <h3>分组</h3>
-        {historyStatus === 'ready' && !visibleGroups.length && <p className="muted">暂无分组</p>}
-        {visibleGroups.map(([name, items]) => (
-          <details className="history-group" key={name} open>
-            <summary><HistoryIcon name="folder" /><span title={name}>{name}</span><small>{items.length}</small></summary>
-            <HistoryItems items={items} renderItem={renderItem} />
+        {searching && <section className="history-results" aria-label="搜索结果">
+          {matches.map(({ item, excerpt }) => renderItem(item, excerpt))}
+          {!matches.length && historyStatus === 'ready' && <p className="muted" role="status">未找到匹配的会话</p>}
+        </section>}
+        <div hidden={searching}>
+          {historyStatus === 'ready' && !conversations.length && <p className="muted">暂无会话</p>}
+          <h3>置顶</h3>
+          <HistoryItems items={pinned} renderItem={renderItem} />
+          {historyStatus === 'ready' && !pinned.length && <p className="muted">暂无置顶会话</p>}
+          {recent.length > 0 && <>
+            <h3>最近</h3>
+            <HistoryItems items={recent} renderItem={renderItem} />
+          </>}
+          <h3>分组</h3>
+          {historyStatus === 'ready' && !visibleGroups.length && <p className="muted">暂无分组</p>}
+          {visibleGroups.map(([name, items]) => (
+            <details className="history-group" key={name} open>
+              <summary><HistoryIcon name="folder" /><span title={name}>{name}</span><small>{items.length}</small></summary>
+              <HistoryItems items={items} renderItem={renderItem} />
+            </details>
+          ))}
+          <details className="history-group history-archive">
+            <summary><HistoryIcon name="archive" /><span>归档</span><small>{archived.length}</small></summary>
+            <HistoryItems items={archived} renderItem={renderItem} />
+            {historyStatus === 'ready' && !archived.length && <p className="muted">暂无归档会话</p>}
           </details>
-        ))}
-        <details className="history-group history-archive">
-          <summary><HistoryIcon name="archive" /><span>归档</span><small>{archived.length}</small></summary>
-          <HistoryItems items={archived} renderItem={renderItem} />
-          {historyStatus === 'ready' && !archived.length && <p className="muted">暂无归档会话</p>}
-        </details>
+        </div>
         {storageError && <p className="notice" role="status">浏览器无法保存会话历史。</p>}
         {historyStatus === 'failed' && <p className="notice" role="status">无法读取服务端历史，请刷新重试。</p>}
       </nav>
