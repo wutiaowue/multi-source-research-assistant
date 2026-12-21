@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { demoMode, request } from '../lib/api'
 import type { DailyNewsResponse } from '../types'
-import { HistoryIcon } from './ConversationMenu'
 import './DailyNews.css'
 
 const shanghaiTime = new Intl.DateTimeFormat('zh-CN', {
@@ -14,7 +13,7 @@ function formatTime(value: string | null) {
   return Number.isNaN(date.getTime()) ? null : shanghaiTime.format(date)
 }
 
-export function DailyNews({ onBack }: { onBack: () => void }) {
+export function DailyNews() {
   const title = useRef<HTMLHeadingElement>(null)
   const titleId = useId()
   const [date, setDate] = useState('')
@@ -52,9 +51,6 @@ export function DailyNews({ onBack }: { onBack: () => void }) {
       <div className="daily-layout">
         <header className="daily-header">
           <h1 ref={title} id={titleId} tabIndex={-1}>AI 日报</h1>
-          <button type="button" className="daily-back" onClick={onBack}>
-            <HistoryIcon name="back" /> 返回对话
-          </button>
         </header>
         <div className="daily-toolbar">
           <div>

@@ -12,7 +12,7 @@ type Props = {
   storageError: boolean
   submitting: boolean
   dailyOpen: boolean
-  onOpenDaily: () => void
+  onToggleDaily: () => void
   onSelect: (id: string | null) => void
   onManage: (item: Conversation, changes: ConversationSettings | null) => Promise<void>
 }
@@ -42,7 +42,7 @@ function HistoryItems({ items, renderItem }: {
   )
 }
 
-export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, onOpenDaily, onSelect, onManage }: Props) {
+export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, onToggleDaily, onSelect, onManage }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
@@ -133,10 +133,10 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
         <button type="button" className="new-chat" onClick={() => selectConversation(null)} disabled={submitting}>
           <HistoryIcon name="message" /> 新建会话
         </button>
-        <button type="button" className="daily-entry" aria-current={dailyOpen ? 'page' : undefined} onClick={() => {
+        <button type="button" className="daily-entry" aria-pressed={dailyOpen} title={dailyOpen ? '返回当前对话' : undefined} onClick={() => {
           setHistoryOpen(false)
           setMenuId(undefined)
-          onOpenDaily()
+          onToggleDaily()
         }}>
           <HistoryIcon name="news" /> AI 日报
         </button>

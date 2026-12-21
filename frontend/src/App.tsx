@@ -37,9 +37,9 @@ export function App() {
     setSelection(undefined)
   }
 
-  function returnToChat() {
-    setDailyOpen(false)
-    requestAnimationFrame(() => chatPanel.current?.focus({ preventScroll: true }))
+  function toggleDaily() {
+    setDailyOpen(!dailyOpen)
+    if (dailyOpen) requestAnimationFrame(() => chatPanel.current?.focus({ preventScroll: true }))
   }
 
   async function send(question: string, files: DraftFile[], edit?: Turn) {
@@ -88,7 +88,7 @@ export function App() {
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
           submitting={submitting || cancelling} dailyOpen={dailyOpen}
           onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
-          onOpenDaily={() => setDailyOpen(true)}
+          onToggleDaily={toggleDaily}
           onManage={async (item, changes) => {
             await manage(item, changes)
             if (!changes && item.id === history.selected) selectConversation(null)
@@ -100,7 +100,7 @@ export function App() {
             submitting={submitting} cancelling={cancelling} error={error} onSubmit={send} onCancel={cancel} />
         </section>
         <ReportPreview ref={reportPanel} report={report} />
-        {dailyOpen && <DailyNews onBack={returnToChat} />}
+        {dailyOpen && <DailyNews />}
       </main>
     </ConfigProvider>
   )

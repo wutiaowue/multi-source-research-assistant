@@ -13,7 +13,7 @@
 .history-actions .new-chat:disabled { opacity: .6; }
 .history-actions svg { color: var(--accent); flex: none; }
 .daily-entry:hover { background: color-mix(in srgb, var(--control) 42%, transparent); }
-.daily-entry[aria-current="page"] {
+.daily-entry[aria-pressed="true"] {
   background: var(--selected); color: var(--accent); box-shadow: inset 2px 0 var(--accent);
 }
 .history-toggle { display: none; }

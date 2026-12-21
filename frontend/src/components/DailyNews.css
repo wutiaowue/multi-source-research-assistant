@@ -1,15 +1,7 @@
 .daily-page { grid-column: 2 / -1; min-width: 0; min-height: 0; overflow-y: auto; background: var(--paper); }
 .daily-layout { width: min(100%, 1000px); margin-inline: auto; padding: 36px clamp(20px, 4vw, 56px) 56px; }
-.daily-header {
-  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-  gap: 8px 16px; margin-bottom: 20px;
-}
+.daily-header { margin-bottom: 20px; }
 .daily-header h1 { font-size: clamp(26px, 4vw, 36px); font-weight: 730; line-height: 1.25; }
-.daily-back {
-  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 10px;
-  border: 1px solid var(--control); border-radius: 8px; color: var(--accent); font-size: 13px;
-}
-.daily-back:hover { background: var(--selected); }
 .daily-toolbar {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px;
   padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
@@ -51,10 +43,10 @@
   .daily-page { grid-column: 1; min-height: calc(100dvh - 113px); }
   .daily-layout { padding: 18px 16px 36px; }
   .daily-header { margin-bottom: 14px; }
-  .daily-period select, .daily-back, .daily-source a { min-height: 44px; }
+  .daily-period select, .daily-source a { min-height: 44px; }
 }
 @media print {
   .workspace-daily { display: block; height: auto; }
-  .workspace-daily > .history, .daily-back { display: none; }
+  .workspace-daily > .history { display: none; }
   .daily-page { min-height: 0; overflow: visible; }
 }
