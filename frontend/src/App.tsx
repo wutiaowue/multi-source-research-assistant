@@ -3,6 +3,7 @@ import theme from 'antd/es/theme'
 import { useRef, useState } from 'react'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
+import { DailyNews } from './components/DailyNews'
 import { ReportPreview } from './components/ReportPreview'
 import { Sidebar } from './components/Sidebar'
 import { ThemeToggle } from './components/ThemeToggle'
@@ -21,6 +22,8 @@ export function App() {
   const [draftKey, setDraftKey] = useState(0)
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
+  const [dailyOpen, setDailyOpen] = useState(false)
+  const chatPanel = useRef<HTMLElement>(null)
   const reportPanel = useRef<HTMLElement>(null)
   const latest = [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
   const report = selection && selection.latest === latest?.id
@@ -32,6 +35,11 @@ export function App() {
     setDraft(undefined)
     setDraftKey((key) => key + 1)
     setSelection(undefined)
+  }
+
+  function returnToChat() {
+    setDailyOpen(false)
+    requestAnimationFrame(() => chatPanel.current?.focus({ preventScroll: true }))
   }
 
   async function send(question: string, files: DraftFile[], edit?: Turn) {
@@ -76,20 +84,23 @@ export function App() {
         </span>
         <ThemeToggle dark={dark} onClick={toggleTheme} />
       </header>
-      <main className={demoMode ? 'workspace demo-workspace' : 'workspace'}>
+      <main className={['workspace', demoMode && 'demo-workspace', dailyOpen && 'workspace-daily'].filter(Boolean).join(' ')}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
-          submitting={submitting || cancelling} onSelect={selectConversation}
+          submitting={submitting || cancelling} dailyOpen={dailyOpen}
+          onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
+          onOpenDaily={() => setDailyOpen(true)}
           onManage={async (item, changes) => {
             await manage(item, changes)
             if (!changes && item.id === history.selected) selectConversation(null)
           }} />
-        <section className="chat" aria-label="研究对话">
+        <section ref={chatPanel} className="chat" aria-label="研究对话" tabIndex={-1}>
           <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling}
             onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />
           <Composer key={draftKey} draft={draft} autoFocus={draftKey > 0} task={task} availability={availability}
             submitting={submitting} cancelling={cancelling} error={error} onSubmit={send} onCancel={cancel} />
         </section>
         <ReportPreview ref={reportPanel} report={report} />
+        {dailyOpen && <DailyNews onBack={returnToChat} />}
       </main>
     </ConfigProvider>
   )

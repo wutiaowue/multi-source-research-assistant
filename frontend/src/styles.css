@@ -70,16 +70,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .dot, .busy-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #a76b35; flex: none; }
 .connected, .busy-dot { background: #348462; }
 .workspace {
-  display: grid; grid-template-columns: clamp(184px, 16vw, 248px) minmax(0, 1fr) clamp(305px, 30vw, 515px);
+  display: grid; grid-template-columns: clamp(204px, 18vw, 272px) minmax(0, 1fr) clamp(305px, 30vw, 515px);
   height: calc(100dvh - 64px);
 }
-.history { display: flex; flex-direction: column; min-height: 0; background: var(--side); border-right: 1px solid var(--line); padding: 24px 16px; }
-.history-actions { padding: 0 4px; }
-.history .new-chat.ant-btn { height: 42px; justify-content: flex-start; border-color: var(--control); color: var(--accent); font-weight: 640; padding-inline: 12px; }
-.plus { font-size: 17px; line-height: 1; }
-.history-list { min-height: 0; overflow-y: auto; margin-top: 25px; }
-.history-list h2 { margin: 0 12px 10px; color: var(--muted); font-size: 15px; font-weight: 650; }
-.history-toggle { display: none; }
+.workspace-daily > :is(.chat, .report) { display: none; }
 .muted { margin: 0 12px; color: var(--muted); font-size: 13px; }
 .chat { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--paper); }
 .thread { min-height: 0; overflow: auto; overscroll-behavior: contain; }
@@ -179,8 +173,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .markdown pre { overflow: auto; padding: 12px; background: #edf2ec; }
 
 @media (max-width: 900px) {
-  .workspace { grid-template-columns: 160px minmax(0, 1fr); height: auto; }
-  .history { grid-row: span 2; }
+  .workspace { grid-template-columns: 186px minmax(0, 1fr); height: auto; }
   .chat { min-height: calc(100dvh - 64px); grid-template-rows: minmax(330px, calc(100dvh - 275px)) auto; }
   .chat:has(.research-examples) { grid-template-rows: minmax(250px, 1fr) auto; }
   .report { min-height: 200px; border-top: 1px solid var(--line); border-left: 0; }
@@ -190,13 +183,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .masthead .theme-toggle { width: 66px; }
   .connection { margin-right: 12px; gap: 5px; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
-  .history { grid-row: auto; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .history-actions { display: flex; align-items: center; gap: 10px; }
-  .history .new-chat.ant-btn { width: auto; height: 34px; }
-  .history-toggle { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 6px; color: var(--accent); font-size: 13px; }
-  .history-list { display: none; margin-top: 10px; max-height: 220px; }
-  .history-list.open { display: block; }
-  .history-list h2 { display: none; }
   .chat { min-height: calc(100dvh - 111px); grid-template-rows: minmax(250px, calc(100dvh - 330px)) auto; }
   .composer-area { padding: 9px 12px 14px; }
   .research-examples { flex-direction: row; flex-wrap: wrap; margin-bottom: 12px; }
@@ -213,9 +199,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 
 @media print {
-  body:has(.demo-workspace) { min-width: 0; background: white; }
-  body:has(.demo-workspace) .masthead, .demo-workspace > :not(.report), .demo-workspace .report-header { display: none; }
-  .demo-workspace { display: block; height: auto; }
-  .demo-workspace .report { display: block; border: 0; background: white; }
-  .demo-workspace .markdown { overflow: visible; padding: 0; }
+  body:has(.demo-workspace:not(.workspace-daily)) { min-width: 0; background: white; }
+  body:has(.demo-workspace:not(.workspace-daily)) .masthead,
+  .demo-workspace:not(.workspace-daily) > :not(.report), .demo-workspace:not(.workspace-daily) .report-header { display: none; }
+  .demo-workspace:not(.workspace-daily) { display: block; height: auto; }
+  .demo-workspace:not(.workspace-daily) .report { display: block; border: 0; background: white; }
+  .demo-workspace:not(.workspace-daily) .markdown { overflow: visible; padding: 0; }
 }

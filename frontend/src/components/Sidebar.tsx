@@ -1,10 +1,8 @@
-import Button from 'antd/es/button'
 import Modal from 'antd/es/modal'
 import { useId, useState, type ReactNode } from 'react'
 import { active, conversationTitle } from '../lib/history'
 import type { Conversation, ConversationSettings, History, HistoryStatus } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
-import { DailyNews } from './DailyNews'
 import { HistorySearch, searchHistory } from './HistorySearch'
 import './Sidebar.css'
 
@@ -13,6 +11,8 @@ type Props = {
   historyStatus: HistoryStatus
   storageError: boolean
   submitting: boolean
+  dailyOpen: boolean
+  onOpenDaily: () => void
   onSelect: (id: string | null) => void
   onManage: (item: Conversation, changes: ConversationSettings | null) => Promise<void>
 }
@@ -42,7 +42,7 @@ function HistoryItems({ items, renderItem }: {
   )
 }
 
-export function Sidebar({ history, historyStatus, storageError, submitting, onSelect, onManage }: Props) {
+export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, onOpenDaily, onSelect, onManage }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
@@ -105,9 +105,9 @@ export function Sidebar({ history, historyStatus, storageError, submitting, onSe
     return (
       <div className="history-row" key={item.id}>
         <button type="button" title={title} className="history-item"
-          aria-current={item.id === history.selected ? 'true' : undefined} disabled={submitting}
+          aria-current={!dailyOpen && item.id === history.selected ? 'true' : undefined} disabled={submitting}
           onClick={() => selectConversation(item.id)}>
-          <HistoryIcon name={item.pinned ? 'pin' : 'message'} />
+          {item.pinned && <HistoryIcon name="pin" />}
           <span><span className="history-title">{title}</span>
             {membership && <small className="history-membership" title={membership}>{membership}</small>}
             {excerpt && <small className="history-match" title={excerpt}>追问 · {excerpt}</small>}
@@ -128,15 +128,21 @@ export function Sidebar({ history, historyStatus, storageError, submitting, onSe
   }
 
   return (
-    <aside className="history" aria-label="会话管理">
-      <div className="history-actions">
-        <Button className="new-chat" onClick={() => selectConversation(null)} disabled={submitting} block>
-          <span className="plus" aria-hidden>＋</span> 新建会话
-        </Button>
-        <DailyNews />
+    <aside className="history" aria-label="工作台侧栏">
+      <nav className="history-actions" aria-label="工作台导航">
+        <button type="button" className="new-chat" onClick={() => selectConversation(null)} disabled={submitting}>
+          <HistoryIcon name="message" /> 新建会话
+        </button>
+        <button type="button" className="daily-entry" aria-current={dailyOpen ? 'page' : undefined} onClick={() => {
+          setHistoryOpen(false)
+          setMenuId(undefined)
+          onOpenDaily()
+        }}>
+          <HistoryIcon name="news" /> AI 日报
+        </button>
         <button type="button" className="history-toggle" aria-expanded={historyOpen} aria-controls="history-list"
-          onClick={() => setHistoryOpen(!historyOpen)}>会话历史 <span aria-hidden>{historyOpen ? '−' : '＋'}</span></button>
-      </div>
+          onClick={() => setHistoryOpen(!historyOpen)}>会话历史 <span className="history-chevron" aria-hidden /></button>
+      </nav>
       <nav id="history-list" className={historyOpen ? 'history-list open' : 'history-list'} aria-label="会话历史"
         onScroll={() => setMenuId(undefined)}>
         <h2>会话历史</h2>
