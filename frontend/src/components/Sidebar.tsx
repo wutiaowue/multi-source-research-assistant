@@ -130,7 +130,8 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   return (
     <aside className="history" aria-label="工作台侧栏">
       <nav className="history-actions" aria-label="工作台导航">
-        <button type="button" className="new-chat" onClick={() => selectConversation(null)} disabled={submitting}>
+        <button type="button" className="new-chat" aria-current={!dailyOpen && history.selected === null ? 'page' : undefined}
+          onClick={() => selectConversation(null)} disabled={submitting}>
           <HistoryIcon name="message" /> 新建会话
         </button>
         <button type="button" className="daily-entry" aria-pressed={dailyOpen} title={dailyOpen ? '返回当前对话' : undefined} onClick={() => {

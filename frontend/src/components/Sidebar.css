@@ -8,7 +8,7 @@
   padding: 6px 12px; border-radius: 8px;
   color: var(--ink); font-size: 14px; font-weight: 600; text-align: left; white-space: nowrap;
 }
-.history-actions:has(.daily-entry[aria-pressed="false"]) .new-chat {
+.history-actions .new-chat[aria-current="page"] {
   background: var(--selected); color: var(--accent); font-weight: 700;
 }
 .history-actions .new-chat:disabled { opacity: .6; }
@@ -17,7 +17,7 @@
   .history-actions :is(.new-chat, .daily-entry):hover:not(:disabled, [aria-pressed="true"]) {
     background: color-mix(in srgb, var(--control) 42%, transparent);
   }
-  .history-actions:has(.daily-entry[aria-pressed="false"]) .new-chat:hover:not(:disabled) {
+  .history-actions .new-chat[aria-current="page"]:hover:not(:disabled) {
     background: color-mix(in srgb, var(--selected) 76%, var(--accent));
   }
 }
