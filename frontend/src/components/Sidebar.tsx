@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { active, conversationTitle } from '../lib/history'
 import type { Conversation, ConversationSettings, History, HistoryStatus } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
+import { DailyNews } from './DailyNews'
 import { HistorySearch, searchHistory } from './HistorySearch'
 import './Sidebar.css'
 
@@ -132,6 +133,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, onSe
         <Button className="new-chat" onClick={() => selectConversation(null)} disabled={submitting} block>
           <span className="plus" aria-hidden>＋</span> 新建会话
         </Button>
+        <DailyNews />
         <button type="button" className="history-toggle" aria-expanded={historyOpen} aria-controls="history-list"
           onClick={() => setHistoryOpen(!historyOpen)}>会话历史 <span aria-hidden>{historyOpen ? '−' : '＋'}</span></button>
       </div>

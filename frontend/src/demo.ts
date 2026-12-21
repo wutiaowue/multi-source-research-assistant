@@ -1,4 +1,18 @@
-import type { ResearchTask } from './types'
+import type { DailyNewsResponse, ResearchTask } from './types'
+
+const dailySamples: Record<string, NonNullable<DailyNewsResponse['issue']>['items']> = {
+  '2026-01-02': [{
+    id: 'demo-1', title: '样例｜打开文档核对无障碍设计',
+    summary: '这条样例演示从日报跳转到实际的参考文档。',
+    source: 'W3C', original_url: 'https://www.w3.org/WAI/fundamentals/accessibility-intro/',
+    published_at: null, category: '设计',
+  }, {
+    id: 'demo-2', title: '样例｜跟踪模型评测更新',
+    summary: '这条样例演示当来源和原文链接缺失时的显示状态。',
+    source: null, original_url: null, published_at: null, category: '模型',
+  }],
+  '2026-01-01': [],
+}
 
 const samples = {
   industry: {
@@ -89,6 +103,20 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
 }
 
 export function demoRequest(path: string, options?: RequestInit): Response {
+  const [route, query] = path.split('?', 2)
+  if (route === '/api/daily') {
+    const dates = Object.keys(dailySamples)
+    const date = new URLSearchParams(query).get('date') ?? dates[0]
+    if (!Object.hasOwn(dailySamples, date)) return Response.json({ detail: '没有该日期的日报' }, { status: 404 })
+    const daily: DailyNewsResponse = {
+      dates, last_success_at: null, fetch_failed: false,
+      issue: {
+        date, canonical_url: null, attribution: { name: null, url: null },
+        lead_title: null, lead_summary: null, items: dailySamples[date],
+      },
+    }
+    return Response.json(daily)
+  }
   if (path === '/api/health') {
     return Response.json({ services: { deepseek: true, web: true, database: true, knowledge: true } })
   }

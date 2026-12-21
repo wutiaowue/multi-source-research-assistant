@@ -20,6 +20,7 @@ class Settings:
     mysql_user: str
     mysql_password: str
     mysql_database: str
+    daily_scheduler: bool = False
 
     @property
     def services(self) -> dict[str, bool]:
@@ -45,4 +46,5 @@ class Settings:
             mysql_user=os.getenv("MYSQL_USER", "research_reader"),
             mysql_password=os.getenv("MYSQL_PASSWORD", ""),
             mysql_database=os.getenv("MYSQL_DATABASE", "research"),
+            daily_scheduler=os.getenv("AI_DAILY_SCHEDULER", "").strip() == "1",
         )

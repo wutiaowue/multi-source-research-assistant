@@ -23,6 +23,31 @@
 - 旧的 SQLite 记录和原浏览器里的历史仍可打开，包括带来源或时间范围的记录。静态演示的历史保存在浏览器中。
 - 「数据口径检查」并列展示关键数字的原始单位、时间范围、统计口径、来源定义及证据。后端核对工具提供的来源片段，标记口径不一致、同口径数值冲突或证据不足。模型负责提取待比较项，来源缺项时保留核对提示。
 
+## AI 日报
+
+从侧栏打开「AI 日报」，可查看最新一期或选择历史日期。数据来自 [AIHOT 日报](https://aihot.news/daily) 的[公开 API](https://aihot.news/agent?tab=api)。新闻只用接口明确给出的原文链接，缺少来源或链接时显示「来源待确认」。原始发布时间缺失时留空。公开静态演示内置标注过的样例。
+
+本地任务每天北京时间 08:30（UTC 00:30）读取最新一期和最近 30 期的日期索引，分别带上已存的 ETag。项目通过 `workspace-data/daily.sqlite3` 保存最近一次成功的日报、日期索引和末次错误。失败时保留上次成功数据。打开历史日期时，服务端向 AIHOT 查询该期，短暂复用最近看过的一期并按上游缓存规则验证更新。这样可以查看历史期次，同时避免将上游内容积累为持久历史库。请按 [AIHOT 公开使用规则](https://aihot.news/terms) 在允许的本地、公益非商业或组织内部范围使用。公开镜像、批量再分发等用途需要事先取得书面授权。
+
+**常驻后端**　在本地 `.env` 设置 `AI_DAILY_SCHEDULER=1` 并重启 FastAPI。服务在每日北京时间 08:30 抓取，晚启动会尝试补跑距启动最近的一个调度时段。共享同一 SQLite 文件的后端进程对同一时段只会执行一次。后端运行时无需打开网页。
+
+**Windows 系统调度**　若 FastAPI 不常驻，将 `AI_DAILY_SCHEDULER` 保持为 `0`，使用有权注册计划任务的账号执行下列命令。任务由 Windows 调度，网页和 FastAPI 可以关闭。默认使用当前账号，需保持该账号已登录。需在注销后继续执行时，在任务计划程序中为任务配置有权读项目目录、写 `workspace-data/` 且能访问 AIHOT 的运行账号，选择「不管用户是否登录都要运行」。
+
+```powershell
+uv sync --locked
+.\scripts\register-daily-news.ps1
+Get-ScheduledTaskInfo -TaskName MultiSourceResearch-AIDaily
+```
+
+首次部署可在项目根目录手动抓取一次，也可在任务计划程序中手动运行已注册的任务。
+
+```powershell
+uv run --locked python -m app.daily_news
+# 或 Start-ScheduledTask -TaskName MultiSourceResearch-AIDaily
+```
+
+手动命令成功返回 0，失败返回 1。遇到上游限流时按返回的 `Retry-After` 等待。之后启动项目，确认日报内容和最近成功抓取时间，也可用 `Invoke-RestMethod http://127.0.0.1:8000/api/daily` 检查。测试真实抓取时可用 `--data-dir` 指定隔离目录。对不运行常驻 Web 进程的平台，可将同一个命令加入平台的定时任务，设为每日 UTC 00:30，并让它与 API 使用同一持久卷。GitHub Pages 只发布样例演示，可在私有后端部署上述定时任务来接入真实数据。
+
 ## 目录结构
 
 ```text
@@ -32,17 +57,18 @@ app/
 ├── agent/
 │   ├── llm.py, prompts.py, main_agent.py
 │   └── subagents/              web.py, database.py, knowledge.py
-├── api/                        tasks.py, files.py, health.py
-├── services/                   state.py, context.py, tasks.py, reports.py
+├── api/                        tasks.py, files.py, health.py, history.py, daily.py
+├── services/                   state.py, context.py, tasks.py, reports.py, daily.py
 ├── tools/                      tavily.py, mysql.py, ragflow.py, attachments.py
 ├── documents/                  attachments.py, mineru_cloud.py, reports.py
-└── data_scope.py, evidence.py, history.py, voice.py
+└── data_scope.py, evidence.py, history.py, voice.py, daily_news.py
 frontend/src/
 ├── main.tsx, App.tsx, types.ts, styles.css, demo.ts
-├── components/                 Composer.tsx, Sidebar.tsx, Conversation.tsx, ReportPreview.tsx
+├── components/                 Composer.tsx, Sidebar.tsx, DailyNews.tsx, Conversation.tsx, ReportPreview.tsx
 ├── hooks/                      useTasks.ts, use-voice-input.ts
 └── lib/                        api.ts, history.ts, report-format.ts, local-voice.ts, voice-processor.js
 sql/                            MySQL 演示表
+scripts/                        Windows 日报任务注册
 tests/                          单元测试、集成测试和口径样例
 workspace-data/                 SQLite 历史、报告、附件和语音模型
 ```

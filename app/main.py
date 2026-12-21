@@ -1,38 +1,51 @@
-from contextlib import asynccontextmanager
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI
 
 from .agent.main_agent import build_agent
+from .api.daily import daily_router
 from .api.files import file_router
 from .api.health import health_router
 from .api.history import history_router
 from .api.tasks import task_router
 from .config import ROOT, Settings
+from .daily_news import schedule
+from .services.daily import DailyStore
 from .services.tasks import TaskService
 from .voice import transcribe_voice
 
 
-def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_agent, settings=None):
+def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_agent, settings=None,
+               enable_daily_schedule: bool = False):
     settings = settings or Settings.load()
     service = TaskService(data_dir, settings, agent_factory)
+    daily = DailyStore(data_dir / "daily.sqlite3")
 
     @asynccontextmanager
     async def lifespan(_app):
         service.stopping = False
         service.history.start()
+        daily.start()
+        scheduled = asyncio.create_task(schedule(daily)) if enable_daily_schedule and settings.daily_scheduler else None
         try:
             yield
         finally:
+            if scheduled:
+                scheduled.cancel()
+                with suppress(asyncio.CancelledError):
+                    await scheduled
             await service.stop()
 
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
     app.add_api_websocket_route("/ws/voice/transcribe", transcribe_voice)
     app.include_router(health_router(settings))
     app.include_router(history_router(service))
+    app.include_router(daily_router(daily))
     app.include_router(task_router(service))
     app.include_router(file_router(service))
     return app
 
 
-app = create_app()
+app = create_app(enable_daily_schedule=True)
