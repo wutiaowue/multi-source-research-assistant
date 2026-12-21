@@ -8,11 +8,19 @@
   padding: 6px 12px; border-radius: 8px;
   color: var(--ink); font-size: 14px; font-weight: 600; text-align: left; white-space: nowrap;
 }
-.history-actions .new-chat { background: var(--selected); color: var(--accent); font-weight: 700; }
-.history-actions .new-chat:hover:not(:disabled) { background: color-mix(in srgb, var(--selected) 76%, var(--accent)); }
+.history-actions:has(.daily-entry[aria-pressed="false"]) .new-chat {
+  background: var(--selected); color: var(--accent); font-weight: 700;
+}
 .history-actions .new-chat:disabled { opacity: .6; }
 .history-actions svg { color: var(--accent); flex: none; }
-.daily-entry:hover { background: color-mix(in srgb, var(--control) 42%, transparent); }
+@media (hover: hover) {
+  .history-actions :is(.new-chat, .daily-entry):hover:not(:disabled, [aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--control) 42%, transparent);
+  }
+  .history-actions:has(.daily-entry[aria-pressed="false"]) .new-chat:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--selected) 76%, var(--accent));
+  }
+}
 .daily-entry[aria-pressed="true"] {
   background: var(--selected); color: var(--accent); box-shadow: inset 2px 0 var(--accent);
 }
