@@ -65,7 +65,15 @@ class TaskService:
         self.tasks[task.id] = task
         task.worker = asyncio.create_task(self.run_queued(task, next_session))
         self.workers.add(task.worker)
-        task.worker.add_done_callback(self.workers.discard)
+        task.worker.add_done_callback(lambda worker: self.finish_worker(task, worker))
+
+    def finish_worker(self, task: ResearchTask, worker: asyncio.Task):
+        self.workers.discard(worker)
+        if not worker.cancelled() and (error := worker.exception()):
+            logger.error("Could not finalize research task %s", task.id, exc_info=error)
+            return
+        if task.state in FINAL_STATES:
+            self.tasks.pop(task.id, None)
 
     async def run_queued(self, task: ResearchTask, session: Session):
         async with self.slots:
@@ -83,7 +91,7 @@ class TaskService:
             self.sessions.pop(session.id)
         if not before or not before.checkpoint_id:
             self.checkpointer.delete_thread(session.id)
-        self.tasks.pop(task.id)
+        self.tasks.pop(task.id, None)
 
     def snapshot(self, task_id: str):
         task = self.tasks.get(task_id)
@@ -111,10 +119,11 @@ class TaskService:
         for worker in pending:
             worker.cancel()
         await asyncio.gather(*pending, return_exceptions=True)
-        for task in self.tasks.values():
+        for task in list(self.tasks.values()):
             if task.state not in FINAL_STATES:
                 task.settle("failed", "服务已停止，任务中断。")
                 self.history.save(task.turn())
+                self.tasks.pop(task.id, None)
 
     async def cancel(self, task: ResearchTask):
         if task.state not in FINAL_STATES:

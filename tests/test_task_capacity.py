@@ -3,14 +3,41 @@ from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
-from unittest import TestCase
+from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.services.state import ResearchTask, Session
+from app.services.tasks import TaskService
 from tests.e2e import AUTH_HEADERS, TEST_TOKEN
+
+
+class TaskRetentionTests(IsolatedAsyncioTestCase):
+    async def test_completed_tasks_are_read_from_history(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        service = TaskService(directory, Settings.load(), None)
+        service.history.start()
+
+        async def research(*args):
+            return "报告"
+
+        async def deliver(task, result, *args):
+            task.markdown = result
+            task.settle("completed", "报告已生成")
+
+        with patch.object(service, "research", research), patch("app.services.tasks.deliver_report", deliver):
+            for index in range(50):
+                task = ResearchTask(str(index), "session")
+                session = service.sessions.get(task.session_id) or Session(task.session_id)
+                await service.start(task, session, {}, None)
+                await task.worker
+
+        self.assertEqual(len(service.tasks), 0)
+        self.assertEqual(service.snapshot("0")["markdown"], "报告")
+        self.assertEqual(len(service.history.conversations()[0]["turns"]), 50)
 
 
 class TaskCapacityTests(TestCase):
