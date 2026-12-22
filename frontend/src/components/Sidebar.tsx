@@ -3,10 +3,8 @@ import { active, conversationTitle } from '../lib/history'
 import { sourceKeys, sourceLabel, sourceNames, sourceState, type Sources } from '../lib/source-health'
 import type { Conversation, ConversationSettings, History, HistoryStatus, Upload } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
-import { EmptyState } from './EmptyState'
 import { HistoryDialog } from './HistoryDialog'
 import { HistoryGroups } from './HistoryGroups'
-import { HistorySearch, useHistorySearch } from './HistorySearch'
 import './Sidebar.css'
 
 const UploadCatalog = lazy(() => import('./UploadCatalog').then(({ UploadCatalog }) => ({ default: UploadCatalog })))
@@ -40,11 +38,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
   const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
   const { conversations } = history
-  const term = query.trim().toLowerCase()
-  const searching = term.length > 0
-  const matches = useHistorySearch(conversations, term)
   const names = [...new Set(conversations.flatMap((item) => item.group ? [item.group] : []))]
 
   function selectConversation(id: string | null) {
@@ -65,17 +59,9 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
     }
   }
 
-  function changeQuery(next: string) {
-    setQuery(next)
-    setMenuId(undefined)
-  }
-
-  function renderItem(item: Conversation, excerpt?: string) {
+  function renderItem(item: Conversation) {
     const title = conversationTitle(item)
-    const isResult = excerpt !== undefined
-    const membership = isResult
-      ? [item.group, item.archived && '已归档'].filter(Boolean).join(' · ')
-      : (item.pinned || item.archived) && item.group
+    const membership = (item.pinned || item.archived) && item.group
     return (
       <div className="history-row" key={item.id}>
         <button type="button" title={title} className="history-item"
@@ -84,11 +70,10 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
           {item.pinned && <HistoryIcon name="pin" />}
           <span><span className="history-title">{title}</span>
             {membership && <small className="history-membership" title={membership}>{membership}</small>}
-            {excerpt && <small className="history-match" title={excerpt}>{excerpt}</small>}
           </span>
           {item.turns.some((turn) => active(turn.task)) && <span className="busy-dot" aria-label="正在调研" />}
         </button>
-        <ConversationMenu item={item} groups={names} open={menuId === item.id && searching === isResult}
+        <ConversationMenu item={item} groups={names} open={menuId === item.id}
           disabled={submitting || historyStatus === 'loading'}
           onOpen={(open) => setMenuId((prev) => open ? item.id : prev === item.id ? undefined : prev)}
           onChange={(changes) => void manage(item, changes)}
@@ -133,19 +118,11 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
           onClick={() => setHistoryOpen(!historyOpen)}>会话历史 <span className="history-chevron" aria-hidden /></button>
       </nav>
       <nav id="history-list" className={historyOpen ? 'history-list open' : 'history-list'} aria-label="会话历史">
-        <h2>会话历史</h2>
-        <HistorySearch value={query} onChange={changeQuery} />
         {historyStatus === 'loading' && <p className="muted" role="status">正在读取会话历史…</p>}
         {error && !dialog && <p className="notice" role="alert">{error}</p>}
-        {searching && <section className="history-results" aria-label="搜索结果">
-          {matches.map(({ item, excerpt }) => renderItem(item, excerpt))}
-          {!matches.length && historyStatus === 'ready' && <EmptyState className="muted" role="status" description="未找到匹配的会话" />}
-        </section>}
-        <div hidden={searching}>
-          <HistoryGroups conversations={conversations} ready={historyStatus === 'ready'} renderItem={renderItem} />
-          {canLoadMore && <button type="button" className="history-overflow-toggle" disabled={loadingMore}
-            onClick={onLoadMore}>{loadingMore ? '正在加载…' : '加载更早会话'}</button>}
-        </div>
+        <HistoryGroups conversations={conversations} ready={historyStatus === 'ready'} renderItem={renderItem} />
+        {canLoadMore && <button type="button" className="history-overflow-toggle" disabled={loadingMore}
+          onClick={onLoadMore}>{loadingMore ? '正在加载…' : '加载更早会话'}</button>}
         <details className="history-group history-archive" onToggle={(event) => setCatalogOpen(event.currentTarget.open)}>
           <summary><HistoryIcon name="folder" /><span>跨会话附件库</span></summary>
           {catalogOpen && <Suspense fallback={<p className="muted" role="status">正在读取附件库…</p>}>

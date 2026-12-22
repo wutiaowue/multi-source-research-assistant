@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { demoMode, request } from '../lib/api'
 import { conversationTitle } from '../lib/history'
 import type { Conversation, HistoryResponse } from '../types'
-import { HistoryIcon } from './ConversationMenu'
 
 export function searchHistory(conversations: Conversation[], term: string) {
   return conversations.flatMap((item) => {
@@ -50,25 +49,4 @@ export function useHistorySearch(conversations: Conversation[], term: string) {
   const matches = new Map(remote.matches.map((result) => [result.item.id, result]))
   for (const result of local) matches.set(result.item.id, result)
   return [...matches.values()]
-}
-
-export function HistorySearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const input = useRef<HTMLInputElement>(null)
-  return (
-    <div className="history-search">
-      <HistoryIcon name="search" />
-      <input ref={input} type="search" aria-label="搜索历史会话" placeholder="搜索历史会话"
-        value={value} onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && value && !event.nativeEvent.isComposing) {
-            event.preventDefault()
-            onChange('')
-          }
-        }} />
-      {value && <button type="button" aria-label="清空搜索" title="清空搜索"
-        onClick={() => { onChange(''); input.current?.focus() }}>
-        <HistoryIcon name="close" />
-      </button>}
-    </div>
-  )
 }
