@@ -15,21 +15,21 @@ import type { Draft, DraftFile, ResearchTask, Turn } from './types'
 const DailyNews = lazy(() => import('./components/DailyNews').then(({ DailyNews }) => ({ default: DailyNews })))
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(({ CommandPalette }) => ({ default: CommandPalette })))
 const TaskQueue = lazy(() => import('./components/TaskQueue').then(({ TaskQueue }) => ({ default: TaskQueue })))
+const SourceStatusPanel = lazy(() => import('./components/SourceStatusPanel').then(({ SourceStatusPanel }) => ({ default: SourceStatusPanel })))
 
 export function App() {
   const { dark, toggleTheme } = useTheme()
   const {
-    history, historyStatus, storageError, availability, error, turns, task,
+    history, historyStatus, storageError, availability, sources, refreshSources, error, turns, task,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   } = useTasks()
   const [draftKey, setDraftKey] = useState(0)
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
   const [dailyOpen, setDailyOpen] = useState(false)
-  const [commandOpen, setCommandOpen] = useState(false)
-  const [queueOpen, setQueueOpen] = useState(false)
+  const [workbenchPanel, setWorkbenchPanel] = useState<'commands' | 'queue' | 'sources'>()
   const activeTasks = history.conversations.flatMap((item) => item.turns.filter((turn) => active(turn.task)).map(({ task }) => task))
-  const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), queueOpen)
+  const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), workbenchPanel === 'queue')
   const chatPanel = useRef<HTMLElement>(null)
   const reportPanel = useRef<HTMLElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
@@ -54,13 +54,13 @@ export function App() {
   useEffect(() => {
     function openCommands(event: KeyboardEvent) {
       if (event.key.toLowerCase() !== 'k' || (!event.ctrlKey && !event.metaKey) || event.altKey || event.shiftKey ||
-        event.isComposing || document.querySelector('dialog[open]')) return
+        event.isComposing || workbenchPanel || document.querySelector('dialog[open]')) return
       event.preventDefault()
-      setCommandOpen(true)
+      setWorkbenchPanel('commands')
     }
     window.addEventListener('keydown', openCommands)
     return () => window.removeEventListener('keydown', openCommands)
-  }, [])
+  }, [workbenchPanel])
 
   async function send(question: string, files: DraftFile[], edit?: Turn) {
     const accepted = await submit(question, files, edit)
@@ -99,9 +99,10 @@ export function App() {
       </header>
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
-          submitting={submitting || cancelling} dailyOpen={dailyOpen} taskCount={queue.tasks?.length ?? 0}
-          onOpenCommands={() => setCommandOpen(true)}
-          onOpenQueue={() => setQueueOpen(true)}
+          submitting={submitting || cancelling} dailyOpen={dailyOpen} taskCount={queue.tasks?.length ?? 0} sources={sources}
+          onOpenCommands={() => setWorkbenchPanel('commands')}
+          onOpenQueue={() => setWorkbenchPanel('queue')}
+          onOpenSources={() => setWorkbenchPanel('sources')}
           onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
           onToggleDaily={toggleDaily}
           onManage={async (item, changes) => {
@@ -119,21 +120,24 @@ export function App() {
           <DailyNews />
         </Suspense>}
       </main>
-      {commandOpen && <Suspense fallback={null}>
+      {workbenchPanel === 'commands' && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={currentConversation} dark={dark}
-          busy={submitting || cancelling} onClose={() => setCommandOpen(false)} onDaily={() => setDailyOpen(true)}
+          busy={submitting || cancelling} onClose={() => setWorkbenchPanel(undefined)} onDaily={() => setDailyOpen(true)}
           onTheme={() => themeButton.current?.click()} onSelect={(id) => {
             setDailyOpen(false)
             if (id === null || id !== history.selected) selectConversation(id)
           }} />
       </Suspense>}
-      {queueOpen && <Suspense fallback={null}>
-        <TaskQueue {...queue} onClose={() => setQueueOpen(false)} onSelect={async (id, signal) => {
+      {workbenchPanel === 'queue' && <Suspense fallback={null}>
+        <TaskQueue {...queue} onClose={() => setWorkbenchPanel(undefined)} onSelect={async (id, signal) => {
           if (!await ensureConversation(id, signal) || signal.aborted) return false
           setDailyOpen(false)
           if (id !== history.selected) selectConversation(id)
           return true
         }} />
+      </Suspense>}
+      {workbenchPanel === 'sources' && <Suspense fallback={null}>
+        <SourceStatusPanel sources={sources} onRefresh={refreshSources} onClose={() => setWorkbenchPanel(undefined)} />
       </Suspense>}
     </>
   )

@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { active, conversationTitle } from '../lib/history'
+import { sourceKeys, sourceLabel, sourceNames, sourceState, type Sources } from '../lib/source-health'
 import type { Conversation, ConversationSettings, History, HistoryStatus } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
 import { HistoryDialog } from './HistoryDialog'
@@ -13,8 +14,10 @@ type Props = {
   submitting: boolean
   dailyOpen: boolean
   taskCount: number
+  sources?: Sources
   onOpenCommands: () => void
   onOpenQueue: () => void
+  onOpenSources: () => void
   onToggleDaily: () => void
   onSelect: (id: string | null) => void
   onManage: (item: Conversation, changes: ConversationSettings | null) => Promise<void>
@@ -44,8 +47,8 @@ function HistoryItems({ items, renderItem }: {
   )
 }
 
-export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, taskCount,
-  onOpenCommands, onOpenQueue, onToggleDaily, onSelect, onManage }: Props) {
+export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, taskCount, sources,
+  onOpenCommands, onOpenQueue, onOpenSources, onToggleDaily, onSelect, onManage }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
@@ -143,6 +146,16 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
           onToggleDaily()
         }}>
           <HistoryIcon name="news" /> AI 日报
+        </button>
+        <button type="button" className="source-entry" aria-haspopup="dialog" onClick={onOpenSources}>
+          <HistoryIcon name="sources" /> 数据源状态
+          <span className="source-dots">
+            {sourceKeys.map((key) => {
+              const label = `${sourceNames[key]} ${sourceLabel(sources?.[key])}`
+              return <span key={key} className="source-dot" data-state={sourceState(sources?.[key])} title={label}
+                aria-hidden />
+            })}
+          </span>
         </button>
         <button type="button" className="history-toggle" aria-expanded={historyOpen} aria-controls="history-list"
           onClick={() => setHistoryOpen(!historyOpen)}>会话历史 <span className="history-chevron" aria-hidden /></button>

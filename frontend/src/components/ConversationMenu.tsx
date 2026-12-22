@@ -21,6 +21,7 @@ const paths = {
   theme: 'M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z',
   queue: 'M9 6h11M9 12h11M9 18h11M4 6h.1M4 12h.1M4 18h.1',
   chevron: 'm9 6 6 6-6 6',
+  sources: 'M5 12h3l2-5 4 10 2-5h3M3 4h18v16H3z',
 }
 
 export function HistoryIcon({ name }: { name: keyof typeof paths }) {

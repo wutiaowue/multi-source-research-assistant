@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { demoMode, request, RequestError, submitTask } from '../lib/api'
 import { active, loadHistory, mergeHistory, saveHistory } from '../lib/history'
+import type { Sources } from '../lib/source-health'
 import type { Availability, Conversation, ConversationSettings, DraftFile, HistoryResponse, HistoryStatus, ResearchTask, Turn } from '../types'
 
 export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdate: (task: ResearchTask) => void }) {
@@ -52,6 +53,7 @@ export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdat
 export function useTasks() {
   const [history, setHistory] = useState(loadHistory)
   const [availability, setAvailability] = useState<Availability>()
+  const [sources, setSources] = useState<Sources>()
   const [submitting, setSubmitting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState('')
@@ -103,12 +105,20 @@ export function useTasks() {
 
   useEffect(() => {
     const controller = new AbortController()
-    request<{ services: Availability }>('/api/health?detail=1', { signal: controller.signal })
-      .then(({ services }) => setAvailability(services))
+    request<{ services: Availability; sources?: Sources }>('/api/health?detail=1', { signal: controller.signal })
+      .then(({ services, sources }) => {
+        setAvailability(services)
+        if (sources) setSources((current) => current ?? sources)
+      })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '无法连接后端')
       })
     return () => controller.abort()
+  }, [])
+
+  const refreshSources = useCallback(async (signal: AbortSignal) => {
+    const { sources } = await request<{ sources: Sources }>('/api/health?detail=1&probe=1', { signal })
+    if (!signal.aborted) setSources(sources)
   }, [])
 
   function select(id: string | null) {
@@ -215,7 +225,7 @@ export function useTasks() {
   }
 
   return {
-    history, historyStatus, storageError, availability, error, turns, task,
+    history, historyStatus, storageError, availability, sources, refreshSources, error, turns, task,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   }
 }

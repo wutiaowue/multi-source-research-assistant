@@ -36,3 +36,18 @@
   white-space: nowrap; font-size: 12px;
 }
 .task-queue-status[data-state="running"] { color: var(--accent); background: var(--selected); }
+.source-panel-actions {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;
+  color: var(--muted); font-size: 12px;
+}
+.source-panel-actions button {
+  flex: none; min-height: 36px; padding: 4px 10px; border: 1px solid var(--control); border-radius: 8px;
+  color: var(--accent); background: var(--side);
+}
+.source-panel-actions button:disabled { opacity: .65; }
+.source-panel-list > li { padding: 10px 4px; border-top: 1px solid var(--line); }
+.source-row-heading { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.source-row-heading > span:last-child { margin-left: auto; color: var(--muted); font-size: 12px; }
+.source-row-detail {
+  display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0 14px; color: var(--muted); font-size: 12px;
+}

@@ -1,16 +1,90 @@
+import asyncio
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from time import perf_counter
+
+import mysql.connector
 from fastapi import APIRouter, Request, Response
+from httpx import AsyncClient, HTTPError, HTTPStatusError, TimeoutException
+from mysql.connector.errors import ConnectionTimeoutError, ReadTimeoutError, WriteTimeoutError
 
 from ..config import Settings
 
 
+def probe_mysql(settings: Settings) -> str | None:
+    try:
+        with mysql.connector.connect(
+            host=settings.mysql_host, port=settings.mysql_port, user=settings.mysql_user,
+            password=settings.mysql_password, database=settings.mysql_database,
+            connection_timeout=1, read_timeout=1, write_timeout=1,
+        ) as connection, connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            cursor.fetchone()
+    except (ConnectionTimeoutError, ReadTimeoutError, WriteTimeoutError):
+        return "timeout"
+    except mysql.connector.Error as exc:
+        return "auth" if exc.errno in (1044, 1045) else "connection"
+    return None
+
+
+async def probe_provider(url: str, key: str, valid: Callable[[dict], bool], params: dict | None = None) -> str | None:
+    try:
+        async with asyncio.timeout(3), AsyncClient(timeout=2) as client:
+            response = await client.get(url, headers={"Authorization": f"Bearer {key}"}, params=params)
+            response.raise_for_status()
+            payload = response.json()
+    except (TimeoutError, TimeoutException):
+        return "timeout"
+    except HTTPStatusError as exc:
+        if exc.response.status_code in (401, 403):
+            return "auth"
+        return "rate_limit" if exc.response.status_code == 429 else "response"
+    except HTTPError:
+        return "connection"
+    except ValueError:
+        return "response"
+    return None if isinstance(payload, dict) and valid(payload) else "response"
+
+
 def health_router(settings: Settings):
     router = APIRouter()
+    configured = settings.services
+    sources: dict[str, dict] = {
+        "tavily": {"configured": configured["web"]},
+        "mysql": {"configured": configured["database"]},
+        "ragflow": {"configured": configured["knowledge"]},
+        "mineru": {"configured": bool(settings.mineru_token)},
+    }
+
+    async def refresh(name: str, probe: Awaitable[str | None]):
+        started = perf_counter()
+        error = await probe
+        result = {"configured": True, "ok": error is None, "latency_ms": round((perf_counter() - started) * 1000)}
+        if error:
+            result.update(error=error, last_failure_at=datetime.now(UTC).isoformat())
+        elif last_failure_at := sources[name].get("last_failure_at"):
+            result["last_failure_at"] = last_failure_at
+        sources[name] = result
 
     @router.get("/api/health")
-    def health(request: Request, response: Response, detail: bool = False):
+    async def health(request: Request, response: Response, detail: bool = False, probe: bool = False):
         response.headers["Cache-Control"] = "no-store"
-        if detail and getattr(request.state, "workspace_authenticated", False):
-            return {"status": "ok", "services": settings.services}
-        return {"status": "ok"}
+        if not detail or not getattr(request.state, "workspace_authenticated", False):
+            return {"status": "ok"}
+        if probe:
+            checks = []
+            if configured["database"]:
+                checks.append(refresh("mysql", asyncio.to_thread(probe_mysql, settings)))
+            if configured["web"]:
+                checks.append(refresh("tavily", probe_provider(
+                    "https://api.tavily.com/usage", settings.tavily_key, lambda data: isinstance(data.get("key"), dict),
+                )))
+            if configured["knowledge"]:
+                checks.append(refresh("ragflow", probe_provider(
+                    f"{settings.ragflow_url}/api/v1/chats", settings.ragflow_key,
+                    lambda data: data.get("code") == 0 and isinstance(data.get("data"), list), {"page": 1, "page_size": 1},
+                )))
+            await asyncio.gather(*checks)
+        return {"status": "ok", "services": configured, "sources": sources}
 
     return router

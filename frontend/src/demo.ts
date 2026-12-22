@@ -1,4 +1,14 @@
 import type { ActiveTask, DailyNewsResponse, ResearchTask } from './types'
+import type { Sources } from './lib/source-health'
+
+const sampleSources: Sources = {
+  tavily: { configured: true, ok: true, latency_ms: 118 },
+  mysql: {
+    configured: true, ok: false, latency_ms: 1000, error: 'timeout', last_failure_at: '2026-01-02T08:30:00Z',
+  },
+  ragflow: { configured: false },
+  mineru: { configured: true },
+}
 
 const dailySamples: Record<string, NonNullable<DailyNewsResponse['issue']>['items']> = {
   '2026-01-02': [{
@@ -145,7 +155,9 @@ export function demoRequest(path: string, options?: RequestInit): Response {
     return Response.json(daily)
   }
   if (route === '/api/health') {
-    return Response.json({ services: { deepseek: true, web: true, database: true, knowledge: true } })
+    return Response.json({
+      status: 'ok', services: { deepseek: true, web: true, database: true, knowledge: false }, sources: sampleSources,
+    })
   }
   if (path === '/api/tasks' && options?.body instanceof FormData) return startTask(options.body)
   if (route === '/api/tasks') {
