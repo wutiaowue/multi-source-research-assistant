@@ -13,6 +13,8 @@ logger = logging.getLogger(__name__)
 
 
 def attachment_tool(settings: Settings):
+    cloud_slots = asyncio.Semaphore(2)
+
     @tool
     async def read_uploaded_file(filename: str) -> str:
         """按附件清单中的准确文件名，读取本次任务或当前会话的附件。"""
@@ -30,7 +32,7 @@ def attachment_tool(settings: Settings):
                 text = await asyncio.to_thread(cached.read_text, encoding="utf-8")
             else:
                 text = await read_attachment(
-                    path, structured, filename=filename, mineru_token=settings.mineru_token,
+                    path, structured, filename=filename, mineru_token=settings.mineru_token, cloud_slots=cloud_slots,
                 )
                 await asyncio.to_thread(write_attachment_cache, cached, text)
             if path.suffix == ".pdf":

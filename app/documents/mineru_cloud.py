@@ -1,9 +1,10 @@
 """Submit attachments to the hosted MinerU v4 precision parsing API."""
 
 import asyncio
-import io
 import json
 from pathlib import Path, PurePosixPath
+from tempfile import TemporaryFile
+from typing import BinaryIO
 from urllib.parse import quote
 from zipfile import BadZipFile, ZipFile
 
@@ -12,6 +13,7 @@ from httpx import AsyncClient, HTTPError
 API = "https://mineru.net/api/v4"
 MAX_ARCHIVE_BYTES = 96 * 1024 * 1024
 MAX_MEMBER_BYTES = 32 * 1024 * 1024
+CHUNK_BYTES = 1024 * 1024
 
 
 class MinerUCloudError(RuntimeError):
@@ -32,8 +34,8 @@ def _https_url(value: str) -> str:
     return value
 
 
-def _read_result(payload: bytes) -> tuple[str, str]:
-    with ZipFile(io.BytesIO(payload)) as archive:
+def _read_result(payload: BinaryIO) -> tuple[str, str]:
+    with ZipFile(payload) as archive:
         markdown = structure = None
         for member in archive.infolist():
             name = PurePosixPath(member.filename).name
@@ -52,6 +54,12 @@ def _read_result(payload: bytes) -> tuple[str, str]:
         return markdown, structure
 
 
+async def _file_chunks(path: Path):
+    with path.open("rb") as source:
+        while chunk := await asyncio.to_thread(source.read, CHUNK_BYTES):
+            yield chunk
+
+
 async def parse_document(path: Path, filename: str, token: str) -> tuple[str, str]:
     if not token:
         raise MinerUCloudError("请在 .env 配置 MINERU_API_TOKEN 后重新读取 PDF 或 Word 附件。")
@@ -66,7 +74,10 @@ async def parse_document(path: Path, filename: str, token: str) -> tuple[str, st
                 f"{API}/file-urls/batch", headers=headers, json={"model_version": "vlm", "files": [file]},
             ))
             signed_url, = upload["file_urls"]
-            put = await client.put(_https_url(signed_url), content=path.read_bytes())
+            put = await client.put(
+                _https_url(signed_url), content=_file_chunks(path),
+                headers={"Content-Length": str(path.stat().st_size)},
+            )
             put.raise_for_status()
             batch = quote(upload["batch_id"], safe="")
             while True:
@@ -80,14 +91,21 @@ async def parse_document(path: Path, filename: str, token: str) -> tuple[str, st
                         raise MinerUCloudError("MinerU 云端解析失败，请检查附件能否正常打开及服务额度。")
                 await asyncio.sleep(2)
 
-            payload = bytearray()
-            async with client.stream("GET", result_url, follow_redirects=True) as response:
-                response.raise_for_status()
-                async for chunk in response.aiter_bytes():
-                    if len(payload) + len(chunk) > MAX_ARCHIVE_BYTES:
-                        raise MinerUCloudError("MinerU 云端结果包超出下载大小限制。")
-                    payload.extend(chunk)
-            return await asyncio.to_thread(_read_result, payload)
+            with TemporaryFile() as payload:
+                received = 0
+                async with client.stream("GET", result_url, follow_redirects=True) as response:
+                    response.raise_for_status()
+                    async for chunk in response.aiter_bytes(chunk_size=CHUNK_BYTES):
+                        received += len(chunk)
+                        if received > MAX_ARCHIVE_BYTES:
+                            raise MinerUCloudError("MinerU 云端结果包超出下载大小限制。")
+                        payload.write(chunk)
+                reader = asyncio.create_task(asyncio.to_thread(_read_result, payload))
+                try:
+                    return await asyncio.shield(reader)
+                except asyncio.CancelledError:
+                    await asyncio.gather(reader, return_exceptions=True)
+                    raise
     except TimeoutError as exc:
         raise MinerUCloudError("等待 MinerU 云端解析超时，请稍后重试。") from exc
     except (HTTPError, KeyError, ValueError, TypeError, BadZipFile) as exc:

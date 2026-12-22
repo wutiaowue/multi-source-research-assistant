@@ -195,6 +195,8 @@ def mineru_test_transport():
         if request.url.host == "storage.example":
             assert request.method == "PUT" and "Content-Type" not in request.headers
             assert request.content == (TEST_ROOT / filename).read_bytes()
+            assert int(request.headers["Content-Length"]) == len(request.content)
+            assert "Transfer-Encoding" not in request.headers
             polls[batch] = 0
             return httpx.Response(200)
         if request.url.host == "mineru.net":

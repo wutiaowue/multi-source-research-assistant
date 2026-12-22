@@ -21,10 +21,12 @@ def write_attachment_cache(path: Path, content: str):
         temporary.replace(path)
 
 
-async def read_attachment(path: Path, structured_path: Path, *, filename: str, mineru_token: str) -> str:
+async def read_attachment(path: Path, structured_path: Path, *, filename: str, mineru_token: str,
+                          cloud_slots: asyncio.Semaphore) -> str:
     suffix = path.suffix.lower()
     if suffix in {".pdf", ".doc", ".docx"}:
-        markdown, structure = await parse_document(path, filename, mineru_token)
+        async with cloud_slots:
+            markdown, structure = await parse_document(path, filename, mineru_token)
         await asyncio.to_thread(write_attachment_cache, structured_path, structure)
         return markdown
     if suffix == ".xlsx":
