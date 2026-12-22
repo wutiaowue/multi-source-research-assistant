@@ -1,9 +1,10 @@
-import { memo, useId, useState, type Ref } from 'react'
+import { memo, useId, useRef, useState, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkReportFields } from '../lib/report-format'
 import { demoMode } from '../lib/api'
 import type { ResearchTask } from '../types'
+import { ReportNavigation } from './ReportNavigation'
 
 type Props = { report?: ResearchTask; ref: Ref<HTMLElement> }
 
@@ -21,6 +22,7 @@ function ReportCitation({ href, label, name, excerpt }: { href?: string; label: 
 }
 
 export const ReportPreview = memo(function ReportPreview({ report, ref }: Props) {
+  const body = useRef<HTMLDivElement>(null)
   return (
     <aside className="report" aria-labelledby="report-title" ref={ref}>
       <div className="report-header">
@@ -33,13 +35,16 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
           <button type="button" onClick={() => window.print()}>另存为 PDF</button>
         </nav>}
       </div>
-      {report ? <div className="markdown" key={report.id}><Markdown remarkPlugins={[remarkGfm, remarkReportFields]}
+      {report ? <>
+        <ReportNavigation key={report.id} body={body} />
+        <div className="markdown" key={report.id} ref={body}><Markdown remarkPlugins={[remarkGfm, remarkReportFields]}
         components={{ a: ({ node, children, ...props }) => {
           const citation = typeof children === 'string' ? /^(证据 (\d+)) · /.exec(children) : null
           if (!citation?.[1]) return <a {...props}>{children}</a>
           return <ReportCitation href={props.href} label={citation.input} name={citation[1]}
             excerpt={report.evidence?.[`E${citation[2]}`]?.excerpt} />
         } }}>{report.markdown}</Markdown></div>
+      </>
         : <div className="empty-report"><span className="document-icon" aria-hidden>▤</span><p>生成的研报会显示在这里</p></div>}
     </aside>
   )

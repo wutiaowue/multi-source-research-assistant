@@ -173,6 +173,16 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .report-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; flex: none; min-height: 56px; padding: 13px 18px; border-bottom: 1px solid var(--line); }
 .report-header h2 { font-size: 14px; font-weight: 720; margin: 0; }
 .report-heading-icon { margin-right: 4px; color: var(--accent); }
+.report-navigation { flex: none; padding: 7px 18px; border-bottom: 1px solid var(--line); font-size: 12px; }
+.report-navigation summary { cursor: pointer; color: var(--accent); }
+.report-navigation form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block: 8px; }
+.report-navigation :is(input, form button) { padding: 4px 6px; border: 1px solid var(--control); border-radius: 5px; }
+.report-navigation input { flex: 1; min-width: 80px; }
+.report-navigation nav { max-height: min(22dvh, 140px); overflow: auto; }
+.report-navigation nav button { display: block; padding: 3px 4px; text-align: left; }
+.report-navigation [data-level=H2] { padding-inline-start: 12px; }
+.report-navigation [data-level=H3] { padding-inline-start: 22px; }
+::highlight(report-search) { background: #ffdd75; color: #1c2d26; }
 .downloads { display: flex; flex-wrap: wrap; gap: 5px 13px; color: var(--accent); font-size: 12px; font-weight: 650; }
 .empty-report { flex: 1; display: grid; place-content: center; justify-items: center; gap: 11px; padding: 24px; color: var(--muted); text-align: center; font-size: 13px; }
 .empty-report p { margin: 0; }
@@ -230,7 +240,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 
 @media print {
-  .skip-link { display: none; }
+  .skip-link, .report-navigation { display: none; }
   body:has(.workspace:not(.workspace-daily) .report .markdown) { min-width: 0; background: white; }
   body:has(.workspace:not(.workspace-daily) .report .markdown) .masthead,
   .workspace:not(.workspace-daily):has(.report .markdown) > :not(.report),
