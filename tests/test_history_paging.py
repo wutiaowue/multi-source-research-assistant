@@ -11,6 +11,31 @@ from tests.e2e import AUTH_HEADERS, make_app
 
 
 class HistoryPagingTests(TestCase):
+    def test_version_one_database_migrates_without_losing_old_turns(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        store = TaskHistory(folder / "history.sqlite3")
+        with closing(sqlite3.connect(store.path)) as database, database:
+            database.execute("""
+                CREATE TABLE tasks (position INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE,
+                    session_id TEXT NOT NULL, state TEXT NOT NULL, turn TEXT NOT NULL)
+            """)
+            database.execute("CREATE TABLE conversation_settings (session_id TEXT PRIMARY KEY, settings TEXT NOT NULL)")
+            database.execute("PRAGMA user_version = 1")
+            database.execute(
+                "INSERT INTO tasks(id, session_id, state, turn) VALUES (?, ?, ?, ?)",
+                ("old", "a", "completed",
+                 '{"question":"旧问题","task":{"id":"old","session_id":"a","state":"completed","markdown":"旧研报"}}'),
+            )
+        store.start()
+        store.start()
+        turn = store.get_turn("old")
+        self.assertEqual(turn["task"]["markdown"], "旧研报")
+        self.assertEqual(turn["attachments"], [])
+        store.save(turn)
+        with closing(sqlite3.connect(store.path)) as database:
+            self.assertEqual(database.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(database.execute("SELECT json_extract(turn, '$.v') FROM tasks").fetchone()[0], 2)
+
     def test_legacy_attachment_origins_are_replaced_in_loaded_reports(self):
         folder = Path(self.enterContext(TemporaryDirectory()))
         store = TaskHistory(folder / "history.sqlite3")
