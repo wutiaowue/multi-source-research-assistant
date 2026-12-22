@@ -1,5 +1,4 @@
-import Modal from 'antd/es/modal'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { active, conversationTitle } from '../lib/history'
 import type { Conversation, ConversationSettings, History, HistoryStatus } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
@@ -46,6 +45,8 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   const [historyOpen, setHistoryOpen] = useState(false)
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
+  const dialogElement = useRef<HTMLDialogElement>(null)
+  const dialogTitle = useId()
   const [value, setValue] = useState('')
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -68,6 +69,17 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   const visibleGroups = [...groups].filter(([, items]) => items.length > 0)
   const deleting = dialog?.action === 'delete'
 
+  useLayoutEffect(() => {
+    if (dialog && !dialogElement.current?.open) dialogElement.current?.showModal()
+  }, [dialog])
+
+  function dismissDialog() {
+    if (submitting) return
+    dialogElement.current?.close()
+    setDialog(undefined)
+    setError('')
+  }
+
   function selectConversation(id: string | null) {
     onSelect(id)
     setHistoryOpen(false)
@@ -79,6 +91,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
     setError('')
     try {
       await onManage(item, changes)
+      dialogElement.current?.close()
       setDialog(undefined)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '无法更新会话，请重试。')
@@ -180,10 +193,9 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
         {storageError && <p className="notice" role="status">浏览器无法保存会话历史。</p>}
         {historyStatus === 'failed' && <p className="notice" role="status">无法读取服务端历史，请刷新重试。</p>}
       </nav>
-      {dialog && <Modal open title={dialogTitles[dialog.action]} centered width={380}
-        okText={deleting ? '确认删除' : dialog.action === 'group' ? '创建并移入' : '保存'} cancelText="取消"
-        okButtonProps={{ danger: deleting, disabled: !deleting && !value.trim() }} confirmLoading={submitting}
-        onOk={confirm} onCancel={() => { if (!submitting) { setDialog(undefined); setError('') } }}>
+      {dialog && <dialog ref={dialogElement} className="history-dialog" aria-labelledby={dialogTitle}
+        onCancel={(event) => { event.preventDefault(); dismissDialog() }}>
+        <h2 id={dialogTitle}>{dialogTitles[dialog.action]}</h2>
         {deleting ? <p className="history-warning">
           确认永久删除「{conversationTitle(dialog.item)}」的全部 {dialog.item.turns.length} 轮对话？此操作无法撤销。
           {dialog.item.fromServer && '磁盘中的报告和附件将保留。'}
@@ -195,7 +207,14 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) confirm() }} />
         )}
         {error && <p className="notice" role="alert">{error}</p>}
-      </Modal>}
+        <div className="history-dialog-actions">
+          <button type="button" onClick={dismissDialog} disabled={submitting} autoFocus={deleting}>取消</button>
+          <button type="button" onClick={confirm} disabled={submitting || (!deleting && !value.trim())}
+            className={deleting ? 'danger' : 'primary'}>
+            {deleting ? '确认删除' : dialog.action === 'group' ? '创建并移入' : '保存'}
+          </button>
+        </div>
+      </dialog>}
     </aside>
   )
 }

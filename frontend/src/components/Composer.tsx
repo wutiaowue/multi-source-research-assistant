@@ -1,4 +1,3 @@
-import Button from 'antd/es/button'
 import { useRef, useState, type FormEvent } from 'react'
 import { useVoiceInput } from '../hooks/use-voice-input'
 import { demoMode } from '../lib/api'
@@ -102,30 +101,32 @@ export function Composer({ task, draft, availability, autoFocus, submitting, can
           <button type="button" className="attachment-button" onClick={() => fileInput.current?.click()}
             disabled={busy} title={demoMode ? '演示仅在浏览器中展示文件名' : 'PDF 和 Word 由 MinerU 云端解析'}><span aria-hidden>＋</span> 附件</button>
           <div className="send-actions">
-            <Button className="voice-button" htmlType="button" onClick={() => voice.toggle(question)}
+            <button className="voice-button" type="button" onClick={() => voice.toggle(question)}
               disabled={busy || (!voice.active && question.length >= QUESTION_LIMIT)}
-              type={voice.active ? 'primary' : 'default'}
+              aria-pressed={voice.active}
               aria-label={voice.active ? '停止语音输入' : '语音输入'}
               aria-disabled={voice.phase === 'stopping' || undefined}
               title={voice.active ? '停止语音输入' : '语音输入'}
-              aria-describedby={voiceStatus || voice.error ? 'voice-status' : undefined}
-              icon={<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              aria-describedby={voiceStatus || voice.error ? 'voice-status' : undefined}>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
                 {voice.active ? <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none" />
                   : <><rect x="9" y="3" width="6" height="12" rx="3" />
                     <path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6" /></>}
-              </svg>} />
+              </svg>
+            </button>
             {running ? (
-              <Button className="send" type="primary" htmlType="button" onClick={onCancel}
-                aria-label="中止任务" title="中止任务" disabled={submitting} loading={cancelling}
-                icon={<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <button className="send" type="button" onClick={onCancel}
+                aria-label="中止任务" title="中止任务" disabled={submitting || cancelling} aria-busy={cancelling}>
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
                   <rect x="1" y="1" width="12" height="12" rx="2" fill="currentColor" />
-                </svg>} />
+                </svg>
+              </button>
             ) : (
-              <Button className="send" type="primary" htmlType="submit" disabled={!canSend}
+              <button className="send" type="submit" disabled={!canSend}
                 aria-label={sendLabel} title={sendLabel}>
                 <span aria-hidden>↑</span>
-              </Button>
+              </button>
             )}
           </div>
         </div>

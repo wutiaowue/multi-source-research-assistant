@@ -1,7 +1,4 @@
-import Dropdown from 'antd/es/dropdown'
-import type { MenuProps } from 'antd/es/menu'
-import { useRef, useState } from 'react'
-import { exportConversation } from '../lib/export-conversation'
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { active, conversationTitle } from '../lib/history'
 import type { Conversation, ConversationSettings } from '../types'
 
@@ -40,17 +37,21 @@ type Props = {
   onDialog: (action: DialogAction) => void
 }
 
+type Entry = { key: string; label: ReactNode; icon?: ReactNode; disabled?: boolean; children?: Entry[] }
+
 export function ConversationMenu({ item, groups, disabled, open, onOpen, onChange, onDialog }: Props) {
   const trigger = useRef<HTMLButtonElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  const menuId = useId()
   const [page, setPage] = useState('')
-  const compact = open && matchMedia('(max-width: 560px), (hover: none)').matches
+  const [exportError, setExportError] = useState(false)
   const running = item.turns.some((turn) => active(turn.task))
-  const main: MenuProps['items'] = [
+  const main: (Entry | null)[] = [
     { key: 'pin', label: item.pinned ? '取消置顶' : '置顶', icon: <HistoryIcon name={item.pinned ? 'unpin' : 'pin'} /> },
     { key: 'rename', label: '重命名', icon: <HistoryIcon name="edit" /> },
-    { type: 'divider' },
+    null,
     {
-      key: 'groups', label: '分组', icon: <HistoryIcon name="folder" />, popupClassName: 'history-submenu',
+      key: 'groups', label: '分组', icon: <HistoryIcon name="folder" />,
       children: [
         { key: 'group', label: '新建分组', icon: <HistoryIcon name="add" /> },
         ...(item.group ? [{ key: 'ungroup', label: '移出分组', icon: <HistoryIcon name="restore" /> }] : []),
@@ -61,58 +62,93 @@ export function ConversationMenu({ item, groups, disabled, open, onOpen, onChang
       ],
     },
     {
-      key: 'export', label: '导出', icon: <HistoryIcon name="export" />, popupClassName: 'history-submenu',
+      key: 'export', label: '导出', icon: <HistoryIcon name="export" />,
       children: [{ key: 'md', label: '会话 Markdown' }, { key: 'pdf', label: '打印 / 另存为 PDF' }],
     },
-    { type: 'divider' },
+    null,
     {
       key: 'archive', label: item.archived ? '取消归档' : '归档', disabled: running && !item.archived,
       icon: <HistoryIcon name={item.archived ? 'restore' : 'archive'} />,
     },
-    { key: 'delete', label: '删除会话', danger: true, disabled: running, icon: <HistoryIcon name="delete" /> },
+    { key: 'delete', label: '删除会话', disabled: running, icon: <HistoryIcon name="delete" /> },
   ]
-  // On touch screens, drill into the same popup instead of opening an off-screen cascade.
-  const submenu = main.find((entry) => entry?.key === page)
-  const items: MenuProps['items'] = !compact ? main : submenu && 'children' in submenu && submenu.children
-    ? [{ key: 'back', label: '返回', icon: <HistoryIcon name="back" /> }, { type: 'divider' }, ...submenu.children]
-    : main.map((entry) => entry && 'children' in entry && entry.type !== 'group' ? {
-        key: entry.key, icon: entry.icon, label: <span className="menu-next">{entry.label}</span>,
-      } : entry)
+  const submenu = main.find((entry) => entry?.key === page)?.children
+  const items: (Entry | null)[] = submenu
+    ? [{ key: 'back', label: '返回', icon: <HistoryIcon name="back" /> }, null, ...submenu] : main
+
+  useLayoutEffect(() => {
+    if (!open || !popup.current || !trigger.current) return
+    const element = popup.current
+    if (!element.matches(':popover-open')) element.showPopover()
+    const rect = trigger.current.getBoundingClientRect()
+    const left = Math.min(rect.left, innerWidth - element.offsetWidth - 8)
+    const top = rect.bottom + element.offsetHeight <= innerHeight - 8
+      ? rect.bottom : rect.top - element.offsetHeight
+    element.style.left = `${Math.max(8, left)}px`
+    element.style.top = `${Math.max(8, top)}px`
+    element.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+  }, [open, page])
+
+  function close() {
+    popup.current?.hidePopover()
+    trigger.current?.focus({ preventScroll: true })
+    onOpen(false)
+  }
+
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      close()
+    } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+      event.preventDefault()
+      const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]
+      const current = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+        : (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length
+      buttons[next]?.focus()
+    }
+  }
 
   function choose(key: string) {
-    if (compact && (key === 'groups' || key === 'export' || key === 'back')) {
+    if (key === 'groups' || key === 'export' || key === 'back') {
       setPage(key === 'back' ? '' : key)
       return
     }
-    onOpen(false)
+    close()
     if (key === 'pin') onChange({ pinned: !item.pinned })
     else if (key === 'archive') onChange({ archived: !item.archived })
     else if (key === 'ungroup') onChange({ group: null })
     else if (key.startsWith('move:')) onChange({ group: key.slice(5) })
-    else if (key === 'md' || key === 'pdf') exportConversation(item, key)
+    else if (key === 'md' || key === 'pdf') {
+      void import('../lib/export-conversation').then(({ exportConversation }) => exportConversation(item, key))
+        .catch(() => setExportError(true))
+    }
     else if (key === 'rename' || key === 'group' || key === 'delete') onDialog(key)
   }
 
   return (
-    <Dropdown trigger={['click']} placement="bottomLeft" autoFocus destroyOnHidden
-      classNames={{ root: 'history-menu' }} transitionName=""
-      open={open} onOpenChange={(next, info) => {
-        if (info.source === 'menu') return
-        if (next) setPage('')
-        onOpen(next)
-      }} disabled={disabled}
-      menu={{
-        items, onClick: ({ key }) => choose(key),
-        onKeyDown: (event) => {
-          if (event.key === 'Escape') requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }))
-        },
-      }}>
+    <>
       <button ref={trigger} type="button" className="history-more" aria-haspopup="menu" aria-expanded={open}
+        aria-controls={open ? menuId : undefined} disabled={disabled} onClick={() => {
+          if (open) close()
+          else { setPage(''); setExportError(false); onOpen(true) }
+        }}
         aria-label={`更多操作：${conversationTitle(item)}`} title="更多操作">
         <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true">
           <circle cx="4" cy="9" r="1.1" /><circle cx="9" cy="9" r="1.1" /><circle cx="14" cy="9" r="1.1" />
         </svg>
       </button>
-    </Dropdown>
+      {open && <div ref={popup} id={menuId} popover="auto" className="history-menu" role="menu" aria-label="会话操作"
+        onKeyDown={navigate} onToggle={(event) => {
+          if (!event.currentTarget.matches(':popover-open')) onOpen(false)
+        }}>
+        {items.map((entry, index) => entry ? <button type="button" key={entry.key} role="menuitem" tabIndex={-1}
+          disabled={entry.disabled} className={entry.key === 'delete' ? 'danger' : undefined}
+          onClick={() => choose(entry.key)}>
+          {entry.icon}<span className={entry.children ? 'menu-next' : undefined}>{entry.label}</span>
+        </button> : <hr key={`separator-${index}`} role="separator" />)}
+      </div>}
+      {exportError && <span className="sr-only" role="alert">无法导出会话，请重试。</span>}
+    </>
   )
 }

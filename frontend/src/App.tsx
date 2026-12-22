@@ -1,9 +1,6 @@
-import ConfigProvider from 'antd/es/config-provider'
-import theme from 'antd/es/theme'
-import { useCallback, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useRef, useState } from 'react'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
-import { DailyNews } from './components/DailyNews'
 import { ReportPreview } from './components/ReportPreview'
 import { RobotAvatar } from './components/RobotAvatar'
 import { Sidebar } from './components/Sidebar'
@@ -13,6 +10,8 @@ import { useTheme } from './hooks/useTheme'
 import { demoMode } from './lib/api'
 import { active } from './lib/history'
 import type { Draft, DraftFile, ResearchTask, Turn } from './types'
+
+const DailyNews = lazy(() => import('./components/DailyNews').then(({ DailyNews }) => ({ default: DailyNews })))
 
 export function App() {
   const { dark, toggleTheme } = useTheme()
@@ -67,13 +66,7 @@ export function App() {
   }, [latest?.id])
 
   return (
-    <ConfigProvider theme={{
-      algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-      token: {
-        colorPrimary: dark ? '#28896c' : '#174a3c', borderRadius: 8, fontFamily: 'inherit',
-        ...(dark && { colorBgContainer: '#22332e', colorBorder: '#435c52', colorText: '#e4eee8' }),
-      },
-    }}>
+    <>
       {historyStatus !== 'loading' && history.conversations.flatMap((item) => item.turns
         .filter((turn) => active(turn.task))
         .map(({ task }) => <TaskConnection key={task.id} task={task} onUpdate={updateTask} />))}
@@ -101,8 +94,10 @@ export function App() {
             submitting={submitting} cancelling={cancelling} error={error} onSubmit={send} onCancel={cancel} />
         </section>
         <ReportPreview ref={reportPanel} report={report} />
-        {dailyOpen && <DailyNews />}
+        {dailyOpen && <Suspense fallback={<section className="daily-page" role="status">正在加载 AI 日报…</section>}>
+          <DailyNews />
+        </Suspense>}
       </main>
-    </ConfigProvider>
+    </>
   )
 }
