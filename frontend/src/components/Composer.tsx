@@ -1,18 +1,15 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react'
 import { useVoiceInput } from '../hooks/use-voice-input'
 import { QUESTION_MAX_CHARS } from '../limits'
 import { demoMode } from '../lib/api'
 import { active } from '../lib/history'
 import type { Availability, Draft, DraftFile, ResearchTask } from '../types'
+import { HistoryIcon } from './ConversationMenu'
 
-const researchExamples = [
-  { label: '梳理行业热点', question: '梳理近 30 天中国新能源汽车行业的主要动态，按时间列出关键事件，并分析它们对市场的影响。' },
-  { label: '对比竞品功能', question: '对比三款主流 AI 搜索产品的检索方式、引用能力和定价，用表格总结各自适合的场景。' },
-  { label: '分析销售趋势', question: '根据业务数据库或我上传的销售表，分析最近一个完整季度的月度销售趋势和主要变化，列出关键数据。' },
-  { label: '提炼附件要点', question: '阅读我上传的文件，提炼主要结论、关键数据和待核实的问题，并整理成一份简短研报。' },
-]
+export type ComposerHandle = { applyTemplate: (question: string) => void }
 
 type Props = {
+  ref?: Ref<ComposerHandle>
   task?: ResearchTask
   draft?: Draft
   availability?: Availability
@@ -22,9 +19,12 @@ type Props = {
   error: string
   onSubmit: (question: string, files: DraftFile[]) => Promise<boolean>
   onCancel: () => void
+  onOpenTemplates: () => void
 }
 
-export function Composer({ task, draft, availability, autoFocus, submitting, cancelling, error, onSubmit, onCancel }: Props) {
+export function Composer({
+  ref, task, draft, availability, autoFocus, submitting, cancelling, error, onSubmit, onCancel, onOpenTemplates,
+}: Props) {
   const [question, setQuestion] = useState(draft?.question ?? '')
   const voice = useVoiceInput(setQuestion, QUESTION_MAX_CHARS, demoMode)
   const [files, setFiles] = useState<DraftFile[]>(draft?.files ?? [])
@@ -41,6 +41,20 @@ export function Composer({ task, draft, availability, autoFocus, submitting, can
     stopping: '正在完成转写…',
   }[voice.phase]
 
+  useImperativeHandle(ref, () => ({
+    applyTemplate(text) {
+      if (busy) return
+      voice.cancel()
+      setQuestion(text.slice(0, QUESTION_MAX_CHARS))
+      requestAnimationFrame(() => {
+        const input = textarea.current
+        if (!input) return
+        input.focus()
+        input.setSelectionRange(input.value.length, input.value.length)
+      })
+    },
+  }))
+
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!canSend) return
@@ -53,17 +67,9 @@ export function Composer({ task, draft, availability, autoFocus, submitting, can
 
   return (
     <div className="composer-area">
-      {!task && <div className="research-examples" role="group" aria-label="研究示例">
-        {researchExamples.map(({ label, question: example }) => (
-          <button key={label} type="button" disabled={busy} onClick={() => {
-            voice.cancel()
-            setQuestion(example)
-            textarea.current?.focus()
-          }}>
-            {label} <span aria-hidden="true">↗</span>
-          </button>
-        ))}
-      </div>}
+      <button className="composer-templates" type="button" aria-haspopup="dialog" disabled={busy} onClick={onOpenTemplates}>
+        <HistoryIcon name="news" /> 研究模板
+      </button>
       <form className="composer" onSubmit={send}>
         <label htmlFor="question" className="sr-only">研究问题</label>
         <textarea ref={textarea} autoFocus={autoFocus} id="question" value={question} rows={3} maxLength={QUESTION_MAX_CHARS} required

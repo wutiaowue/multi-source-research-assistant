@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Composer } from './components/Composer'
+import { Composer, type ComposerHandle } from './components/Composer'
 import { Conversation } from './components/Conversation'
 import { HistoryIcon } from './components/ConversationMenu'
 import { ReportPreview } from './components/ReportPreview'
@@ -32,12 +32,13 @@ export function App() {
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
   const [dailyOpen, setDailyOpen] = useState(false)
-  const [workbenchPanel, setWorkbenchPanel] = useState<'commands' | 'queue' | 'sources'>()
+  const [workbenchPanel, setWorkbenchPanel] = useState<'commands' | 'templates' | 'queue' | 'sources'>()
   const activeTasks = history.conversations.flatMap((item) => item.turns.filter((turn) => active(turn.task)).map(({ task }) => task))
   const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), workbenchPanel === 'queue', queueSignal)
   const chatPanel = useRef<HTMLElement>(null)
   const reportPanel = useRef<HTMLElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
+  const composer = useRef<ComposerHandle>(null)
   const currentConversation = history.conversations.find((item) => item.id === history.selected)
   const latest = pendingConversation ? undefined : [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
   const report = selection && selection.latest === latest?.id
@@ -124,16 +125,19 @@ export function App() {
           {pendingConversation ? <p className="notice" role="status">{detailError || '正在读取会话…'}</p>
             : <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling}
               onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />}
-          <Composer key={draftKey} draft={draft} autoFocus={draftKey > 0} task={task} availability={availability}
-            submitting={submitting || pendingConversation} cancelling={cancelling} error={error} onSubmit={send} onCancel={cancel} />
+          <Composer key={draftKey} ref={composer} draft={draft} autoFocus={draftKey > 0} task={task} availability={availability}
+            submitting={submitting || pendingConversation} cancelling={cancelling} error={error}
+            onSubmit={send} onCancel={cancel} onOpenTemplates={() => setWorkbenchPanel('templates')} />
         </section>
         <ReportPreview ref={reportPanel} report={report} />
         {dailyOpen && <Suspense fallback={<section className="daily-page" role="status">正在加载 AI 日报…</section>}>
           <DailyNews />
         </Suspense>}
       </main>
-      {workbenchPanel === 'commands' && <Suspense fallback={null}>
+      {(workbenchPanel === 'commands' || workbenchPanel === 'templates') && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
+          showTemplates={workbenchPanel === 'templates'} canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}
+          onApplyTemplate={(question) => { setDailyOpen(false); composer.current?.applyTemplate(question) }}
           busy={submitting || cancelling} onClose={() => setWorkbenchPanel(undefined)} onDaily={() => setDailyOpen(true)}
           onTheme={() => themeButton.current?.click()} onSelect={(id) => {
             setDailyOpen(false)

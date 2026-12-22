@@ -151,14 +151,13 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .steps ol { max-height: 190px; overflow: auto; margin: 8px 0 0 6px; padding: 0 0 0 14px; border-left: 1px solid var(--line); }
 .steps li { margin: 4px 0; }
 .composer-area { width: 100%; max-width: 880px; margin-inline: auto; padding: 12px clamp(16px, 3.2vw, 54px) 22px; }
-.research-examples { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 16px; }
-.research-examples button {
+.composer-templates {
   display: inline-flex; align-items: center; gap: 8px; min-height: 36px;
-  padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px;
+  margin-bottom: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px;
   background: var(--side); color: var(--accent); text-align: left; font-size: 13px;
 }
-.research-examples button:hover:not(:disabled) { border-color: var(--accent); }
-.research-examples button:disabled { opacity: .64; }
+.composer-templates:hover:not(:disabled) { border-color: var(--accent); }
+.composer-templates:disabled { opacity: .64; }
 .composer { border: 1px solid #cedbd0; border-radius: 15px; padding: 10px 12px; background: var(--paper); box-shadow: 0 4px 16px #152d2010; }
 .composer:focus-within { border-color: #7b9d89; }
 .composer textarea { display: block; width: 100%; min-height: 58px; max-height: 190px; resize: vertical; border: 0; background: transparent; padding: 6px 4px; outline: none; font-size: 14px; line-height: 1.65; }
@@ -239,7 +238,6 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
     height: calc(100dvh - var(--masthead-height) - var(--connection-banner-height, 0px) - var(--history-action-height) - 2 * var(--history-nav-padding) - 1px);
   }
   .composer-area { padding: 9px 12px 14px; }
-  .research-examples { flex-direction: row; flex-wrap: wrap; margin-bottom: 12px; }
   .composer-actions { gap: 6px; }
   .attachment-button { padding-inline: 5px; font-size: 11px; }
   .send, .voice-button { width: 32px; height: 32px; }

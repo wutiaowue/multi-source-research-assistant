@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { exportConversation } from '../lib/export-conversation'
 import { conversationTitle } from '../lib/history'
+import { researchTemplates } from '../lib/research-templates'
 import type { Conversation } from '../types'
 import { HistoryIcon } from './ConversationMenu'
 import { useHistorySearch } from './HistorySearch'
@@ -11,10 +12,13 @@ type Props = {
   current?: Conversation
   busy: boolean
   dark: boolean
+  showTemplates: boolean
+  canApplyTemplate: boolean
   onClose: () => void
   onSelect: (id: string | null) => void
   onDaily: () => void
   onTheme: () => void
+  onApplyTemplate: (question: string) => void
 }
 
 type Option = {
@@ -24,38 +28,59 @@ type Option = {
   run: () => void
   terms?: string
   detail?: string
+  keepOpen?: boolean
 }
 
-export function CommandPalette({ conversations, current, busy, dark, onClose, onSelect, onDaily, onTheme }: Props) {
+export function CommandPalette({
+  conversations, current, busy, dark, showTemplates, canApplyTemplate, onClose, onSelect, onDaily, onTheme, onApplyTemplate,
+}: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const id = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
+  const [templatesOnly, setTemplatesOnly] = useState(showTemplates)
   const term = query.trim().toLowerCase()
-  const historyMatches = useHistorySearch(conversations, busy ? '' : term)
+  const historyMatches = useHistorySearch(conversations, busy || templatesOnly ? '' : term)
+  const title = templatesOnly ? '研究模板' : '命令面板'
+
+  function openTemplates() {
+    setTemplatesOnly(true)
+    setQuery('')
+    setActive(0)
+  }
 
   const commands: Option[] = [
     ...(!busy ? [{ id: 'new', label: '新建会话', icon: 'add' as const, run: () => onSelect(null) }] : []),
     { id: 'daily', label: '打开 AI 日报', icon: 'news', terms: 'daily', run: onDaily },
     { id: 'theme', label: dark ? '切换到浅色模式' : '切换到深色模式', icon: 'theme', terms: '主题 日间 夜间', run: onTheme },
+    ...(canApplyTemplate ? [{ id: 'templates', label: '研究模板', icon: 'news' as const, keepOpen: true, run: openTemplates }] : []),
     ...(current ? [
       { id: 'markdown', label: '导出当前会话为 Markdown', icon: 'export' as const, run: () => exportConversation(current, 'md') },
       { id: 'pdf', label: '打印当前会话或另存为 PDF', icon: 'export' as const, run: () => exportConversation(current, 'pdf') },
     ] : []),
   ]
+  const templates: Option[] = canApplyTemplate ? researchTemplates.map((template) => ({
+    id: 'template-' + template.id,
+    label: template.title,
+    icon: 'news',
+    terms: templatesOnly ? `${template.question} ${template.source} ${template.attachmentsHint ?? ''}` : '模板',
+    detail: `建议来源：${template.source}${template.attachmentsHint ? ' · ' + template.attachmentsHint : ''}`,
+    run: () => onApplyTemplate(template.question),
+  })) : []
   const matchingConversations = busy ? [] : term
     ? historyMatches
     : conversations.slice(0, 5).map((item) => ({ item, excerpt: '' }))
-  const options: Option[] = [
-    ...commands.filter((command) => `${command.label} ${command.terms ?? ''}`.toLowerCase().includes(term)),
-    ...matchingConversations.map(({ item, excerpt }): Option => ({
+  const entries = templatesOnly ? templates : term ? [...commands, ...templates] : commands
+  const options = entries.filter((entry) => `${entry.label} ${entry.terms ?? ''}`.toLowerCase().includes(term))
+  if (!templatesOnly) {
+    options.push(...matchingConversations.map(({ item, excerpt }): Option => ({
       id: 'conversation-' + item.id, label: conversationTitle(item), icon: 'message',
       detail: excerpt || (item.archived ? '已归档' : item.group ?? undefined),
       run: () => onSelect(item.id),
-    })),
-  ]
+    })))
+  }
   const index = Math.min(active, options.length - 1)
 
   useLayoutEffect(() => {
@@ -76,22 +101,22 @@ export function CommandPalette({ conversations, current, busy, dark, onClose, on
 
   function choose(option?: Option) {
     if (!option) return
-    close()
+    if (!option.keepOpen) close()
     option.run()
   }
 
   return <dialog ref={dialog} className="workbench-dialog command-palette" aria-labelledby={id + '-title'}
     onCancel={(event) => { event.preventDefault(); close() }}>
     <header className="workbench-dialog-header">
-      <h2 id={id + '-title'}>命令面板</h2>
-      <button type="button" className="workbench-close" aria-label="关闭命令面板" onClick={close}><HistoryIcon name="close" /></button>
+      <h2 id={id + '-title'}>{title}</h2>
+      <button type="button" className="workbench-close" aria-label={`关闭${title}`} onClick={close}><HistoryIcon name="close" /></button>
     </header>
     <div className="command-input">
       <HistoryIcon name="search" />
-      <input ref={input} role="combobox" aria-label="查找命令或会话" aria-autocomplete="list"
+      <input ref={input} role="combobox" aria-label={templatesOnly ? '查找研究模板' : '查找命令或会话'} aria-autocomplete="list"
         aria-controls={id + '-options'} aria-expanded="true"
         aria-activedescendant={index >= 0 ? id + '-option-' + index : undefined}
-        value={query} placeholder="查找命令或会话"
+        value={query} placeholder={templatesOnly ? '查找研究模板' : '查找命令或会话'}
         onChange={(event) => { setQuery(event.target.value); setActive(0) }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return
@@ -104,7 +129,7 @@ export function CommandPalette({ conversations, current, busy, dark, onClose, on
           }
         }} />
     </div>
-    <ul ref={list} role="listbox" aria-label="命令与会话" id={id + '-options'} className="command-options">
+    <ul ref={list} role="listbox" aria-label={templatesOnly ? title : '命令与会话'} id={id + '-options'} className="command-options">
       {options.map((option, i) => <li key={option.id} id={id + '-option-' + i} role="option"
         aria-selected={index === i} onPointerDown={(event) => event.preventDefault()}
         onClick={() => choose(option)}>
@@ -112,6 +137,8 @@ export function CommandPalette({ conversations, current, busy, dark, onClose, on
         <span>{option.label}{option.detail && <small>{option.detail}</small>}</span>
       </li>)}
     </ul>
-    {!options.length && <p className="workbench-message" role="status">未找到匹配的命令或会话</p>}
+    {!options.length && <p className="workbench-message" role="status">
+      {templatesOnly ? canApplyTemplate ? '未找到匹配的研究模板' : '请在输入框可用时使用研究模板' : '未找到匹配的命令或会话'}
+    </p>}
   </dialog>
 }
