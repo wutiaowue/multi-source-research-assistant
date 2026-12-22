@@ -5,6 +5,7 @@ import { ReportPreview } from './components/ReportPreview'
 import { RobotAvatar } from './components/RobotAvatar'
 import { Sidebar } from './components/Sidebar'
 import { ThemeToggle } from './components/ThemeToggle'
+import { useActiveQueue } from './hooks/useActiveQueue'
 import { TaskConnection, useTasks } from './hooks/useTasks'
 import { useTheme } from './hooks/useTheme'
 import { demoMode } from './lib/api'
@@ -13,18 +14,22 @@ import type { Draft, DraftFile, ResearchTask, Turn } from './types'
 
 const DailyNews = lazy(() => import('./components/DailyNews').then(({ DailyNews }) => ({ default: DailyNews })))
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(({ CommandPalette }) => ({ default: CommandPalette })))
+const TaskQueue = lazy(() => import('./components/TaskQueue').then(({ TaskQueue }) => ({ default: TaskQueue })))
 
 export function App() {
   const { dark, toggleTheme } = useTheme()
   const {
     history, historyStatus, storageError, availability, error, turns, task,
-    select, manage, submit, submitting, cancel, cancelling, recall, updateTask,
+    select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   } = useTasks()
   const [draftKey, setDraftKey] = useState(0)
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
   const [dailyOpen, setDailyOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
+  const [queueOpen, setQueueOpen] = useState(false)
+  const activeTasks = history.conversations.flatMap((item) => item.turns.filter((turn) => active(turn.task)).map(({ task }) => task))
+  const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), queueOpen)
   const chatPanel = useRef<HTMLElement>(null)
   const reportPanel = useRef<HTMLElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
@@ -83,9 +88,7 @@ export function App() {
   return (
     <>
       <a className="skip-link" href="#question">跳到输入框</a>
-      {historyStatus !== 'loading' && history.conversations.flatMap((item) => item.turns
-        .filter((turn) => active(turn.task))
-        .map(({ task }) => <TaskConnection key={task.id} task={task} onUpdate={updateTask} />))}
+      {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={updateTask} />)}
       <header className="masthead">
         <div className="brand"><RobotAvatar /> 多源研报助手</div>
         <span className="connection" role="status">
@@ -96,8 +99,9 @@ export function App() {
       </header>
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
-          submitting={submitting || cancelling} dailyOpen={dailyOpen}
+          submitting={submitting || cancelling} dailyOpen={dailyOpen} taskCount={queue.tasks?.length ?? 0}
           onOpenCommands={() => setCommandOpen(true)}
+          onOpenQueue={() => setQueueOpen(true)}
           onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
           onToggleDaily={toggleDaily}
           onManage={async (item, changes) => {
@@ -122,6 +126,14 @@ export function App() {
             setDailyOpen(false)
             if (id === null || id !== history.selected) selectConversation(id)
           }} />
+      </Suspense>}
+      {queueOpen && <Suspense fallback={null}>
+        <TaskQueue {...queue} onClose={() => setQueueOpen(false)} onSelect={async (id, signal) => {
+          if (!await ensureConversation(id, signal) || signal.aborted) return false
+          setDailyOpen(false)
+          if (id !== history.selected) selectConversation(id)
+          return true
+        }} />
       </Suspense>}
     </>
   )

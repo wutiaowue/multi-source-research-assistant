@@ -3,6 +3,22 @@ export type paths = Record<string, never>;
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActiveTaskResponse */
+        ActiveTaskResponse: {
+            /** Id */
+            id: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running";
+            /** Sent At */
+            sent_at: string;
+            /** Question */
+            question: string;
+        };
         /** ConversationResponse */
         ConversationResponse: {
             /** Id */
@@ -72,6 +88,11 @@ export interface components {
              * @enum {string}
              */
             phase?: "parsing" | "done" | "failed";
+        };
+        /** TaskQueueResponse */
+        TaskQueueResponse: {
+            /** Tasks */
+            tasks: components["schemas"]["ActiveTaskResponse"][];
         };
         /** TokenUsageResponse */
         TokenUsageResponse: {

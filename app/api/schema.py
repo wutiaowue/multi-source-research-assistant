@@ -32,6 +32,18 @@ class ResearchTaskResponse(TypedDict):
     usage: NotRequired[TokenUsageResponse]
 
 
+class ActiveTaskResponse(TypedDict):
+    id: str
+    session_id: str
+    state: Literal["queued", "running"]
+    sent_at: str
+    question: str
+
+
+class TaskQueueResponse(TypedDict):
+    tasks: list[ActiveTaskResponse]
+
+
 class TurnResponse(TypedDict):
     question: str
     attachments: list[str]

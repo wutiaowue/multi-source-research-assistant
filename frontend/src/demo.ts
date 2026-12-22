@@ -1,4 +1,4 @@
-import type { DailyNewsResponse, ResearchTask } from './types'
+import type { ActiveTask, DailyNewsResponse, ResearchTask } from './types'
 
 const dailySamples: Record<string, NonNullable<DailyNewsResponse['issue']>['items']> = {
   '2026-01-02': [{
@@ -57,7 +57,33 @@ const samples = {
   },
 }
 
-const tasks = new Map<string, { started: number; task: ResearchTask; result: string; step: string }>()
+const tasks = new Map<string, { started: number | null; question: string; task: ResearchTask; result: string; step: string }>()
+
+function advanceQueue() {
+  const now = Date.now()
+  let slots = 2
+  for (const entry of tasks.values()) {
+    const { task } = entry
+    if (task.state !== 'queued' && task.state !== 'running') continue
+    if (entry.started === null && slots === 0) continue
+    entry.started ??= now
+    const elapsed = now - entry.started
+    const progress = [
+      { kind: 'running', message: `模拟研搜 · ${entry.step}` },
+      { kind: 'running', message: '正在生成样例研报' },
+      { kind: 'completed', message: '样例研报已生成' },
+    ]
+    const step = elapsed >= 2400 ? 2 : elapsed >= 1200 ? 1 : 0
+    task.events = [...task.events.slice(0, 1), ...progress.slice(0, step + 1)]
+    if (step === 2) {
+      task.state = 'completed'
+      task.markdown = entry.result
+    } else {
+      task.state = 'running'
+      slots--
+    }
+  }
+}
 
 function demoId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
@@ -98,7 +124,7 @@ ${sample.table}
 **模拟研搜过程**　${sample.step}
 
 ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演示，可在对话中切换前后的报告。' : '可以在当前会话继续追问，体验生成下一份报告的流程。'}`
-  tasks.set(task.id, { started: Date.now(), task, result, step: sample.step })
+  tasks.set(task.id, { started: null, question: prompt.trim(), task, result, step: sample.step })
   return Response.json({ ...task, replaced_id: replacing ? editId : undefined }, { status: 202 })
 }
 
@@ -122,6 +148,21 @@ export function demoRequest(path: string, options?: RequestInit): Response {
     return Response.json({ services: { deepseek: true, web: true, database: true, knowledge: true } })
   }
   if (path === '/api/tasks' && options?.body instanceof FormData) return startTask(options.body)
+  if (route === '/api/tasks') {
+    const states = (new URLSearchParams(query).get('state') ?? 'queued,running').split(',')
+    if (states.some((state) => state !== 'queued' && state !== 'running')) {
+      return Response.json({ detail: '仅支持查询排队中和运行中的任务' }, { status: 422 })
+    }
+    advanceQueue()
+    const queue: ActiveTask[] = []
+    for (const { task, question } of tasks.values()) {
+      const { id, session_id, state, sent_at } = task
+      if ((state === 'queued' || state === 'running') && states.includes(state) && sent_at) {
+        queue.push({ id, session_id, state, sent_at, question })
+      }
+    }
+    return Response.json({ tasks: queue })
+  }
 
   const [, , , id, action] = path.split('/')
   if (!id) return Response.json({ code: 'TASK_NOT_FOUND', detail: '演示任务已结束' }, { status: 404 })
@@ -133,7 +174,7 @@ export function demoRequest(path: string, options?: RequestInit): Response {
   }
   const entry = tasks.get(id)
   if (!entry) return Response.json({ code: 'TASK_NOT_FOUND', detail: '演示任务已结束' }, { status: 404 })
-  const { task, started, result } = entry
+  const { task } = entry
   if (action === 'recall') {
     if (task.state !== 'running' && task.state !== 'queued') {
       return Response.json({ detail: '任务已结束，无法撤回' }, { status: 409 })
@@ -148,20 +189,6 @@ export function demoRequest(path: string, options?: RequestInit): Response {
     return Response.json(task)
   }
 
-  const elapsed = Date.now() - started
-  const progress = [
-    { kind: 'queued', message: '正在准备演示任务' },
-    { kind: 'running', message: `模拟研搜 · ${entry.step}` },
-    { kind: 'running', message: '正在生成样例研报' },
-    { kind: 'completed', message: '样例研报已生成' },
-  ]
-  const step = Math.min(Math.floor(elapsed / 800), progress.length - 1)
-  task.events = progress.slice(0, step + 1)
-  if (step === 3) {
-    task.state = 'completed'
-    task.markdown = result
-  } else if (step > 0) {
-    task.state = 'running'
-  }
+  advanceQueue()
   return Response.json(task)
 }

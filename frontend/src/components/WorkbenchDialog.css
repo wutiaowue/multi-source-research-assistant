@@ -25,3 +25,14 @@
 .command-options svg { flex: none; }
 .command-options span { min-width: 0; overflow-wrap: anywhere; }
 .command-options small { display: block; color: var(--muted); font-size: 11px; }
+.task-queue button {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  min-height: 44px; width: 100%; padding: 6px 8px; border-radius: 8px; text-align: left;
+}
+.task-queue button:hover { background: var(--side); }
+.task-queue button span { overflow-wrap: anywhere; }
+.task-queue-status {
+  padding: 2px 6px; border-radius: 7px; color: var(--muted); background: var(--side);
+  white-space: nowrap; font-size: 12px;
+}
+.task-queue-status[data-state="running"] { color: var(--accent); background: var(--selected); }

@@ -12,7 +12,9 @@ type Props = {
   storageError: boolean
   submitting: boolean
   dailyOpen: boolean
+  taskCount: number
   onOpenCommands: () => void
+  onOpenQueue: () => void
   onToggleDaily: () => void
   onSelect: (id: string | null) => void
   onManage: (item: Conversation, changes: ConversationSettings | null) => Promise<void>
@@ -42,7 +44,8 @@ function HistoryItems({ items, renderItem }: {
   )
 }
 
-export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, onOpenCommands, onToggleDaily, onSelect, onManage }: Props) {
+export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, taskCount,
+  onOpenCommands, onOpenQueue, onToggleDaily, onSelect, onManage }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
@@ -129,6 +132,10 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
         <button type="button" className="new-chat" aria-current={!dailyOpen && history.selected === null ? 'page' : undefined}
           onClick={() => selectConversation(null)} disabled={submitting}>
           <HistoryIcon name="message" /> 新建会话
+        </button>
+        <button type="button" className="queue-entry" aria-haspopup="dialog" onClick={onOpenQueue}>
+          <HistoryIcon name="queue" /> 进行中任务
+          {taskCount > 0 && <span className="task-queue-count" aria-label={`${taskCount} 项`}>{taskCount}</span>}
         </button>
         <button type="button" className="daily-entry" aria-pressed={dailyOpen} title={dailyOpen ? '返回当前对话' : undefined} onClick={() => {
           setHistoryOpen(false)

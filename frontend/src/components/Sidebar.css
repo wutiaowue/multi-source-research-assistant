@@ -26,6 +26,10 @@
   background: var(--selected); color: var(--accent); box-shadow: inset 2px 0 var(--accent);
 }
 .history-toggle { display: none; }
+.task-queue-count {
+  margin-left: auto; min-width: 18px; padding: 1px 3px; border-radius: 8px;
+  background: var(--selected); color: var(--accent); text-align: center; font-size: 11px;
+}
 .history-list {
   min-height: 0; overflow-y: auto; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line);
   scrollbar-width: thin;
@@ -46,7 +50,6 @@
   .history-actions > button:not(.history-toggle) {
     gap: 5px; padding-inline: 8px; font-size: 13px;
   }
-  .history-actions .command-entry { grid-column: 1 / -1; }
   .history-actions kbd { display: none; }
   .history-toggle {
     display: inline-flex; align-items: center; gap: 7px; min-height: var(--history-action-height); margin-left: auto;
@@ -60,6 +63,11 @@
   .history-list { display: none; margin-top: 5px; padding-top: 8px; max-height: 220px; }
   .history-list.open { display: block; }
   .history-list h2 { display: none; }
+}
+@media (max-width: 460px) {
+  .history-actions .queue-entry { justify-content: center; padding-inline: 3px; gap: 4px; font-size: 12px; }
+  .queue-entry svg { display: none; }
+  .task-queue-count { margin-left: 0; }
 }
 .history-search {
   position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px;

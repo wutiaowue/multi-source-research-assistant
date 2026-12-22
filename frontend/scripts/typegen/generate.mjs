@@ -6,8 +6,8 @@ const root = new URL('../../../', import.meta.url)
 const stdout = execFileSync('uv', ['run', '--locked', 'python', '-c',
   'import json; from app.main import app; print(json.dumps(app.openapi()))'], { cwd: root, encoding: 'utf8' })
 const { openapi, info, components } = JSON.parse(stdout)
-const names = ['ConversationResponse', 'EvidenceResponse', 'HistoryResponse', 'ResearchTaskResponse',
-  'TaskEventResponse', 'TokenUsageResponse', 'TurnResponse']
+const names = ['ActiveTaskResponse', 'ConversationResponse', 'EvidenceResponse', 'HistoryResponse', 'ResearchTaskResponse',
+  'TaskEventResponse', 'TaskQueueResponse', 'TokenUsageResponse', 'TurnResponse']
 const schemas = Object.fromEntries(names.map(name => [name, components.schemas[name]]))
 const result = await openapiTS({ openapi, info, paths: {}, components: { schemas } })
 writeFileSync(new URL('../../src/api-schema.d.ts', import.meta.url),

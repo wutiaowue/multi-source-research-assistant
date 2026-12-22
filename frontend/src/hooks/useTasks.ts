@@ -116,6 +116,15 @@ export function useTasks() {
     setError('')
   }
 
+  async function ensureConversation(id: string, signal: AbortSignal) {
+    if (history.conversations.some((item) => item.id === id)) return true
+    if (demoMode) return false
+    const { conversations } = await request<HistoryResponse>('/api/history', { signal })
+    if (signal.aborted || !conversations.some((item) => item.id === id)) return false
+    setHistory((current) => mergeHistory(current, conversations))
+    return true
+  }
+
   async function manage(item: Conversation, changes: ConversationSettings | null) {
     if (submitting || cancelling) throw new Error('请等待当前操作完成')
     setSubmitting(true)
@@ -207,6 +216,6 @@ export function useTasks() {
 
   return {
     history, historyStatus, storageError, availability, error, turns, task,
-    select, manage, submit, submitting, cancel, cancelling, recall, updateTask,
+    select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   }
 }

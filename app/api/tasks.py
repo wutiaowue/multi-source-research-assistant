@@ -16,7 +16,7 @@ from ..services.state import FINAL_STATES, ResearchTask, Session
 from ..services.tasks import TaskService
 from .errors import CodedError
 from .origin import valid_origin
-from .schema import ResearchTaskResponse
+from .schema import ResearchTaskResponse, TaskQueueResponse
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_FILES = 8
@@ -66,6 +66,17 @@ class SessionRequest(BaseModel):
 def task_router(service: TaskService):
     router = APIRouter()
     sessions, tasks, history = service.sessions, service.tasks, service.history
+
+    @router.get("/api/tasks", response_model=TaskQueueResponse)
+    async def queue(state: str = "queued,running"):
+        states = set(state.split(","))
+        if not states <= {"queued", "running"}:
+            raise HTTPException(422, "仅支持查询排队中和运行中的任务")
+        return {"tasks": [
+            {"id": task.id, "session_id": task.session_id, "state": task.state,
+             "sent_at": task.sent_at, "question": task.question}
+            for task in tasks.values() if task.state in states
+        ]}
 
     @router.post("/api/tasks", status_code=202)
     async def submit(

@@ -104,6 +104,17 @@ class TaskCapacityTests(TestCase):
                     try:
                         tasks = [client.post("/api/tasks", data={"question": "研搜"}).json() for _ in range(10)]
                         self.assertTrue(both_running.wait(2))
+                        queue_url = "/api/tasks?state=queued,running"
+                        response = client.get(queue_url)
+                        self.assertEqual(response.status_code, 200)
+                        queue = response.json()["tasks"]
+                        self.assertEqual([item["id"] for item in queue], [item["id"] for item in tasks])
+                        self.assertEqual(sum(item["state"] == "running" for item in queue), 2)
+                        self.assertTrue(all(item["question"] == "研搜" and item["sent_at"] for item in queue))
+                        only_waiting = client.get("/api/tasks?state=queued").json()["tasks"]
+                        self.assertEqual(len(only_waiting), 8)
+                        self.assertEqual(client.get("/api/tasks?state=completed").status_code, 422)
+                        self.assertEqual(client.get(queue_url, headers={"X-App-Token": ""}).status_code, 401)
                         states = [client.get(f"/api/tasks/{task['id']}").json()["state"] for task in tasks]
                         self.assertEqual(states.count("queued"), 8)
                         self.assertEqual(states.count("running"), 2)
@@ -111,6 +122,7 @@ class TaskCapacityTests(TestCase):
                         cancelled = client.post(f"/api/tasks/{tasks[-1]['id']}/cancel")
                         self.assertEqual(cancelled.json()["state"], "cancelled")
                         self.assertNotIn(tasks[-1]["id"], started)
+                        self.assertNotIn(tasks[-1]["id"], {item["id"] for item in client.get(queue_url).json()["tasks"]})
                         self.assertEqual(client.post("/api/tasks", data={"question": "重试"}).status_code, 202)
                     finally:
                         release.set()
