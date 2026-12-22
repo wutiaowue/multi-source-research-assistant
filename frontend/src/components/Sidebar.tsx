@@ -15,7 +15,6 @@ type Props = {
   dailyOpen: boolean
   taskCount: number
   sources?: Sources
-  onOpenCommands: () => void
   onOpenQueue: () => void
   onOpenSources: () => void
   onToggleDaily: () => void
@@ -48,7 +47,7 @@ function HistoryItems({ items, renderItem }: {
 }
 
 export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, taskCount, sources,
-  onOpenCommands, onOpenQueue, onOpenSources, onToggleDaily, onSelect, onManage }: Props) {
+  onOpenQueue, onOpenSources, onToggleDaily, onSelect, onManage }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
@@ -127,11 +126,6 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   return (
     <aside className="history" aria-label="工作台侧栏">
       <nav className="history-actions" aria-label="工作台导航">
-        <button type="button" className="command-entry" aria-haspopup="dialog"
-          aria-keyshortcuts="Control+K Meta+K" onClick={onOpenCommands}>
-          <HistoryIcon name="search" /> 命令面板
-          <kbd aria-hidden>{navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'}</kbd>
-        </button>
         <button type="button" className="new-chat" aria-current={!dailyOpen && history.selected === null ? 'page' : undefined}
           onClick={() => selectConversation(null)} disabled={submitting}>
           <HistoryIcon name="message" /> 新建会话

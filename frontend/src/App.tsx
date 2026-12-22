@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
+import { HistoryIcon } from './components/ConversationMenu'
 import { ReportPreview } from './components/ReportPreview'
 import { RobotAvatar } from './components/RobotAvatar'
 import { Sidebar } from './components/Sidebar'
@@ -95,12 +96,16 @@ export function App() {
           <span className={availability ? 'connected dot' : 'dot'} aria-hidden />
           {demoMode ? '在线演示 · 样例数据' : availability ? '后端已连接' : '等待后端'}
         </span>
+        <button type="button" className="command-entry" aria-label="命令面板" aria-haspopup="dialog"
+          aria-keyshortcuts="Control+K Meta+K" onClick={() => setWorkbenchPanel('commands')}>
+          <HistoryIcon name="search" />
+          <kbd aria-hidden>{navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'}</kbd>
+        </button>
         <ThemeToggle ref={themeButton} dark={dark} onClick={toggleTheme} />
       </header>
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
           submitting={submitting || cancelling} dailyOpen={dailyOpen} taskCount={queue.tasks?.length ?? 0} sources={sources}
-          onOpenCommands={() => setWorkbenchPanel('commands')}
           onOpenQueue={() => setWorkbenchPanel('queue')}
           onOpenSources={() => setWorkbenchPanel('sources')}
           onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}

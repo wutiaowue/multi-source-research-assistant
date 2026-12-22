@@ -87,6 +87,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 720; font-size: 15px; white-space: nowrap; }
 .mark { display: block; width: 29px; height: auto; aspect-ratio: 1; flex: none; }
 .connection { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; margin-right: 20px; color: var(--muted); font-size: 12px; }
+.command-entry {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 36px; min-height: 36px;
+  margin-right: 8px; padding: 0 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent);
+}
+.command-entry:hover { background: var(--selected); }
+.command-entry kbd { font-family: inherit; font-size: 11px; white-space: nowrap; }
 .dot, .busy-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #a76b35; flex: none; }
 .connected, .busy-dot { background: #348462; }
 .workspace {
@@ -221,6 +227,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .masthead { padding-inline: 14px; }
   .masthead .theme-toggle { width: 66px; }
   .connection { margin-right: 12px; gap: 5px; }
+  .command-entry { margin-right: 6px; }
+  .command-entry kbd { display: none; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .chat {
     height: calc(100dvh - var(--masthead-height) - 2 * var(--history-action-height) - var(--history-action-gap) - 2 * var(--history-nav-padding) - 1px);
