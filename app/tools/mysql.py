@@ -1,9 +1,11 @@
 import json
 import logging
 import re
+from threading import BoundedSemaphore, Lock
 
 import mysql.connector
 from langchain_core.tools import tool
+from mysql.connector.pooling import MySQLConnectionPool
 
 from ..config import Settings
 from ..evidence import current_evidence
@@ -12,24 +14,35 @@ from ..services.context import cached_query, evidence_gap, query_cache
 logger = logging.getLogger(__name__)
 ROW_LIMIT = 240
 MAX_MONTH_SPAN = 24
+POOL_SIZE = 3
 MONTH = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2])")
 SEGMENTS = {"BEV": "纯电动", "PHEV": "插电混动"}
 
 
 def database_tool(settings: Settings):
+    pool = None
+    initialize = Lock()
+    slots = BoundedSemaphore(POOL_SIZE)
+
     def query_sales(start_month: str, end_month: str, segment: str) -> list[dict]:
-        with mysql.connector.connect(
-            host=settings.mysql_host, port=settings.mysql_port, user=settings.mysql_user,
-            password=settings.mysql_password, database=settings.mysql_database,
-            connection_timeout=8, read_timeout=15, write_timeout=15,
-        ) as connection, connection.cursor(dictionary=True) as cursor:
-            cursor.execute(
-                "SELECT period, segment, units, scope FROM monthly_sales "
-                "WHERE period >= %s AND period <= %s AND (%s = '' OR segment = %s) "
-                f"ORDER BY period, segment LIMIT {ROW_LIMIT}",
-                (start_month, end_month, segment, segment),
-            )
-            return cursor.fetchall()
+        nonlocal pool
+        with slots:
+            with initialize:
+                if pool is None:
+                    pool = MySQLConnectionPool(
+                        pool_size=POOL_SIZE, pool_reset_session=True,
+                        host=settings.mysql_host, port=settings.mysql_port, user=settings.mysql_user,
+                        password=settings.mysql_password, database=settings.mysql_database,
+                        connection_timeout=8, read_timeout=15, write_timeout=15,
+                    )
+            with pool.get_connection() as connection, connection.cursor(dictionary=True) as cursor:
+                cursor.execute(
+                    "SELECT period, segment, units, scope FROM monthly_sales "
+                    "WHERE period >= %s AND period <= %s AND (%s = '' OR segment = %s) "
+                    f"ORDER BY period, segment LIMIT {ROW_LIMIT}",
+                    (start_month, end_month, segment, segment),
+                )
+                return cursor.fetchall()
 
     @tool
     async def lookup_monthly_sales(start_month: str, end_month: str, segment: str = "") -> str:

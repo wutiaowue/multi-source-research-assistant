@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 from langchain.agents.middleware import ModelRequest
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from mysql.connector import OperationalError
 from tavily import TavilyClient
 
 from app.agent.prompts import word_limit
@@ -90,8 +91,9 @@ class SearchTests(IsolatedAsyncioTestCase):
             self.assertIn(text, final.messages[-1].text)
 
     async def test_all_segments_cover_concurrent_queries_but_not_other_months(self):
-        with patch("mysql.connector.connect") as connect:
-            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+        with patch("app.tools.mysql.MySQLConnectionPool") as connect:
+            connection = connect.return_value.get_connection.return_value
+            cursor = connection.__enter__.return_value.cursor.return_value.__enter__.return_value
             cursor.fetchall.return_value = [
                 {"period": "2026-10", "segment": segment, "units": units, "scope": "国内零售"}
                 for segment, units in [("纯电动", 2400), ("插电混动", 1500)]
@@ -107,10 +109,15 @@ class SearchTests(IsolatedAsyncioTestCase):
             self.assertEqual(results[1], results[3])
             await self.database.ainvoke({"start_month": "2026-09", "end_month": "2026-09"})
             self.assertEqual(cursor.execute.call_count, 2)
+            self.assertEqual(connect.call_count, 1)
+            self.assertEqual(connect.call_args.kwargs["pool_size"], 3)
+            self.assertTrue(connect.call_args.kwargs["pool_reset_session"])
+            self.assertEqual(connection.__exit__.call_count, 2)
 
     async def test_do_not_filter_a_truncated_result_as_if_complete(self):
-        with patch("mysql.connector.connect") as connect:
-            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+        with patch("app.tools.mysql.MySQLConnectionPool") as connect:
+            connection = connect.return_value.get_connection.return_value
+            cursor = connection.__enter__.return_value.cursor.return_value.__enter__.return_value
             row = {"period": "2026-10", "segment": "纯电动", "units": 2400, "scope": "国内零售"}
             cursor.fetchall.side_effect = [[dict(row) for _ in range(240)], []]
             period = {"start_month": "2024-11", "end_month": "2026-10"}
@@ -118,9 +125,21 @@ class SearchTests(IsolatedAsyncioTestCase):
             await self.database.ainvoke({**period, "segment": "插电混动"})
             self.assertEqual(cursor.execute.call_count, 2)
 
+    async def test_failed_query_returns_connection_and_retry_uses_same_pool(self):
+        with patch("app.tools.mysql.MySQLConnectionPool") as create_pool:
+            connection = create_pool.return_value.get_connection.return_value
+            cursor = connection.__enter__.return_value.cursor.return_value.__enter__.return_value
+            cursor.execute.side_effect = [OperationalError("fixture query failed"), None]
+            cursor.fetchall.return_value = []
+            period = {"start_month": "2026-10", "end_month": "2026-10"}
+            self.assertIn("业务数据查询失败", await self.database.ainvoke(period))
+            self.assertEqual(json.loads(await self.database.ainvoke(period)), [])
+            self.assertEqual(connection.__exit__.call_count, 2)
+            self.assertEqual(create_pool.call_count, 1)
+
     async def test_database_checks_month_bounds_before_connecting(self):
         periods = [("2026-13", "2026-12"), ("2026-10", "2026-09"), ("2024-10", "2026-10")]
-        with patch("mysql.connector.connect") as connect:
+        with patch("app.tools.mysql.MySQLConnectionPool") as connect:
             for start, end in periods:
                 with self.subTest(start=start, end=end):
                     result = await self.database.ainvoke({"start_month": start, "end_month": end})

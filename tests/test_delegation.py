@@ -26,7 +26,7 @@ class DelegationTests(TestCase):
         self.web = self.enterContext(patch.object(TavilyClient, "search", return_value={"results": [
             {"title": "月报", "url": "https://example.org", "content": "公开样例"},
         ]}))
-        self.database = self.enterContext(patch("mysql.connector.connect"))
+        self.database = self.enterContext(patch("app.tools.mysql.MySQLConnectionPool"))
         self.knowledge = self.enterContext(patch.object(TimedRAGFlow, "list_chats"))
         self.results = []
         self.delegations = []

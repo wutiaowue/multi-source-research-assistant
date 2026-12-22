@@ -357,7 +357,8 @@ if __name__ == "__main__":
     make_fixtures()
     async_client = httpx.AsyncClient
     mineru_transport = mineru_test_transport()
-    database = nullcontext() if os.getenv("RESEARCH_TEST_MYSQL_PASSWORD") else patch("mysql.connector.connect")
+    real_database = bool(os.getenv("RESEARCH_TEST_MYSQL_PASSWORD"))
+    database = nullcontext() if real_database else patch("app.tools.mysql.MySQLConnectionPool")
     with (
         database as connect,
         patch("app.documents.mineru_cloud.AsyncClient", side_effect=lambda **kwargs: async_client(
@@ -371,7 +372,8 @@ if __name__ == "__main__":
         patch.object(TimedRAGFlow, "post", side_effect=KnowledgeFixture.complete),
     ):
         if connect is not None:
-            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            connection = connect.return_value.get_connection.return_value
+            cursor = connection.__enter__.return_value.cursor.return_value.__enter__.return_value
             cursor.fetchall.return_value = [
                 {"period": "2026-10", "segment": "样例", "units": 2400, "scope": "国内零售"},
             ]
