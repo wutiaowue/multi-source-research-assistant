@@ -3,8 +3,10 @@ from tempfile import TemporaryDirectory
 from threading import get_ident
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
+from warnings import catch_warnings, simplefilter
 
 from openpyxl import Workbook
+from pandas.errors import Pandas4Warning
 
 from app.config import Settings
 from app.documents.attachments import read_workbook
@@ -25,7 +27,8 @@ class AsyncDocumentTests(IsolatedAsyncioTestCase):
             workbook.active.append([2])
             workbook.save(file)
             workbook.close()
-            with patch("app.documents.attachments.WORKBOOK_MAX_ROWS", 1):
+            with patch("app.documents.attachments.WORKBOOK_MAX_ROWS", 1), catch_warnings():
+                simplefilter("error", Pandas4Warning)
                 with self.assertRaisesRegex(ValueError, "最多支持 1 行"):
                     await read_workbook(file)
 
@@ -40,8 +43,11 @@ class AsyncDocumentTests(IsolatedAsyncioTestCase):
         tool = attachment_tool(Settings.load())
         session = Session("session", files={"sheet.xlsx": Path("sheet.xlsx")})
         with task_context(ResearchTask("task", session.id), session):
-            with patch("app.documents.attachments.pd.ExcelFile", side_effect=workbook):
+            with patch("app.documents.attachments.pd.ExcelFile", side_effect=workbook), self.assertLogs(
+                "app.tools.attachments", level="WARNING",
+            ) as logs:
                 self.assertIn("附件读取失败", await tool.ainvoke({"filename": "sheet.xlsx"}))
+        self.assertEqual(len(logs.output), 1)
         self.assertEqual(len(parse_threads), 1)
         self.assertNotEqual(parse_threads[0], loop_thread)
 

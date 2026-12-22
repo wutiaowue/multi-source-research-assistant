@@ -56,7 +56,7 @@ def _read_workbook(path: Path, cite_rows: bool):
     sections = []
     with pd.ExcelFile(path, engine="openpyxl") as workbook:
         for sheet in workbook.sheet_names[:MAX_WORKSHEETS]:
-            frame = workbook.parse(sheet, nrows=WORKBOOK_MAX_ROWS + 1)
+            frame = pd.read_excel(workbook, sheet_name=sheet, nrows=WORKBOOK_MAX_ROWS + 1)
             if len(frame) > WORKBOOK_MAX_ROWS:
                 raise ValueError(f"Excel 每个工作表最多支持 {WORKBOOK_MAX_ROWS} 行")
             summary = frame.describe(include="all").fillna("").to_csv() if not frame.empty else ""
