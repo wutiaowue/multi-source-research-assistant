@@ -16,6 +16,7 @@ export type ResearchTask = {
   markdown: string
   files: string[]
   evidence?: Record<string, { url: string; label: string; excerpt?: string }>
+  usage?: { input_tokens: number; output_tokens: number }
 }
 export type DraftFile = File | { name: string; restoredFrom: string }
 export type Draft = { question: string; files: DraftFile[] }

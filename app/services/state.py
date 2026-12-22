@@ -35,6 +35,7 @@ class ResearchTask:
     before: Session | None = None
     edited: bool = False
     evidence: dict[str, dict[str, str]] = field(default_factory=dict)
+    usage: dict[str, int] = field(default_factory=dict)
 
     def publish(self, kind: str, message: str, **details: str):
         self.events.append({"kind": kind, "message": message, **details})
@@ -50,6 +51,7 @@ class ResearchTask:
             "id": self.id, "session_id": self.session_id, "state": self.state, "events": self.events,
             "markdown": self.markdown, "files": sorted(REPORT_FILES) if self.state == "completed" else [],
             "evidence": self.evidence, "sent_at": self.sent_at,
+            **({"usage": self.usage} if self.usage else {}),
         }
 
     def turn(self):

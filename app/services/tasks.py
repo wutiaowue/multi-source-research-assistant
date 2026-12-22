@@ -161,6 +161,7 @@ class TaskService:
         if session.checkpoint_id:
             config["configurable"]["checkpoint_id"] = session.checkpoint_id
         result = ""
+        counted_messages: set[str] = set()
         async for part in self.agent.astream(
             {"messages": [{"role": "user", "content": message}]},
             config=config, stream_mode=["updates", "values"], subgraphs=True, version="v2",
@@ -170,6 +171,11 @@ class TaskService:
                     if not isinstance(update, dict):
                         continue
                     for item in update.get("messages", []):
+                        if isinstance(item, AIMessage) and item.usage_metadata and item.id not in counted_messages:
+                            if item.id:
+                                counted_messages.add(item.id)
+                            for field in ("input_tokens", "output_tokens"):
+                                task.usage[field] = task.usage.get(field, 0) + item.usage_metadata[field]
                         for call in getattr(item, "tool_calls", []):
                             label = call["args"].get("subagent_type") if call["name"] == "task" else call["name"]
                             task.publish("tool", f"正在调用 {label or call['name']}")

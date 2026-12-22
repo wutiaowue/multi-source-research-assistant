@@ -78,7 +78,8 @@ def factory(settings, checkpointer):
     responses = [
         call("task", "delegate", description="查询公开信息", subagent_type="web-research"),
         call("search_web", "search", query="示例月报"),
-        AIMessage(content="公开资料测试结果 [[E1]]"),
+        AIMessage(content="公开资料测试结果 [[E1]]",
+                  usage_metadata={"input_tokens": 80, "output_tokens": 20, "total_tokens": 100}),
         call("task", "ask-db", description="查询 2026 年 10 月销量", subagent_type="database-research"),
         call("lookup_monthly_sales", "query", start_month="2026-10", end_month="2026-10"),
         AIMessage(content="业务表格测试结果"),
@@ -104,7 +105,7 @@ def factory(settings, checkpointer):
             '"definition":"全球市场向客户交付的车辆数量","evidence":"E1"},'
             '{"group":"甲车企销量","value":"8000","unit":"辆","period":"2026 年 10 月","basis":"国内零售量",'
             '"definition":"中国境内终端消费者的购车数量","evidence":"E2"}]\n```'
-        )),
+        ), usage_metadata={"input_tokens": 300, "output_tokens": 100, "total_tokens": 400}),
         AIMessage(content="# 追问结果\n\n已复核。[[E2]]"),
     ]
     return build_agent(settings, checkpointer, model=Model(responses=responses))
@@ -254,6 +255,7 @@ def run_api():
         ) in exported
         assert "**销量**：见下表。\n**口径**：与附件一致。" in exported
         assert any(event["kind"] == "scope" for event in task["events"])
+        assert task["usage"] == {"input_tokens": 380, "output_tokens": 120}
         assert "## 数据口径检查" in exported and "统计口径不一致" in exported
         assert "中国境内终端消费者的购车数量" in exported and "不可直接比较" in exported
         assert "```scope-check" not in exported
