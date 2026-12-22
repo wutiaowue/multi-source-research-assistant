@@ -109,7 +109,9 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .muted { margin: 0 12px; color: var(--muted); font-size: 13px; }
 .chat { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--paper); }
 .thread { min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.welcome { min-height: 100%; display: grid; place-content: center; justify-items: center; gap: 20px; padding: 40px 22px; text-align: center; }
+.empty-state p { margin: 0; }
+.welcome, .empty-report { display: grid; place-content: center; justify-items: center; text-align: center; }
+.welcome { min-height: 100%; gap: 20px; padding: 40px 22px; }
 .welcome-mark { width: 63px; }
 .welcome h1 { margin: 0; color: var(--ink); font-weight: 700; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.035em; }
 .turns { display: grid; gap: 30px; max-width: 880px; margin-inline: auto; padding: 32px clamp(16px, 3.2vw, 54px); }
@@ -195,8 +197,14 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .report-navigation [data-level=H3] { padding-inline-start: 22px; }
 ::highlight(report-search) { background: #ffdd75; color: #1c2d26; }
 .downloads { display: flex; flex-wrap: wrap; gap: 5px 13px; color: var(--accent); font-size: 12px; font-weight: 650; }
-.empty-report { flex: 1; display: grid; place-content: center; justify-items: center; gap: 11px; padding: 24px; color: var(--muted); text-align: center; font-size: 13px; }
-.empty-report p { margin: 0; }
+.empty-report { flex: 1; gap: 11px; padding: 24px; color: var(--muted); font-size: 13px; }
+.pane-error {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  padding: 10px 12px; border-inline-start: 3px solid #b88136;
+  background: color-mix(in srgb, #b88136 12%, var(--paper)); color: var(--ink);
+  font-size: 13px;
+}
+.pane-error button { border: 1px solid var(--control); border-radius: 7px; padding: 5px 8px; }
 .document-icon { display: grid; place-items: center; width: 39px; height: 42px; border: 1px solid #dce7dc; border-radius: 7px; color: var(--accent); background: #eef4ec; font-size: 19px; }
 .markdown { overflow: auto; flex: 1; padding: 18px clamp(14px, 2vw, 30px) 28px; line-height: 1.72; font-size: 13px; overflow-wrap: anywhere; }
 .markdown h1, .markdown h2, .markdown h3 { margin: 1.1em 0 .5em; font-weight: 720; }

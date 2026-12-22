@@ -3,6 +3,7 @@ import { active, conversationTitle } from '../lib/history'
 import { sourceKeys, sourceLabel, sourceNames, sourceState, type Sources } from '../lib/source-health'
 import type { Conversation, ConversationSettings, History, HistoryStatus, Upload } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
+import { EmptyState } from './EmptyState'
 import { HistoryDialog } from './HistoryDialog'
 import { HistorySearch, useHistorySearch } from './HistorySearch'
 import './Sidebar.css'
@@ -173,19 +174,19 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
         {error && !dialog && <p className="notice" role="alert">{error}</p>}
         {searching && <section className="history-results" aria-label="搜索结果">
           {matches.map(({ item, excerpt }) => renderItem(item, excerpt))}
-          {!matches.length && historyStatus === 'ready' && <p className="muted" role="status">未找到匹配的会话</p>}
+          {!matches.length && historyStatus === 'ready' && <EmptyState className="muted" role="status" description="未找到匹配的会话" />}
         </section>}
         <div hidden={searching}>
-          {historyStatus === 'ready' && !conversations.length && <p className="muted">暂无会话</p>}
+          {historyStatus === 'ready' && !conversations.length && <EmptyState className="muted" description="暂无会话" />}
           <h3>置顶</h3>
           <HistoryItems items={pinned} renderItem={renderItem} />
-          {historyStatus === 'ready' && !pinned.length && <p className="muted">暂无置顶会话</p>}
+          {historyStatus === 'ready' && !pinned.length && <EmptyState className="muted" description="暂无置顶会话" />}
           {recent.length > 0 && <>
             <h3>最近</h3>
             <HistoryItems items={recent} renderItem={renderItem} />
           </>}
           <h3>分组</h3>
-          {historyStatus === 'ready' && !visibleGroups.length && <p className="muted">暂无分组</p>}
+          {historyStatus === 'ready' && !visibleGroups.length && <EmptyState className="muted" description="暂无分组" />}
           {visibleGroups.map(([name, items]) => (
             <details className="history-group" key={name} open>
               <summary><HistoryIcon name="folder" /><span title={name}>{name}</span><small>{items.length}</small></summary>
@@ -195,7 +196,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
           <details className="history-group history-archive">
             <summary><HistoryIcon name="archive" /><span>归档</span><small>{archived.length}</small></summary>
             <HistoryItems items={archived} renderItem={renderItem} />
-            {historyStatus === 'ready' && !archived.length && <p className="muted">暂无归档会话</p>}
+            {historyStatus === 'ready' && !archived.length && <EmptyState className="muted" description="暂无归档会话" />}
           </details>
           {canLoadMore && <button type="button" className="history-overflow-toggle" disabled={loadingMore}
             onClick={onLoadMore}>{loadingMore ? '正在加载…' : '加载更早会话'}</button>}

@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { remarkReportFields } from '../lib/report-format'
 import { demoMode } from '../lib/api'
 import type { ResearchTask } from '../types'
+import { EmptyState } from './EmptyState'
 import { ReportNavigation } from './ReportNavigation'
 
 type Props = { report?: ResearchTask; ref: Ref<HTMLElement> }
@@ -23,6 +24,7 @@ function ReportCitation({ href, label, name, excerpt }: { href?: string; label: 
 
 export const ReportPreview = memo(function ReportPreview({ report, ref }: Props) {
   const body = useRef<HTMLDivElement>(null)
+  if (report && typeof report.markdown !== 'string') throw new TypeError('报告正文格式无效')
   const showPrint = demoMode || !report?.files.some((file) => file.endsWith('.pdf'))
   return (
     <aside className="report" aria-labelledby="report-title" ref={ref}>
@@ -47,7 +49,8 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
             excerpt={report.evidence?.[`E${citation[2]}`]?.excerpt} />
         } }}>{report.markdown}</Markdown></div>
       </Fragment>
-        : <div className="empty-report"><span className="document-icon" aria-hidden>▤</span><p>生成的研报会显示在这里</p></div>}
+        : <EmptyState className="empty-report" icon={<span className="document-icon" aria-hidden>▤</span>}
+          description="生成的研报会显示在这里" />}
     </aside>
   )
 })

@@ -3,6 +3,8 @@ import { Composer, type ComposerHandle } from './components/Composer'
 import type { PaletteView } from './components/CommandPalette'
 import { Conversation } from './components/Conversation'
 import { HistoryIcon } from './components/ConversationMenu'
+import { EmptyState } from './components/EmptyState'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { ReportPreview } from './components/ReportPreview'
 import { RobotAvatar } from './components/RobotAvatar'
 import { Sidebar } from './components/Sidebar'
@@ -148,23 +150,28 @@ export function App() {
       </header>
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
-        <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
-          canLoadMore={canLoadMore} loadingMore={loadingMore} onLoadMore={() => void loadMoreHistory()}
-          submitting={submitting || cancelling} dailyOpen={dailyOpen} taskCount={queue.tasks?.length ?? 0} sources={sources}
-          onOpenQueue={() => setWorkbenchPanel('queue')}
-          onOpenSources={() => setWorkbenchPanel('sources')}
-          onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
-          onToggleDaily={toggleDaily}
-          catalogDisabled={submitting || cancelling || pendingConversation || active(task)}
-          onAddUpload={(upload) => {
-            if (!composer.current?.attachFromCatalog({ name: upload.name, catalogUploadId: upload.upload_id })) return false
-            setDailyOpen(false)
-            return true
-          }}
-          onManage={async (item, changes) => {
-            await manage(item, changes)
-            if (!changes && item.id === history.selected) selectConversation(null)
-          }} />
+        <ErrorBoundary resetKey={history.selected} fallback={(retry) => <aside className="history" aria-label="工作台侧栏">
+          <EmptyState className="pane-error" role="alert" description="会话历史暂时无法显示"
+            action={{ label: '重试会话历史', run: retry }} />
+        </aside>}>
+          <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
+            canLoadMore={canLoadMore} loadingMore={loadingMore} onLoadMore={() => void loadMoreHistory()}
+            submitting={submitting || cancelling} dailyOpen={dailyOpen} taskCount={queue.tasks?.length ?? 0} sources={sources}
+            onOpenQueue={() => setWorkbenchPanel('queue')}
+            onOpenSources={() => setWorkbenchPanel('sources')}
+            onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
+            onToggleDaily={toggleDaily}
+            catalogDisabled={submitting || cancelling || pendingConversation || active(task)}
+            onAddUpload={(upload) => {
+              if (!composer.current?.attachFromCatalog({ name: upload.name, catalogUploadId: upload.upload_id })) return false
+              setDailyOpen(false)
+              return true
+            }}
+            onManage={async (item, changes) => {
+              await manage(item, changes)
+              if (!changes && item.id === history.selected) selectConversation(null)
+            }} />
+        </ErrorBoundary>
         <section ref={chatPanel} className="chat" aria-label="研究对话" tabIndex={-1}>
           {pendingConversation ? <p className="notice" role="status">{detailError || '正在读取会话…'}</p>
             : <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling}
@@ -174,7 +181,12 @@ export function App() {
             onSubmit={send} onCancel={cancel} onOpenTemplates={() => setWorkbenchPanel('templates')}
             attachmentHistory={demoMode || currentConversation?.fromServer ? turns : undefined} />
         </section>
-        <ReportPreview ref={reportPanel} report={report} />
+        <ErrorBoundary resetKey={report} fallback={(retry) => <aside className="report" aria-label="研报预览" ref={reportPanel}>
+          <EmptyState className="pane-error" role="alert" description="研报预览暂时无法显示"
+            action={{ label: '重试研报预览', run: retry }} />
+        </aside>}>
+          <ReportPreview ref={reportPanel} report={report} />
+        </ErrorBoundary>
         {dailyOpen && <Suspense fallback={<section className="daily-page" role="status">正在加载 AI 日报…</section>}>
           <DailyNews onFetchFailed={reportDailyFailure} />
         </Suspense>}

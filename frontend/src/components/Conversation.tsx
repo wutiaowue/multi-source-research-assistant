@@ -1,5 +1,6 @@
 import { memo, useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
+import { EmptyState } from './EmptyState'
 import { RobotAvatar } from './RobotAvatar'
 import { UserMessage } from './UserMessage'
 import { active, statusText } from '../lib/history'
@@ -7,7 +8,7 @@ import { reportSummary } from '../lib/report-format'
 import type { ResearchTask, Turn } from '../types'
 
 const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: (task: ResearchTask) => void }) {
-  const summary = task.state === 'completed' ? reportSummary(task.markdown) : ''
+  const summary = task.state === 'completed' && typeof task.markdown === 'string' ? reportSummary(task.markdown) : ''
   return (
     <div className="message assistant-message">
       <RobotAvatar className="assistant-mark" />
@@ -60,10 +61,8 @@ export function Conversation({ turns, pending, onPreview, onEdit, onRecall }: Pr
       const { scrollHeight, clientHeight, scrollTop } = event.currentTarget
       followsLatest.current = scrollHeight - clientHeight - scrollTop < 120
     }}>
-      {turns.length === 0 ? <div className="welcome">
-        <RobotAvatar className="welcome-mark" alt="多源研报助手机器人标志" />
-        <h1>我们要研究什么？</h1>
-      </div> : <div className="turns">
+      {turns.length === 0 ? <EmptyState className="welcome" heading={<h1>我们要研究什么？</h1>}
+        icon={<RobotAvatar className="welcome-mark" alt="多源研报助手机器人标志" />} /> : <div className="turns">
         {turns.map((turn) => <article className="turn" key={turn.task.id}>
           <UserMessage turn={turn} pending={pending} editing={editing === turn.task.id}
             blocked={active(task) && task?.id !== turn.task.id}
