@@ -264,6 +264,8 @@ def run_api():
             f"{origin}/2.xlsx?sheet=%E5%8E%9F%E5%A7%8B+%E9%94%80%E9%87%8F%26&row=3",
         ]
         assert all(f"](<{url}>)" in exported for url in urls), exported
+        excerpts = [item["excerpt"] for item in task["evidence"].values() if "excerpt" in item]
+        assert excerpts and all(0 < len(excerpt) <= 400 for excerpt in excerpts)
         assert "[[E999]]" not in exported and "证据未核实" in exported
         assert client.get(urls[1]).content == (TEST_ROOT / "扫描样例.pdf").read_bytes()
         assert client.get(urls[1]).headers["content-disposition"].startswith("inline")

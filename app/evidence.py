@@ -58,6 +58,8 @@ class Evidence:
                 return "（证据未核实）"
             url, label = self.entries[key]
             index[key] = {"url": url, "label": label}
+            if samples := self.excerpts.get(key):
+                index[key]["excerpt"] = samples[0][:400]
             return f"[证据 {key[1:]} · {label}](<{url}>)"
 
         return _CITATION.sub(replace, markdown), index

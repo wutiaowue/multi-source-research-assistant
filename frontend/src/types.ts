@@ -10,7 +10,7 @@ export type ResearchTask = {
   events: TaskEvent[]
   markdown: string
   files: string[]
-  evidence?: Record<string, { url: string; label: string }>
+  evidence?: Record<string, { url: string; label: string; excerpt?: string }>
 }
 export type DraftFile = File | { name: string; restoredFrom: string }
 export type Draft = { question: string; files: DraftFile[] }

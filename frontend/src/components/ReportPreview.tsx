@@ -1,4 +1,4 @@
-import { memo, type Ref } from 'react'
+import { memo, useId, useState, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkReportFields } from '../lib/report-format'
@@ -6,6 +6,19 @@ import { demoMode } from '../lib/api'
 import type { ResearchTask } from '../types'
 
 type Props = { report?: ResearchTask; ref: Ref<HTMLElement> }
+
+function ReportCitation({ href, label, name, excerpt }: { href?: string; label: string; name: string; excerpt?: string }) {
+  const [open, setOpen] = useState(false)
+  const descriptionId = useId()
+  return <span className="evidence-citation">
+    <a href={href} className="evidence-link" target="_blank" rel="noopener noreferrer"
+      aria-label={label} title={excerpt || label}>{name}</a>
+    {excerpt && <button type="button" className="evidence-excerpt-toggle"
+      aria-label={`查看${name}摘录`} aria-expanded={open} aria-controls={descriptionId}
+      onClick={() => setOpen(!open)}>摘录</button>}
+    {excerpt && <span id={descriptionId} className="evidence-excerpt" hidden={!open}>{excerpt}</span>}
+  </span>
+}
 
 export const ReportPreview = memo(function ReportPreview({ report, ref }: Props) {
   return (
@@ -22,10 +35,10 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
       </div>
       {report ? <div className="markdown" key={report.id}><Markdown remarkPlugins={[remarkGfm, remarkReportFields]}
         components={{ a: ({ node, children, ...props }) => {
-          const citation = typeof children === 'string' ? /^(证据 \d+) · /.exec(children) : null
-          if (!citation) return <a {...props}>{children}</a>
-          return <a {...props} className="evidence-link" target="_blank" rel="noopener noreferrer"
-            aria-label={citation.input} title={citation.input}>{citation[1]}</a>
+          const citation = typeof children === 'string' ? /^(证据 (\d+)) · /.exec(children) : null
+          if (!citation?.[1]) return <a {...props}>{children}</a>
+          return <ReportCitation href={props.href} label={citation.input} name={citation[1]}
+            excerpt={report.evidence?.[`E${citation[2]}`]?.excerpt} />
         } }}>{report.markdown}</Markdown></div>
         : <div className="empty-report"><span className="document-icon" aria-hidden>▤</span><p>生成的研报会显示在这里</p></div>}
     </aside>

@@ -185,6 +185,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   text-underline-offset: 2px;
 }
 .markdown .evidence-link:hover { border-color: var(--accent); }
+.evidence-excerpt-toggle { color: var(--accent); font-size: 11px; padding-inline: 4px; }
+.evidence-excerpt:not([hidden]) {
+  display: block; margin-block: 4px; padding: 6px 9px; border-left: 2px solid var(--control);
+  background: var(--tint); color: var(--muted);
+}
 .markdown table { border-collapse: collapse; margin: 12px 0; width: 100%; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
 .markdown th { background: #eaf0e8; }
