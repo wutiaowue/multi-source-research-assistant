@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.services.session_state import IDLE_SESSION_SECONDS, RecalledFiles
 from app.services.state import ResearchTask, Session
 from app.services.tasks import TaskService
 from tests.e2e import AUTH_HEADERS, TEST_TOKEN
@@ -19,7 +20,7 @@ class TaskRetentionTests(IsolatedAsyncioTestCase):
     async def test_completed_tasks_are_read_from_history(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
         service = TaskService(directory, Settings.load(), None)
-        service.history.start()
+        await self.enterAsyncContext(service.lifespan())
 
         async def research(*args):
             return "报告"
@@ -38,6 +39,23 @@ class TaskRetentionTests(IsolatedAsyncioTestCase):
         self.assertEqual(len(service.tasks), 0)
         self.assertEqual(service.snapshot("0")["markdown"], "报告")
         self.assertEqual(len(service.history.conversations()[0]["turns"]), 50)
+
+    async def test_idle_sessions_and_recalled_files_expire_without_interrupting_running_tasks(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        service = TaskService(directory, Settings.load(), None)
+        await self.enterAsyncContext(service.lifespan())
+        old = Session("old", touched_at=0)
+        busy = Session("busy", current="running", touched_at=0)
+        staged = Session("staged", changing=True, touched_at=0)
+        recent = Session("recent", touched_at=60)
+        service.sessions = {session.id: session for session in (old, busy, staged, recent)}
+        service.tasks["running"] = ResearchTask("running", "busy", state="running")
+        service.recalled_files["expired"] = RecalledFiles("old", IDLE_SESSION_SECONDS, {})
+        service.recalled_files["recent"] = RecalledFiles("recent", IDLE_SESSION_SECONDS + 60, {})
+        service.reap_idle(IDLE_SESSION_SECONDS)
+        self.assertEqual(set(service.sessions), {"busy", "staged", "recent"})
+        self.assertEqual(set(service.recalled_files), {"recent"})
+        self.assertIn("running", service.tasks)
 
 
 class TaskCapacityTests(TestCase):

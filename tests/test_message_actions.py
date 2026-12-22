@@ -20,6 +20,7 @@ from app.agent.main_agent import build_agent
 from app.api.tasks import stage_saved_attachments
 from app.config import Settings
 from app.evidence import current_evidence
+from app.history import TaskHistory
 from app.main import create_app
 from app.services.context import attachments, current_task
 from tests.e2e import AUTH_HEADERS, TEST_TOKEN, call
@@ -334,6 +335,39 @@ class MessageActionTests(TestCase):
             self.assertEqual(item["title"], "市场趋势")
             self.assertEqual(client.delete(path).status_code, 200)
             self.assertEqual(client.get("/api/history").json()["conversations"], [])
+
+    def test_plain_follow_up_restores_model_context_and_files_after_restart(self):
+        first = self.complete(self.submit("重启前的特定市场问题", attachment="持久化的附件"))
+        with self.browser() as client:
+            self.client = client
+            self.complete(self.submit("重启后继续研究", first["session_id"]))
+            messages, files, _ = self.observed["重启后继续研究"]
+            self.assertTrue(any("重启前的特定市场问题" in text for text in messages))
+            self.assertTrue(any("已完成" in text for text in messages))
+            self.assertEqual(files["记录.txt"].read_text(encoding="utf-8"), "持久化的附件")
+
+    def test_recalled_turn_is_not_restored_after_restart(self):
+        first = self.complete(self.submit("保留的已完成问题"))
+        pending = self.pending(first["session_id"])
+        self.assertEqual(self.client.post(f"/api/tasks/{pending['id']}/recall").status_code, 200)
+        with self.browser() as client:
+            self.client = client
+            self.complete(self.submit("重启后继续", first["session_id"]))
+        messages, files, _ = self.observed["重启后继续"]
+        self.assertTrue(any("保留的已完成问题" in text for text in messages))
+        self.assertFalse(any("进行中" in text for text in messages))
+        self.assertFalse(files)
+
+    def test_history_without_checkpoints_can_continue_with_old_questions(self):
+        sid = "a" * 32
+        TaskHistory(self.folder / "history.sqlite3").save({
+            "task": {"id": "b" * 32, "session_id": sid, "state": "completed", "events": [], "markdown": "旧结论"},
+            "question": "旧版保存的问题", "attachments": [],
+        })
+        self.complete(self.submit("接续旧会话", sid))
+        messages, _, _ = self.observed["接续旧会话"]
+        self.assertTrue(any("旧版保存的问题" in text for text in messages))
+        self.assertTrue(any("旧结论" in text for text in messages))
 
     def test_delete_history_is_scoped_and_blocks_running_tasks(self):
         other = self.complete(self.submit("保留"))

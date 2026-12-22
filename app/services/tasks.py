@@ -1,16 +1,21 @@
 import asyncio
 import logging
+from contextlib import asynccontextmanager, suppress
 from copy import deepcopy
 from pathlib import Path
+from time import monotonic
 
+import aiosqlite
 from langchain_core.messages import AIMessage
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from ..agent.prompts import turn_message, unavailable_sources
 from ..config import Settings
 from ..history import TaskHistory
 from .context import task_context
 from .reports import deliver_report
+from .session_state import IDLE_SESSION_SECONDS, SESSION_SWEEP_SECONDS, RecalledFiles, restore_session, session_context
 from .state import FINAL_STATES, ResearchTask, Session
 
 logger = logging.getLogger(__name__)
@@ -24,15 +29,56 @@ class TaskService:
         self.settings = settings
         self.agent_factory = agent_factory
         self.agent = None
-        self.checkpointer = InMemorySaver()
+        self.checkpointer: AsyncSqliteSaver
         self.sessions: dict[str, Session] = {}
         self.tasks: dict[str, ResearchTask] = {}
-        self.recalled_files: dict[str, dict[str, Path]] = {}
+        self.recalled_files: dict[str, RecalledFiles] = {}
         self.workers: set[asyncio.Task] = set()
         self.slots = asyncio.Semaphore(MAX_RUNNING_TASKS)
         self.submissions = 0
         self.history = TaskHistory(data_dir / "history.sqlite3")
         self.stopping = False
+
+    @asynccontextmanager
+    async def lifespan(self):
+        self.history.start()
+        self.stopping = False
+        self.agent = None
+        async with aiosqlite.connect(self.data_dir / "checkpoints.sqlite3") as connection:
+            self.checkpointer = AsyncSqliteSaver(connection, serde=JsonPlusSerializer(allowed_msgpack_modules=None))
+            await self.checkpointer.setup()
+            sweeper = asyncio.create_task(self.sweep_sessions())
+            try:
+                yield
+            finally:
+                sweeper.cancel()
+                with suppress(asyncio.CancelledError):
+                    await sweeper
+                await self.stop()
+
+    async def sweep_sessions(self):
+        while True:
+            await asyncio.sleep(SESSION_SWEEP_SECONDS)
+            self.reap_idle(monotonic())
+
+    def reap_idle(self, now: float):
+        for session_id, session in list(self.sessions.items()):
+            if now - session.touched_at >= IDLE_SESSION_SECONDS and not self.busy(session_id):
+                del self.sessions[session_id]
+        for task_id, recalled in list(self.recalled_files.items()):
+            if recalled.expires_at <= now:
+                del self.recalled_files[task_id]
+
+    def find_session(self, session_id: str) -> Session | None:
+        return self.sessions.get(session_id) or restore_session(self.history, self.data_dir, session_id)
+
+    def get_recalled_files(self, task_id: str | None) -> dict[str, Path]:
+        recalled = self.recalled_files.get(task_id)
+        return recalled.files if recalled and recalled.expires_at > monotonic() else {}
+
+    async def latest_checkpoint(self, session_id: str) -> str | None:
+        checkpoint = await self.checkpointer.aget_tuple({"configurable": {"thread_id": session_id}})
+        return checkpoint.config["configurable"]["checkpoint_id"] if checkpoint else None
 
     def prepare_agent(self):
         if self.agent is None:
@@ -51,12 +97,16 @@ class TaskService:
                     replacing: ResearchTask | None):
         # An edit inherits finished operations, but recall rewinds to before the first version.
         task.before = replacing.before if replacing else session
+        checkpoint_id = session.checkpoint_id
         if replacing:
+            running = replacing.state == "running"
             await self.cancel(replacing)
+            if running:
+                checkpoint_id = await self.latest_checkpoint(session.id) or checkpoint_id
             task.edited = True
         next_session = Session(
             session.id, current=task.id, files=session.files | incoming,
-            evidence=deepcopy(session.evidence), checkpoint_id=session.checkpoint_id,
+            evidence=deepcopy(session.evidence), checkpoint_id=checkpoint_id, legacy_messages=session.legacy_messages,
         )
         task.attachments = list(incoming)
         task.publish("queued", "任务已提交")
@@ -84,13 +134,17 @@ class TaskService:
         await self.cancel(task)
         self.history.remove(task.id)
         if task.attachments:
-            self.recalled_files[task.id] = {name: session.files[name] for name in task.attachments}
+            self.recalled_files[task.id] = RecalledFiles(
+                session.id, monotonic() + IDLE_SESSION_SECONDS,
+                {name: session.files[name] for name in task.attachments},
+            )
+        if not before or not before.checkpoint_id:
+            await self.checkpointer.adelete_thread(session.id)
         if before and before.current:
+            before.touched_at = monotonic()
             self.sessions[session.id] = before
         else:
             self.sessions.pop(session.id)
-        if not before or not before.checkpoint_id:
-            self.checkpointer.delete_thread(session.id)
         self.tasks.pop(task.id, None)
 
     def snapshot(self, task_id: str):
@@ -106,13 +160,15 @@ class TaskService:
             task and (task.state not in FINAL_STATES or (task.worker and not task.worker.done()))
         )
 
-    def delete_conversation(self, session_id: str) -> bool:
+    async def delete_conversation(self, session_id: str) -> bool:
         if not self.history.delete_conversation(session_id):
             return False
         self.sessions.pop(session_id, None)
         for task_id in [key for key, task in self.tasks.items() if task.session_id == session_id]:
             del self.tasks[task_id]
-        self.checkpointer.delete_thread(session_id)
+        for task_id in [key for key, item in self.recalled_files.items() if item.session_id == session_id]:
+            del self.recalled_files[task_id]
+        await self.checkpointer.adelete_thread(session_id)
         return True
 
     async def stop(self):
@@ -139,12 +195,18 @@ class TaskService:
         missing = unavailable_sources(self.settings)
         notice = f"。{missing}不可用，无法补充这些来源的证据。" if missing else ""
         task.publish("running", "开始分析研究问题" + notice)
+        context = None
         try:
             self.history.save(task.turn())
             async with asyncio.timeout(300):
                 with task_context(task, session):
                     result = await self.research(task, session)
+                checkpoint_id = await self.latest_checkpoint(session.id)
                 await deliver_report(task, result, session.evidence, self.settings.public_base_url, self.data_dir)
+                session.checkpoint_id = checkpoint_id
+                if checkpoint_id:
+                    session.legacy_messages = []
+                context = session_context(session)
         except asyncio.CancelledError:
             if self.stopping:
                 task.settle("failed", "服务已停止，任务中断。")
@@ -157,11 +219,9 @@ class TaskService:
             logger.exception("Research task %s failed", task.id)
             task.settle("failed", "研搜任务失败，请检查模型连接和服务日志")
         finally:
-            checkpoint = self.checkpointer.get_tuple({"configurable": {"thread_id": session.id}})
-            if checkpoint:
-                session.checkpoint_id = checkpoint.config["configurable"]["checkpoint_id"]
+            session.touched_at = monotonic()
             task.before = None
-            self.history.save(task.turn())
+            self.history.save(task.turn(), context=context)
 
     async def research(self, task: ResearchTask, session: Session) -> str:
         previous = [name for name in session.files if name not in task.attachments]
@@ -169,12 +229,17 @@ class TaskService:
         if task.edited:
             message = "上一条问题已修改，以本次问题为准。仅复用符合本次要求的已完成操作和证据。\n" + message
         config = {"configurable": {"thread_id": session.id}, "recursion_limit": 65}
+        messages = [{"role": "user", "content": message}]
         if session.checkpoint_id:
             config["configurable"]["checkpoint_id"] = session.checkpoint_id
+        else:
+            # A previous process may have stopped before committing a checkpoint for this turn.
+            await self.checkpointer.adelete_thread(session.id)
+            messages = [*session.legacy_messages, *messages]
         result = ""
         counted_messages: set[str] = set()
         async for part in self.agent.astream(
-            {"messages": [{"role": "user", "content": message}]},
+            {"messages": messages},
             config=config, stream_mode=["updates", "values"], subgraphs=True, version="v2",
         ):
             if part["type"] == "updates":

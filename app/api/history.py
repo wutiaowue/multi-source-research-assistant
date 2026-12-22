@@ -59,7 +59,7 @@ def history_router(service: TaskService):
     async def delete(session_id: str):
         if service.busy(session_id):
             raise HTTPException(409, "请先结束当前任务再删除")
-        if not service.delete_conversation(session_id):
+        if not await service.delete_conversation(session_id):
             raise CodedError(404, "SESSION_NOT_FOUND", "会话不存在")
         return {"id": session_id}
 

@@ -36,18 +36,17 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             logger.error("工作区不可用：请在后端配置 APP_TOKEN 后重启")
         for name in ("httpx", "httpx2", "httpcore"):
             logging.getLogger(name).setLevel(logging.WARNING)
-        service.stopping = False
-        service.history.start()
-        daily.start()
-        scheduled = asyncio.create_task(schedule(daily)) if enable_daily_schedule and settings.daily_scheduler else None
-        try:
-            yield
-        finally:
-            if scheduled:
-                scheduled.cancel()
-                with suppress(asyncio.CancelledError):
-                    await scheduled
-            await service.stop()
+        async with service.lifespan():
+            daily.start()
+            daily_enabled = enable_daily_schedule and settings.daily_scheduler
+            scheduled = asyncio.create_task(schedule(daily)) if daily_enabled else None
+            try:
+                yield
+            finally:
+                if scheduled:
+                    scheduled.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await scheduled
 
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
     app.add_exception_handler(CodedError, coded_error_response)

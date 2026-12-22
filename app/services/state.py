@@ -2,6 +2,7 @@ import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from time import monotonic
 
 from ..evidence import Evidence
 
@@ -17,6 +18,8 @@ class Session:
     evidence: Evidence = field(default_factory=Evidence)
     checkpoint_id: str | None = None
     changing: bool = False
+    touched_at: float = field(default_factory=monotonic)
+    legacy_messages: list[dict[str, str]] = field(default_factory=list)
 
 
 @dataclass

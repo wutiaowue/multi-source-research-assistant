@@ -11,7 +11,7 @@ from .evidence import web_url
 from .uploads import stored_attachment
 
 logger = logging.getLogger(__name__)
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 TURN_VERSION = 2
 
 # Edited turns can refer to the attachment directory created by the original task.
@@ -111,7 +111,14 @@ def migrate_schema(db: sqlite3.Connection) -> int:
         """)
         db.execute("CREATE INDEX uploads_recent ON uploads(created_at DESC, upload_id DESC) WHERE deleted_at IS NULL")
         db.execute(f"CREATE INDEX tasks_attachment_storage ON tasks({ATTACHMENT_STORAGE}, session_id)")
-        db.execute("PRAGMA user_version = 3")
+    if version < 4:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS session_context (
+                session_id TEXT PRIMARY KEY,
+                context TEXT NOT NULL
+            )
+        """)
+        db.execute("PRAGMA user_version = 4")
     return version
 
 
@@ -167,7 +174,8 @@ class TaskHistory:
                 ON CONFLICT (session_id, storage_id, file_index) DO UPDATE SET deleted_at = NULL
             """, (uuid4().hex, session_id, storage_id, index, name, stats.st_size, created_at))
 
-    def save(self, turn: dict, *, replaces: str | None = None, index_uploads: bool = False):
+    def save(self, turn: dict, *, replaces: str | None = None, index_uploads: bool = False,
+             context: dict | None = None):
         task = turn["task"]
         with closing(sqlite3.connect(self.path)) as db, db:
             deleted = db.execute(f"""
@@ -181,6 +189,11 @@ class TaskHistory:
                 self.index_uploads(db, turn)
             if deleted:
                 mark_orphan(db, *deleted)
+            if context is not None:
+                db.execute("""
+                    INSERT INTO session_context (session_id, context) VALUES (?, ?)
+                    ON CONFLICT(session_id) DO UPDATE SET context = excluded.context
+                """, (task["session_id"], json.dumps(context, ensure_ascii=False)))
 
     def remove(self, task_id: str):
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -189,10 +202,10 @@ class TaskHistory:
             """, (task_id,)).fetchone()
             if deleted:
                 mark_orphan(db, *deleted)
-                db.execute("""
-                    DELETE FROM conversation_settings WHERE session_id = ?
-                    AND NOT EXISTS (SELECT 1 FROM tasks WHERE session_id = ?)
-                """, (deleted[0], deleted[0]))
+                session_id = deleted[0]
+                if not db.execute("SELECT 1 FROM tasks WHERE session_id = ? LIMIT 1", (session_id,)).fetchone():
+                    db.execute("DELETE FROM conversation_settings WHERE session_id = ?", (session_id,))
+                    db.execute("DELETE FROM session_context WHERE session_id = ?", (session_id,))
 
     def update_conversation(self, session_id: str, changes: dict) -> bool:
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -207,13 +220,15 @@ class TaskHistory:
         with closing(sqlite3.connect(self.path)) as db, db:
             deleted = db.execute("DELETE FROM tasks WHERE session_id = ?", (session_id,))
             db.execute("DELETE FROM conversation_settings WHERE session_id = ?", (session_id,))
+            db.execute("DELETE FROM session_context WHERE session_id = ?", (session_id,))
             db.execute("UPDATE uploads SET deleted_at = ? WHERE session_id = ? AND deleted_at IS NULL",
                        (datetime.now(UTC).isoformat(), session_id))
             return deleted.rowcount > 0
 
-    def has_conversation(self, session_id: str) -> bool:
+    def restore_context(self, session_id: str) -> dict:
         with closing(sqlite3.connect(self.path)) as db:
-            return db.execute("SELECT 1 FROM tasks WHERE session_id = ? LIMIT 1", (session_id,)).fetchone() is not None
+            row = db.execute("SELECT context FROM session_context WHERE session_id = ?", (session_id,)).fetchone()
+        return json.loads(row[0]) if row else {}
 
     def uploads_page(self, limit: int, offset: int) -> list[sqlite3.Row]:
         with closing(sqlite3.connect(self.path)) as db:

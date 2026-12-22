@@ -36,7 +36,7 @@ class HistoryPagingTests(TestCase):
         self.assertEqual(turn["attachments"], [])
         store.save(turn)
         with closing(sqlite3.connect(store.path)) as database:
-            self.assertEqual(database.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(database.execute("PRAGMA user_version").fetchone()[0], 4)
             self.assertEqual(database.execute("SELECT json_extract(turn, '$.v') FROM tasks").fetchone()[0], 2)
 
     def test_existing_attachments_are_indexed_once_without_scanning_unreferenced_files(self):

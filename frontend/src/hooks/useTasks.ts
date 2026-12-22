@@ -197,7 +197,7 @@ export function useTasks() {
       return true
     } catch (reason) {
       setError(reason instanceof RequestError && reason.code === 'SESSION_NOT_FOUND' && conversation
-        ? '后端已重启，历史研报仍可查看。请新建会话继续研究。'
+        ? '服务端找不到该会话。请新建会话继续研究。'
         : reason instanceof Error ? reason.message : '提交失败')
       return false
     } finally {

@@ -162,7 +162,7 @@ def task_router(service: TaskService):
         if len(files) + len(retained_files) + len(references) + len(catalog_ids) > MAX_FILES:
             raise HTTPException(422, f"每次最多上传 {MAX_FILES} 个附件")
 
-        saved = service.recalled_files.get(restore_task_id, {})
+        saved = service.get_recalled_files(restore_task_id)
         reusable = []
         for name in retained_files:
             if name not in saved or not saved[name].is_file():
@@ -192,14 +192,10 @@ def task_router(service: TaskService):
                 if path is None:
                     raise catalog_unavailable()
                 reusable.append((row["filename"], path))
-        session = sessions.get(session_id) if session_id else Session(uuid4().hex)
-        reopening = session is None and bool(references or (catalog_ids and history.has_conversation(session_id)))
-        if reopening:
-            session = Session(session_id, current=references[0].task_id if references else None)
-        if session is None and original:
-            session = Session(session_id)
+        session = service.find_session(session_id) if session_id else Session(uuid4().hex)
         if session is None:
             raise CodedError(404, "SESSION_NOT_FOUND", "会话不存在")
+        reopening = session_id is not None and session_id not in sessions
         current = tasks.get(session.current)
         replacing = current if current and current.id == edit_task_id and current.state not in FINAL_STATES else None
         if session.changing or (current and not replacing and current.worker and not current.worker.done()):
