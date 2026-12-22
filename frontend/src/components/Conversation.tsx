@@ -17,7 +17,7 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { t
           <div className="progress-label"><span className="busy-dot" aria-hidden />{statusText[task.state]}</div>
           <p>{task.events.at(-1)?.message || '正在等待任务开始'}</p>
         </div> : task.state === 'completed' ? <>
-          <div className="chat-markdown" aria-live="polite">
+          <div className="chat-markdown">
             <Markdown>{summary || '研报已生成。'}</Markdown>
           </div>
           <button type="button" className="report-link" onClick={() => onPreview(task)}>查看研报 <span aria-hidden>↗</span></button>

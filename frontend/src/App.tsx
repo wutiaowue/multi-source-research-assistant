@@ -67,6 +67,7 @@ export function App() {
 
   return (
     <>
+      <a className="skip-link" href="#question">跳到输入框</a>
       {historyStatus !== 'loading' && history.conversations.flatMap((item) => item.turns
         .filter((turn) => active(turn.task))
         .map(({ task }) => <TaskConnection key={task.id} task={task} onUpdate={updateTask} />))}

@@ -8,6 +8,11 @@
 :where(img, svg) { vertical-align: middle; }
 :where(table) { border-collapse: collapse; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip-link {
+  position: fixed; inset: 8px auto auto 8px; z-index: 2; padding: 8px 12px; border-radius: 6px;
+  background: var(--paper); color: var(--accent);
+}
+.skip-link:not(:focus) { clip-path: inset(50%); }
 
 .workspace-login { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
 .workspace-login form { display: grid; gap: 12px; width: min(100%, 340px); }
@@ -145,7 +150,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .composer { border: 1px solid #cedbd0; border-radius: 15px; padding: 10px 12px; background: var(--paper); box-shadow: 0 4px 16px #152d2010; }
 .composer:focus-within { border-color: #7b9d89; }
 .composer textarea { display: block; width: 100%; min-height: 58px; max-height: 190px; resize: vertical; border: 0; background: transparent; padding: 6px 4px; outline: none; font-size: 14px; line-height: 1.65; }
-.composer textarea::placeholder { color: #60746a; }
+.composer textarea::placeholder { color: var(--muted); }
 .composer-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 7px; }
 .attachment-button { display: inline-flex; align-items: center; gap: 5px; min-height: 29px; border: 1px solid #dbe5db; border-radius: 6px; padding: 3px 8px; color: var(--accent); background: var(--tint); font-size: 12px; white-space: nowrap; }
 .attachment-button:hover:not(:disabled) { background: #e4efe5; }
@@ -224,6 +229,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 
 @media print {
+  .skip-link { display: none; }
   body:has(.workspace:not(.workspace-daily) .report .markdown) { min-width: 0; background: white; }
   body:has(.workspace:not(.workspace-daily) .report .markdown) .masthead,
   .workspace:not(.workspace-daily):has(.report .markdown) > :not(.report),
