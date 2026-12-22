@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from .agent.main_agent import build_agent
+from .api.auth import install_auth
 from .api.daily import daily_router
 from .api.files import file_router
 from .api.health import health_router
@@ -39,6 +40,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             await service.stop()
 
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
+    install_auth(app, settings.app_token)
     app.add_api_websocket_route("/ws/voice/transcribe", transcribe_voice)
     app.include_router(health_router(settings))
     app.include_router(history_router(service))

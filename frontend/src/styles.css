@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+.workspace-login { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+.workspace-login form { display: grid; gap: 12px; width: min(100%, 340px); }
+.workspace-login h1 { font-size: 24px; font-weight: 650; }
+.workspace-login input, .workspace-login button { min-height: 40px; padding: 8px 12px; border: 1px solid currentColor; border-radius: 6px; }
+.workspace-login [role="alert"] { color: #a32222; }
+
 :root {
   color-scheme: light;
   color: var(--ink);

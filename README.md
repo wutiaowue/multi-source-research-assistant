@@ -85,6 +85,8 @@ uv sync --locked
 
 在 `.env` 填写 `DEEPSEEK_API_KEY` 才能运行研搜。按需配置 `TAVILY_API_KEY`、RAGFlow 地址与密钥，以及 MySQL 连接信息。`RAGFLOW_CHAT_ID` 可用于指定知识库聊天助手，留空时使用列表中第一个可用助手。
 
+为 `APP_TOKEN` 设置独立的高强度随机值（可用 `uv run --locked python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成），打开工作区时输入该值。命令行客户端通过 `X-App-Token` 请求头认证，`/api/health` 可直接访问。所有令牌持有者共享同一工作区及其历史。远程部署使用 HTTPS，让前端和后端通过同一个公开站点访问。
+
 解析 PDF、DOC 和 DOCX 还需填写 `MINERU_API_TOKEN`。Token 在 [MinerU API 管理页面](https://mineru.net/apiManage/docs) 创建。助手读取这些附件时会将文件上传至 MinerU 云端，并保存返回的 Markdown 和结构化结果。项目用 HTTP 调用云端服务。
 
 数据库专家查询 `monthly_sales`。使用管理员账号执行 [`sql/schema.sql`](sql/schema.sql) 可以建立演示表，再为项目使用的账号授予该表的 `SELECT` 权限。演示数据用于走通流程。

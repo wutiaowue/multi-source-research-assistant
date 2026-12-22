@@ -131,10 +131,14 @@ class KnowledgeFixture:
         })
 
 
+TEST_TOKEN = "workspace-test-token"
+AUTH_HEADERS = {"X-App-Token": TEST_TOKEN}
+
+
 def make_app(data_dir=TEST_ROOT / "data"):
     TEST_ROOT.mkdir(parents=True, exist_ok=True)
     settings = replace(
-        Settings.load(), deepseek_key="fixture", tavily_key="fixture",
+        Settings.load(), app_token=TEST_TOKEN, deepseek_key="fixture", tavily_key="fixture",
         ragflow_key="fixture", ragflow_url="http://fixture.invalid",
         mineru_token="mineru-fixture",
         mysql_port=int(os.getenv("RESEARCH_TEST_MYSQL_PORT", "3307")),
@@ -215,7 +219,7 @@ def mineru_test_transport():
 
 def run_api():
     data_dir = TEST_ROOT / f"history-{uuid4().hex}"
-    with TestClient(make_app(data_dir)) as client:
+    with TestClient(make_app(data_dir), headers=AUTH_HEADERS) as client:
         assert client.get("/api/health").json()["services"]["deepseek"]
         assert client.post("/api/tasks", data={"question": "  "}).status_code == 422
         response = client.post(
@@ -308,7 +312,7 @@ def run_api():
         "id": interrupted, "session_id": interrupted, "state": "running", "events": [],
         "markdown": "", "files": [], "evidence": {},
     }})
-    with TestClient(make_app(data_dir)) as restarted:
+    with TestClient(make_app(data_dir), headers=AUTH_HEADERS) as restarted:
         assert (data_dir / "history.sqlite3").is_file()
         conversations = restarted.get("/api/history").json()["conversations"]
         assert [item["id"] for item in conversations] == [interrupted, cancel["session_id"], task["session_id"]]

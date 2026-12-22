@@ -1,0 +1,43 @@
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from unittest.mock import patch
+
+from fastapi import WebSocketDisconnect
+from fastapi.testclient import TestClient
+
+from app.main import create_app
+
+
+class AuthTests(TestCase):
+    def setUp(self):
+        folder = self.enterContext(TemporaryDirectory())
+        with patch.dict(os.environ, {"APP_TOKEN": "test-token"}):
+            app = create_app(data_dir=Path(folder))
+        self.client = self.enterContext(TestClient(app))
+
+    def test_health_public_and_workspace_private(self):
+        self.assertEqual(self.client.get("/api/health").status_code, 200)
+        for path in ("/api/history", "/api/daily", "/api/tasks/id", "/api/evidence/s/t/test.xlsx"):
+            self.assertEqual(self.client.get(path).status_code, 401, path)
+        self.assertEqual(self.client.post("/api/tasks", data={"question": "test"}).status_code, 401)
+        self.assertEqual(self.client.get("/api/history", headers={"X-App-Token": "wrong"}).status_code, 401)
+        self.assertEqual(self.client.get("/api/history", headers={"X-App-Token": "test-token"}).status_code, 200)
+
+    def test_browser_cookie_requires_login(self):
+        response = self.client.post("/api/session", headers={"X-App-Token": "test-token"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("HttpOnly", response.headers["set-cookie"])
+        self.assertIn("SameSite=strict", response.headers["set-cookie"])
+        self.assertNotIn("test-token", response.headers["set-cookie"])
+        self.assertEqual(self.client.get("/api/history").status_code, 200)
+        with self.client.websocket_connect("/ws/task", headers={"Origin": "http://testserver"}):
+            pass
+
+    def test_websockets_require_authentication(self):
+        for path in ("/ws/task", "/ws/voice/transcribe"):
+            with self.assertRaises(WebSocketDisconnect) as rejected:
+                with self.client.websocket_connect(path):
+                    self.fail(f"Accepted a socket without authentication: {path}")
+            self.assertEqual(rejected.exception.code, 1008)

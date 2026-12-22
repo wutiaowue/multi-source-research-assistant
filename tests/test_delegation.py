@@ -13,13 +13,13 @@ from app.agent.main_agent import build_agent
 from app.config import Settings
 from app.main import create_app
 from app.tools.ragflow import TimedRAGFlow
-from tests.e2e import call
+from tests.e2e import AUTH_HEADERS, TEST_TOKEN, call
 
 
 class DelegationTests(TestCase):
     def setUp(self):
         self.settings = replace(
-            Settings.load(), tavily_key="fixture", mysql_password="fixture",
+            Settings.load(), app_token=TEST_TOKEN, tavily_key="fixture", mysql_password="fixture",
             ragflow_key="fixture", ragflow_url="http://fixture.invalid",
         )
         self.web = self.enterContext(patch.object(TavilyClient, "search", return_value={"results": [
@@ -49,7 +49,7 @@ class DelegationTests(TestCase):
 
         with TemporaryDirectory() as directory:
             app = create_app(data_dir=Path(directory), agent_factory=factory, settings=self.settings)
-            with TestClient(app) as client:
+            with TestClient(app, headers=AUTH_HEADERS) as client:
                 response = client.post("/api/tasks", data={"question": question, **legacy}, files=files)
                 self.assertEqual(response.status_code, 202, response.text)
                 task = response.json()

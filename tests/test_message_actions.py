@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,10 +12,11 @@ from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app.agent.main_agent import build_agent
+from app.config import Settings
 from app.main import create_app
 from app.evidence import current_evidence
 from app.services.context import attachments, current_task
-from tests.e2e import call
+from tests.e2e import AUTH_HEADERS, TEST_TOKEN, call
 
 
 class MessageActionTests(TestCase):
@@ -48,7 +50,12 @@ class MessageActionTests(TestCase):
             return build_agent(settings, checkpointer, model=Model(responses=[]))
 
         self.factory = factory
-        self.client = self.enterContext(TestClient(create_app(data_dir=self.folder, agent_factory=factory)))
+        self.client = self.enterContext(self.browser())
+
+    def browser(self):
+        settings = replace(Settings.load(), app_token=TEST_TOKEN)
+        app = create_app(data_dir=self.folder, agent_factory=self.factory, settings=settings)
+        return TestClient(app, headers=AUTH_HEADERS)
 
     def submit(self, question, session_id=None, attachment=None, **fields):
         if session_id:
@@ -132,7 +139,7 @@ class MessageActionTests(TestCase):
         first = self.complete(sent)
         self.assertEqual(first["sent_at"], sent["sent_at"])
         self.assertEqual(self.client.post(f"/api/tasks/{first['id']}/recall").status_code, 409)
-        with TestClient(create_app(data_dir=self.folder, agent_factory=self.factory)) as restarted:
+        with self.browser() as restarted:
             self.client = restarted
             new = self.submit("修改后", first["session_id"], edit_task_id=first["id"])
             self.assertNotIn("replaced_id", new)
@@ -149,7 +156,7 @@ class MessageActionTests(TestCase):
         self.assertEqual(self.client.patch(path, json=changes).status_code, 200)
         self.complete(self.submit("追问", sid))
         self.assertEqual(self.client.patch(path, json={"archived": True}).status_code, 200)
-        with TestClient(create_app(data_dir=self.folder, agent_factory=self.factory)) as client:
+        with self.browser() as client:
             item, = client.get("/api/history").json()["conversations"]
             self.assertEqual([t["question"] for t in item["turns"]], ["首问", "追问"])
             self.assertEqual(item["title"], "市场趋势")
