@@ -14,6 +14,8 @@ from .reports import deliver_report
 from .state import FINAL_STATES, ResearchTask, Session
 
 logger = logging.getLogger(__name__)
+MAX_RUNNING_TASKS = 2
+MAX_PENDING_TASKS = 10
 
 
 class TaskService:
@@ -26,12 +28,24 @@ class TaskService:
         self.sessions: dict[str, Session] = {}
         self.tasks: dict[str, ResearchTask] = {}
         self.recalled_files: dict[str, dict[str, Path]] = {}
+        self.workers: set[asyncio.Task] = set()
+        self.slots = asyncio.Semaphore(MAX_RUNNING_TASKS)
+        self.submissions = 0
         self.history = TaskHistory(data_dir / "history.sqlite3")
         self.stopping = False
 
     def prepare_agent(self):
         if self.agent is None:
             self.agent = self.agent_factory(self.settings, self.checkpointer)
+
+    def reserve_submission(self) -> bool:
+        if self.stopping or self.submissions + len(self.workers) >= MAX_PENDING_TASKS:
+            return False
+        self.submissions += 1
+        return True
+
+    def release_submission(self):
+        self.submissions -= 1
 
     async def start(self, task: ResearchTask, session: Session, incoming: dict[str, Path],
                     replacing: ResearchTask | None):
@@ -49,7 +63,13 @@ class TaskService:
         self.history.save(task.turn(), replaces=replacing.id if replacing else None)
         self.sessions[session.id] = next_session
         self.tasks[task.id] = task
-        task.worker = asyncio.create_task(self.execute(task, next_session))
+        task.worker = asyncio.create_task(self.run_queued(task, next_session))
+        self.workers.add(task.worker)
+        task.worker.add_done_callback(self.workers.discard)
+
+    async def run_queued(self, task: ResearchTask, session: Session):
+        async with self.slots:
+            await self.execute(task, session)
 
     async def recall(self, task: ResearchTask, session: Session):
         before = task.before
@@ -87,7 +107,7 @@ class TaskService:
 
     async def stop(self):
         self.stopping = True
-        pending = [task.worker for task in self.tasks.values() if task.worker and not task.worker.done()]
+        pending = list(self.workers)
         for worker in pending:
             worker.cancel()
         await asyncio.gather(*pending, return_exceptions=True)

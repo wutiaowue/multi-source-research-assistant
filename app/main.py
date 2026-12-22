@@ -2,7 +2,8 @@ import asyncio
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 
 from .agent.main_agent import build_agent
 from .api.auth import install_auth
@@ -41,6 +42,18 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             await service.stop()
 
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
+
+    @app.middleware("http")
+    async def limit_submissions(request: Request, call_next):
+        if request.method != "POST" or request.url.path != "/api/tasks":
+            return await call_next(request)
+        if not service.reserve_submission():
+            return JSONResponse({"detail": "任务队列已满，请稍后重试"}, status_code=429)
+        try:
+            return await call_next(request)
+        finally:
+            service.release_submission()
+
     install_auth(app, settings.app_token)
     install_origin_policy(app, settings.allowed_hosts)
     app.add_api_websocket_route("/ws/voice/transcribe", transcribe_voice)
