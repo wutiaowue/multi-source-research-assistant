@@ -209,6 +209,8 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
         {error && <p className="notice" role="alert">{error}</p>}
         <div className="history-dialog-actions">
           <button type="button" onClick={dismissDialog} disabled={submitting} autoFocus={deleting}>取消</button>
+          {deleting && !dialog.item.archived && <button type="button" disabled={submitting}
+            onClick={() => void manage(dialog.item, { archived: true })}>改为归档</button>}
           <button type="button" onClick={confirm} disabled={submitting || (!deleting && !value.trim())}
             className={deleting ? 'danger' : 'primary'}>
             {deleting ? '确认删除' : dialog.action === 'group' ? '创建并移入' : '保存'}
