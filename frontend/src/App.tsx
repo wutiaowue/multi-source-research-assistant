@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Composer, type ComposerHandle } from './components/Composer'
+import type { PaletteView } from './components/CommandPalette'
 import { Conversation } from './components/Conversation'
 import { HistoryIcon } from './components/ConversationMenu'
 import { ReportPreview } from './components/ReportPreview'
@@ -26,7 +27,7 @@ const SourceStatusPanel = lazy(() => import('./components/SourceStatusPanel').th
 export function App() {
   const { dark, toggleTheme } = useTheme()
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
-  const { status, availability, sources, refreshSources, queueSignal } = useHealth()
+  const { status, availability, sources, configuration, refreshSources, queueSignal } = useHealth()
   const { items: notifications, notify, dismiss } = useToasts()
   const previousStatus = useRef(status)
   const {
@@ -38,7 +39,7 @@ export function App() {
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
   const [dailyOpen, setDailyOpen] = useState(false)
-  const [workbenchPanel, setWorkbenchPanel] = useState<'commands' | 'templates' | 'queue' | 'sources'>()
+  const [workbenchPanel, setWorkbenchPanel] = useState<PaletteView | 'queue' | 'sources'>()
   const activeTasks = history.conversations.flatMap((item) => item.turns.filter((turn) => active(turn.task)).map(({ task }) => task))
   const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), workbenchPanel === 'queue', queueSignal)
   const chatPanel = useRef<HTMLElement>(null)
@@ -126,12 +127,15 @@ export function App() {
         <div className="brand"><RobotAvatar /> 多源研报助手</div>
         <span className="connection">
           <span className={status === 'online' ? 'connected dot' : 'dot'} aria-hidden />
-          {demoMode ? '在线演示 · 样例数据' : status === 'online' ? '后端已连接' : '等待后端'}
+          <span className="connection-label">{demoMode ? '在线演示 · 样例数据' : status === 'online' ? '后端已连接' : '等待后端'}</span>
         </span>
         <button type="button" className="command-entry" aria-label={`命令面板 ${commandShortcut}`} aria-haspopup="dialog"
           aria-keyshortcuts="Control+K Meta+K" onClick={() => setWorkbenchPanel('commands')}>
           <HistoryIcon name="search" />
           <kbd aria-hidden>{commandShortcut}</kbd>
+        </button>
+        <button type="button" className="command-entry" aria-label="工作台设置" aria-haspopup="dialog" onClick={() => setWorkbenchPanel('settings')}>
+          <HistoryIcon name="settings" />
         </button>
         <ThemeToggle ref={themeButton} dark={dark} onClick={toggleTheme} />
       </header>
@@ -168,9 +172,10 @@ export function App() {
           <DailyNews onFetchFailed={reportDailyFailure} />
         </Suspense>}
       </main>
-      {(workbenchPanel === 'commands' || workbenchPanel === 'templates') && <Suspense fallback={null}>
+      {(workbenchPanel === 'commands' || workbenchPanel === 'templates' || workbenchPanel === 'settings') && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
-          showTemplates={workbenchPanel === 'templates'} canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}
+          initialView={workbenchPanel} configuration={configuration}
+          canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}
           onApplyTemplate={(question) => {
             if (!composer.current?.applyTemplate(question)) return false
             setDailyOpen(false)

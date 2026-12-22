@@ -86,7 +86,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 720; font-size: 15px; white-space: nowrap; }
 .mark { display: block; width: 29px; height: auto; aspect-ratio: 1; flex: none; }
-.connection { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; margin-right: 20px; color: var(--muted); font-size: 12px; }
+.connection { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin-left: auto; margin-right: 20px; color: var(--muted); font-size: 12px; }
+.connection-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .command-entry {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 36px; min-height: 36px;
   margin-right: 8px; padding: 0 7px; border: 1px solid var(--line); border-radius: 8px; color: var(--accent);

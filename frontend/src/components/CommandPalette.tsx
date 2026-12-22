@@ -2,17 +2,22 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { exportConversation } from '../lib/export-conversation'
 import { conversationTitle } from '../lib/history'
 import { researchTemplates } from '../lib/research-templates'
+import type { Configuration } from '../lib/source-health'
 import type { Conversation } from '../types'
 import { HistoryIcon } from './ConversationMenu'
 import { useHistorySearch } from './HistorySearch'
+import { Settings } from './Settings'
 import './WorkbenchDialog.css'
+
+export type PaletteView = 'commands' | 'templates' | 'settings'
 
 type Props = {
   conversations: Conversation[]
   current?: Conversation
   busy: boolean
   dark: boolean
-  showTemplates: boolean
+  initialView: PaletteView
+  configuration?: Configuration
   canApplyTemplate: boolean
   onClose: () => void
   onSelect: (id: string | null) => void
@@ -32,31 +37,33 @@ type Option = {
 }
 
 export function CommandPalette({
-  conversations, current, busy, dark, showTemplates, canApplyTemplate, onClose, onSelect, onDaily, onTheme, onApplyTemplate,
+  conversations, current, busy, dark, initialView, configuration, canApplyTemplate, onClose, onSelect, onDaily, onTheme, onApplyTemplate,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const input = useRef<HTMLInputElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const id = useId()
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const [templatesOnly, setTemplatesOnly] = useState(showTemplates)
+  const [view, setView] = useState(initialView)
+  const templatesOnly = view === 'templates'
   const term = query.trim().toLowerCase()
-  const historyMatches = useHistorySearch(conversations, busy || templatesOnly ? '' : term)
-  const title = templatesOnly ? '研究模板' : '命令面板'
+  const historyMatches = useHistorySearch(conversations, busy || view !== 'commands' ? '' : term)
+  const title = { commands: '命令面板', templates: '研究模板', settings: '工作台设置' }[view]
 
-  function showTemplateView(show: boolean) {
-    setTemplatesOnly(show)
+  function showView(next: PaletteView) {
+    setView(next)
     setQuery('')
     setActive(0)
-    input.current?.focus()
   }
 
   const commands: Option[] = [
     ...(!busy ? [{ id: 'new', label: '新建会话', icon: 'add' as const, run: () => onSelect(null) }] : []),
     { id: 'daily', label: '打开 AI 日报', icon: 'news', terms: 'daily', run: onDaily },
     { id: 'theme', label: dark ? '切换到浅色模式' : '切换到深色模式', icon: 'theme', terms: '主题 日间 夜间', run: onTheme },
-    ...(canApplyTemplate ? [{ id: 'templates', label: '研究模板', icon: 'news' as const, keepOpen: true, run: () => showTemplateView(true) }] : []),
+    { id: 'settings', label: '工作台设置', icon: 'settings', terms: '配置 settings', keepOpen: true, run: () => showView('settings') },
+    ...(canApplyTemplate ? [{ id: 'templates', label: '研究模板', icon: 'news' as const, keepOpen: true, run: () => showView('templates') }] : []),
     ...(current ? [
       { id: 'markdown', label: '导出当前会话为 Markdown', icon: 'export' as const, run: () => exportConversation(current, 'md') },
       { id: 'pdf', label: '打印当前会话或另存为 PDF', icon: 'export' as const, run: () => exportConversation(current, 'pdf') },
@@ -76,7 +83,7 @@ export function CommandPalette({
     : conversations.slice(0, 5).map((item) => ({ item, excerpt: '' }))
   const entries = templatesOnly ? templates : term ? [...commands, ...templates] : commands
   const options = entries.filter((entry) => `${entry.label} ${entry.terms ?? ''}`.toLowerCase().includes(term))
-  if (!templatesOnly) {
+  if (view === 'commands') {
     options.push(...matchingConversations.map(({ item, excerpt }): Option => ({
       id: 'conversation-' + item.id, label: conversationTitle(item), icon: 'message',
       detail: excerpt || (item.archived ? '已归档' : item.group ?? undefined),
@@ -88,9 +95,12 @@ export function CommandPalette({
   useLayoutEffect(() => {
     const element = dialog.current
     element?.showModal()
-    input.current?.focus()
     return () => element?.close()
   }, [])
+
+  useLayoutEffect(() => {
+    (input.current ?? heading.current)?.focus()
+  }, [view])
 
   useEffect(() => {
     list.current?.children[index]?.scrollIntoView({ block: 'nearest' })
@@ -107,15 +117,17 @@ export function CommandPalette({
     option.run()
   }
 
-  return <dialog ref={dialog} className="workbench-dialog command-palette" aria-labelledby={id + '-title'}
+  return <dialog ref={dialog} className={`workbench-dialog command-palette${view === 'settings' ? ' settings-drawer' : ''}`}
+    aria-labelledby={id + '-title'}
     onCancel={(event) => { event.preventDefault(); close() }}>
     <header className="workbench-dialog-header">
-      <h2 id={id + '-title'}>{title}</h2>
-      {templatesOnly && <button type="button" className="command-back" onClick={() => showTemplateView(false)}>
+      <h2 ref={heading} tabIndex={-1} id={id + '-title'}>{title}</h2>
+      {view !== 'commands' && <button type="button" className="command-back" onClick={() => showView('commands')}>
         <HistoryIcon name="back" /> 返回命令
       </button>}
       <button type="button" className="workbench-close" aria-label={`关闭${title}`} onClick={close}><HistoryIcon name="close" /></button>
     </header>
+    {view === 'settings' ? <Settings configuration={configuration} /> : <>
     <div className="command-input">
       <HistoryIcon name="search" />
       <input ref={input} role="combobox" aria-label={templatesOnly ? '查找研究模板' : '查找命令或会话'} aria-autocomplete="list"
@@ -145,5 +157,6 @@ export function CommandPalette({
     {!options.length && <p className="workbench-message" role="status">
       {templatesOnly ? canApplyTemplate ? '未找到匹配的研究模板' : '请在输入框可用时使用研究模板' : '未找到匹配的命令或会话'}
     </p>}
+    </>}
   </dialog>
 }

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { copyText } from '../lib/clipboard'
 import { active } from '../lib/history'
 import { QUESTION_MAX_CHARS } from '../limits'
 import type { Turn } from '../types'
@@ -62,22 +63,7 @@ export function UserMessage({ turn, pending, editing, blocked, onToggle, onEdit,
 
   async function copy() {
     try {
-      if (navigator.clipboard) {
-        await navigator.clipboard.writeText(turn.question)
-      } else {
-        // The HTTP demo may not expose the Clipboard API.
-        const text = document.createElement('textarea')
-        text.value = turn.question
-        text.style.position = 'fixed'
-        text.style.opacity = '0'
-        document.body.append(text)
-        try {
-          text.select()
-          if (!document.execCommand('copy')) throw new Error()
-        } finally {
-          text.remove()
-        }
-      }
+      await copyText(turn.question)
       setFeedback('已复制')
     } catch {
       setFeedback('复制失败，请手动复制')

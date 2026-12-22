@@ -1,0 +1,45 @@
+import { useState } from 'react'
+import { demoMode } from '../lib/api'
+import { copyText } from '../lib/clipboard'
+import type { Configuration } from '../lib/source-health'
+
+const settings = [
+  ['deepseek', 'DeepSeek', 'DEEPSEEK_API_KEY'],
+  ['tavily', 'Tavily', 'TAVILY_API_KEY'],
+  ['mysql', 'MySQL', 'MYSQL_*'],
+  ['ragflow', 'RAGFlow', 'RAGFLOW_API_URL / RAGFLOW_API_KEY'],
+  ['mineru', 'MinerU', 'MINERU_API_TOKEN'],
+] as const
+
+export function Settings({ configuration }: { configuration?: Configuration }) {
+  const [feedback, setFeedback] = useState('')
+  const rows = settings.map(([key, name, env]) => {
+    const configured = configuration?.[key]
+    const status = configured === undefined ? '待确认' : configured ? '已配置' : '未配置'
+    return { key, name, env, configured, status }
+  })
+
+  async function copy() {
+    try {
+      await copyText(rows.map(({ name, env, status }) => `${name} (${env}): ${status}`).join('\n'))
+      setFeedback('已复制配置状态')
+    } catch {
+      setFeedback('复制失败，请手动选择文本复制')
+    }
+  }
+
+  return <>
+    {demoMode && <p className="settings-note">演示配置状态</p>}
+    <dl className="settings-list">
+      {rows.map(({ key, name, env, configured, status }) => <div key={key}>
+        <dt>{name}<small>{env}</small></dt>
+        <dd data-missing={configured === false || undefined}>{status}</dd>
+      </div>)}
+    </dl>
+    {configuration?.mineru === false && <p className="settings-note">解析 PDF 或 Word 前，请在项目根目录的 .env 配置 MINERU_API_TOKEN 后重启后端。</p>}
+    <div className="source-panel-actions">
+      <p role="status">{feedback}</p>
+      <button type="button" onClick={() => void copy()}>复制配置状态</button>
+    </div>
+  </>
+}

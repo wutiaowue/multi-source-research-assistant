@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { demoMode, request } from '../lib/api'
-import type { Sources } from '../lib/source-health'
+import type { Configuration, HealthSources, Sources } from '../lib/source-health'
 import type { Availability } from '../types'
 
 export function useHealth() {
   const [status, setStatus] = useState<'checking' | 'online' | 'offline'>(demoMode ? 'online' : 'checking')
   const [availability, setAvailability] = useState<Availability>()
   const [sources, setSources] = useState<Sources>()
+  const [configuration, setConfiguration] = useState<Configuration>()
   const [queueSignal, setQueueSignal] = useState<number>()
 
   useEffect(() => {
@@ -16,7 +17,7 @@ export function useHealth() {
     async function check() {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(4000)])
       try {
-        const result = await request<{ services?: Availability; sources?: Sources; active_task_count?: number }>(
+        const result = await request<{ services?: Availability; sources?: HealthSources; active_task_count?: number }>(
           '/api/health?detail=1', { signal },
         )
         if (!result.services && !demoMode) {
@@ -27,6 +28,10 @@ export function useHealth() {
         failures = 0
         const { services, sources: details } = result
         setAvailability(services)
+        setConfiguration({
+          deepseek: services?.deepseek, mineru: details?.mineru?.configured, tavily: details?.tavily?.configured,
+          mysql: details?.mysql?.configured, ragflow: details?.ragflow?.configured,
+        })
         if (details) setSources((current) => current ?? details)
         setQueueSignal(result.active_task_count ? Date.now() : undefined)
         setStatus('online')
@@ -47,5 +52,5 @@ export function useHealth() {
     if (!signal.aborted) setSources(sources)
   }, [])
 
-  return { status, availability, sources, refreshSources, queueSignal }
+  return { status, availability, sources, configuration, refreshSources, queueSignal }
 }

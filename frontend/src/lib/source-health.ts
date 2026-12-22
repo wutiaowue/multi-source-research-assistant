@@ -11,6 +11,8 @@ export type SourceStatus = {
 }
 
 export type Sources = Record<keyof typeof sourceNames, SourceStatus>
+export type HealthSources = Sources & { mineru?: Pick<SourceStatus, 'configured'> }
+export type Configuration = { [key in 'deepseek' | 'mineru' | keyof Sources]?: boolean }
 export const sourceKeys = Object.keys(sourceNames) as (keyof Sources)[]
 
 export function sourceState(source?: SourceStatus) {

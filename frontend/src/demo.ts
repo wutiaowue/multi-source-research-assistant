@@ -1,13 +1,14 @@
 import { active, loadHistory } from './lib/history'
 import type { ActiveTask, DailyNewsResponse, ResearchTask, Upload, UploadCatalogResponse } from './types'
-import type { Sources } from './lib/source-health'
+import type { HealthSources } from './lib/source-health'
 
-const sampleSources: Sources = {
+const sampleSources: HealthSources = {
   tavily: { configured: true, ok: true, latency_ms: 118 },
   mysql: {
     configured: true, ok: false, latency_ms: 1000, error: 'timeout', last_failure_at: '2026-01-02T08:30:00Z',
   },
   ragflow: { configured: false },
+  mineru: { configured: false },
 }
 
 const dailySamples: Record<string, NonNullable<DailyNewsResponse['issue']>['items']> = {
