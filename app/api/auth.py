@@ -1,4 +1,5 @@
 import hmac
+from time import time
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -9,6 +10,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from .origin import same_origin
 
 COOKIE_NAME = "research_session"
+SESSION_MAX_AGE = 8 * 60 * 60
 
 
 def missing_token_response():
@@ -18,15 +20,21 @@ def missing_token_response():
     )
 
 
-def browser_key(token: bytes) -> bytes:
-    return hmac.digest(token, b"research-browser-session", "sha256").hex().encode("ascii")
+def session_signature(token: bytes, expiry: str) -> str:
+    return hmac.digest(token, f"research-browser-session:{expiry}".encode("ascii"), "sha256").hex()
+
+
+def valid_session(token: bytes, cookie: str) -> bool:
+    expiry, _, signature = cookie.partition(".")
+    if not expiry.isascii() or not expiry.isdecimal() or len(expiry) > 12 or int(expiry) <= int(time()):
+        return False
+    return hmac.compare_digest(signature.encode(), session_signature(token, expiry).encode("ascii"))
 
 
 class WorkspaceAuth:
     def __init__(self, app: ASGIApp, *, token: str):
         self.app = app
         self.token = token.encode()
-        self.session_key = browser_key(self.token)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send):
         kind = scope["type"]
@@ -42,7 +50,7 @@ class WorkspaceAuth:
         cookie = connection.cookies.get(COOKIE_NAME, "")
         cookie_allowed = (kind == "http" and scope["method"] in {"GET", "HEAD"}) or same_origin(connection)
         if self.token and (hmac.compare_digest(header.encode(), self.token) or (
-            cookie_allowed and hmac.compare_digest(cookie.encode(), self.session_key)
+            cookie_allowed and valid_session(self.token, cookie)
         )):
             scope.setdefault("state", {})["workspace_authenticated"] = True
             async def send_private(message):
@@ -75,8 +83,9 @@ def install_auth(app: FastAPI, token: str):
         if not hmac.compare_digest(request.headers.get("x-app-token", "").encode(), token.encode()):
             return JSONResponse({"detail": "访问令牌不正确"}, status_code=401)
         response = JSONResponse({"authenticated": True}, headers={"Cache-Control": "no-store"})
+        expiry = str(int(time()) + SESSION_MAX_AGE)
         response.set_cookie(
-            COOKIE_NAME, browser_key(token.encode()).decode("ascii"),
+            COOKIE_NAME, f"{expiry}.{session_signature(token.encode(), expiry)}", max_age=SESSION_MAX_AGE,
             httponly=True, secure=request.url.scheme == "https", samesite="strict",
         )
         return response

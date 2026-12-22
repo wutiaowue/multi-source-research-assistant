@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import time
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -33,10 +34,21 @@ class AuthTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("HttpOnly", response.headers["set-cookie"])
         self.assertIn("SameSite=strict", response.headers["set-cookie"])
+        self.assertIn("Max-Age=28800", response.headers["set-cookie"])
         self.assertNotIn("test-token", response.headers["set-cookie"])
         self.assertEqual(self.client.get("/api/history").status_code, 200)
         with self.client.websocket_connect("/ws/task", headers={"Origin": "http://testserver"}):
             pass
+
+    def test_session_lifetime_is_enforced_by_the_backend(self):
+        issued = int(time())
+        with patch("app.api.auth.time", return_value=issued):
+            self.client.post("/api/session", headers={"X-App-Token": "test-token"}).raise_for_status()
+        with patch("app.api.auth.time", return_value=issued + 28799):
+            self.assertEqual(self.client.get("/api/session").status_code, 200)
+        with patch("app.api.auth.time", return_value=issued + 28800):
+            self.assertEqual(self.client.get("/api/session").status_code, 401)
+            self.assertEqual(self.client.get("/api/session", headers={"X-App-Token": "test-token"}).status_code, 200)
 
     def test_websockets_require_authentication(self):
         for path in ("/ws/task", "/ws/voice/transcribe"):
