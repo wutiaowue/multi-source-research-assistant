@@ -21,6 +21,10 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   return response.json()
 }
 
+export function cancelTask(id: string) {
+  return request<ResearchTask>(`/api/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
+}
+
 export function submitTask(question: string, files: DraftFile[], sessionId?: string, editId?: string) {
   const body = new FormData()
   body.append('question', question)

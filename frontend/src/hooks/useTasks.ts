@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { demoMode, request, RequestError, submitTask } from '../lib/api'
+import { cancelTask, demoMode, request, RequestError, submitTask } from '../lib/api'
 import { active, loadHistory, mergeHistory, saveHistory } from '../lib/history'
 import type { Sources } from '../lib/source-health'
 import type { Availability, Conversation, ConversationSettings, DraftFile, HistoryResponse, HistoryStatus, ResearchTask, Turn } from '../types'
@@ -215,8 +215,7 @@ export function useTasks() {
     setCancelling(true)
     setError('')
     try {
-      const result = await request<ResearchTask>(`/api/tasks/${task.id}/cancel`, { method: 'POST' })
-      updateTask(result)
+      updateTask(await cancelTask(task.id))
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '取消失败')
     } finally {

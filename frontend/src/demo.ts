@@ -170,7 +170,7 @@ export function demoRequest(path: string, options?: RequestInit): Response {
     for (const { task, question } of tasks.values()) {
       const { id, session_id, state, sent_at } = task
       if ((state === 'queued' || state === 'running') && states.includes(state) && sent_at) {
-        queue.push({ id, session_id, state, sent_at, question })
+        queue.push({ id, session_id, state, sent_at, question: Array.from(question).slice(0, 40).join('') })
       }
     }
     return Response.json({ tasks: queue })

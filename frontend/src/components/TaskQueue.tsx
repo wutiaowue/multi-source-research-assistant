@@ -9,13 +9,16 @@ type Props = {
   failed: boolean
   onClose: () => void
   onSelect: (id: string, signal: AbortSignal) => Promise<boolean>
+  onCancelTask: (id: string) => Promise<void>
 }
 
-export function TaskQueue({ tasks, failed, onClose, onSelect }: Props) {
+export function TaskQueue({ tasks, failed, onClose, onSelect, onCancelTask }: Props) {
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const navigation = useRef<AbortController>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
   const [opening, setOpening] = useState(false)
+  const [cancelling, setCancelling] = useState<string>()
   const [error, setError] = useState('')
 
   useLayoutEffect(() => {
@@ -31,6 +34,19 @@ export function TaskQueue({ tasks, failed, onClose, onSelect }: Props) {
     navigation.current?.abort()
     dialog.current?.close()
     onClose()
+  }
+
+  async function cancelEntry(taskId: string) {
+    setError('')
+    setCancelling(taskId)
+    closeButton.current?.focus()
+    try {
+      await onCancelTask(taskId)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : '取消任务失败，请重试')
+    } finally {
+      setCancelling(undefined)
+    }
   }
 
   async function openSession(sessionId: string) {
@@ -55,7 +71,7 @@ export function TaskQueue({ tasks, failed, onClose, onSelect }: Props) {
     onCancel={(event) => { event.preventDefault(); close() }}>
     <header className="workbench-dialog-header">
       <h2 id={id}>进行中任务</h2>
-      <button type="button" className="workbench-close" aria-label="关闭任务队列" onClick={close}><HistoryIcon name="close" /></button>
+      <button ref={closeButton} type="button" className="workbench-close" aria-label="关闭任务队列" onClick={close}><HistoryIcon name="close" /></button>
     </header>
     {failed && <p className="workbench-message" role="status">暂时无法更新任务队列</p>}
     {!failed && !tasks && <p className="workbench-message" role="status">正在加载任务…</p>}
@@ -65,10 +81,14 @@ export function TaskQueue({ tasks, failed, onClose, onSelect }: Props) {
         const characters = Array.from(task.question)
         const title = characters.slice(0, 20).join('') + (characters.length > 20 ? '…' : '')
         return <li key={task.id}>
-          <button type="button" disabled={opening} onClick={() => void openSession(task.session_id)} title={task.question}>
+          <button type="button" className="task-queue-session" disabled={opening || !!cancelling} onClick={() => void openSession(task.session_id)} title={task.question}>
             <span className="task-queue-status" data-state={task.state}>{statusText[task.state]}</span>
             <span>{title}</span>
             <HistoryIcon name="chevron" />
+          </button>
+          <button type="button" className="task-queue-cancel" disabled={opening || !!cancelling}
+            aria-label={`取消任务：${title}`} onClick={() => void cancelEntry(task.id)}>
+            {cancelling === task.id ? '取消中…' : '取消'}
           </button>
         </li>
       })}

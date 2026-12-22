@@ -5,6 +5,7 @@ import type { TaskQueueResponse } from '../types'
 export function useActiveQueue(revision: string, open: boolean) {
   const [queue, setQueue] = useState<TaskQueueResponse>()
   const [failed, setFailed] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -26,7 +27,7 @@ export function useActiveQueue(revision: string, open: boolean) {
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [revision, open])
+  }, [revision, open, refreshKey])
 
-  return { tasks: queue?.tasks, failed }
+  return { tasks: queue?.tasks, failed, refreshQueue: () => setRefreshKey((key) => key + 1) }
 }

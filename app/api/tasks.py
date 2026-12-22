@@ -74,7 +74,7 @@ def task_router(service: TaskService):
             raise HTTPException(422, "仅支持查询排队中和运行中的任务")
         return {"tasks": [
             {"id": task.id, "session_id": task.session_id, "state": task.state,
-             "sent_at": task.sent_at, "question": task.question}
+             "sent_at": task.sent_at, "question": task.question[:40]}
             for task in tasks.values() if task.state in states
         ]}
 

@@ -9,7 +9,7 @@ import { ThemeToggle } from './components/ThemeToggle'
 import { useActiveQueue } from './hooks/useActiveQueue'
 import { TaskConnection, useTasks } from './hooks/useTasks'
 import { useTheme } from './hooks/useTheme'
-import { demoMode } from './lib/api'
+import { cancelTask, demoMode } from './lib/api'
 import { active } from './lib/history'
 import type { Draft, DraftFile, ResearchTask, Turn } from './types'
 
@@ -134,12 +134,14 @@ export function App() {
           }} />
       </Suspense>}
       {workbenchPanel === 'queue' && <Suspense fallback={null}>
-        <TaskQueue {...queue} onClose={() => setWorkbenchPanel(undefined)} onSelect={async (id, signal) => {
-          if (!await ensureConversation(id, signal) || signal.aborted) return false
-          setDailyOpen(false)
-          if (id !== history.selected) selectConversation(id)
-          return true
-        }} />
+        <TaskQueue tasks={queue.tasks} failed={queue.failed} onClose={() => setWorkbenchPanel(undefined)}
+          onCancelTask={async (id) => { updateTask(await cancelTask(id)); queue.refreshQueue() }}
+          onSelect={async (id, signal) => {
+            if (!await ensureConversation(id, signal) || signal.aborted) return false
+            setDailyOpen(false)
+            if (id !== history.selected) selectConversation(id)
+            return true
+          }} />
       </Suspense>}
       {workbenchPanel === 'sources' && <Suspense fallback={null}>
         <SourceStatusPanel sources={sources} onRefresh={refreshSources} onClose={() => setWorkbenchPanel(undefined)} />
