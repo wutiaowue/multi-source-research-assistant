@@ -110,7 +110,7 @@
 .history-row button:focus-visible, .history-group summary:focus-visible { outline-offset: -2px; }
 .history-more {
   flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: 4px;
-  border-radius: 7px; color: var(--muted); transition: opacity .15s, background .15s;
+  border-radius: 7px; color: var(--muted);
 }
 .history-more:is(:hover, :focus-visible, [aria-expanded=true]) { background: var(--paper); color: var(--accent); }
 @media (hover: hover) and (pointer: fine) and (min-width: 561px) {
@@ -169,6 +169,7 @@
 .history-input { width: 100%; margin: 12px 0; padding: 9px 12px; border: 1px solid var(--control); border-radius: 8px; background: var(--paper); color: var(--ink); }
 .history-warning { margin-block: 14px; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: no-preference) {
+  .history-more { transition: opacity .15s, background .15s; }
   .history-menu:popover-open { animation: history-pop .17s ease-out; }
 }
 @keyframes history-pop { from { opacity: 0; transform: scale(.96); } }
