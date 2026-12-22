@@ -23,6 +23,7 @@ const paths = {
   chevron: 'm9 6 6 6-6 6',
   sources: 'M5 12h3l2-5 4 10 2-5h3M3 4h18v16H3z',
   settings: 'M10 3h4l.6 2.5 2 .9 2.3-1.2 2 3.5-1.8 1.9v2.8l1.8 1.9-2 3.5-2.3-1.2-2 .9L14 21h-4l-.6-2.5-2-.9-2.3 1.2-2-3.5 1.8-1.9v-2.8L3.1 8.7l2-3.5 2.3 1.2 2-.9L10 3zM15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0z',
+  help: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9 9a3 3 0 0 1 6 0c0 2-3 2.5-3 4m0 3h.01',
 }
 
 export function HistoryIcon({ name }: { name: keyof typeof paths }) {

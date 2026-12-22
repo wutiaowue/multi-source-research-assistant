@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { exportConversation } from '../lib/export-conversation'
 import { conversationTitle } from '../lib/history'
 import { researchTemplates } from '../lib/research-templates'
+import { isHelpShortcut, shortcuts } from '../lib/shortcuts'
 import type { Configuration } from '../lib/source-health'
 import type { Conversation } from '../types'
 import { HistoryIcon } from './ConversationMenu'
@@ -9,7 +10,7 @@ import { useHistorySearch } from './HistorySearch'
 import { Settings } from './Settings'
 import './WorkbenchDialog.css'
 
-export type PaletteView = 'commands' | 'templates' | 'settings'
+export type PaletteView = 'commands' | 'templates' | 'settings' | 'help'
 
 type Props = {
   conversations: Conversation[]
@@ -50,7 +51,7 @@ export function CommandPalette({
   const templatesOnly = view === 'templates'
   const term = query.trim().toLowerCase()
   const historyMatches = useHistorySearch(conversations, busy || view !== 'commands' ? '' : term)
-  const title = { commands: '命令面板', templates: '研究模板', settings: '工作台设置' }[view]
+  const title = { commands: '命令面板', templates: '研究模板', settings: '工作台设置', help: '快捷键帮助' }[view]
 
   function showView(next: PaletteView) {
     setView(next)
@@ -63,6 +64,7 @@ export function CommandPalette({
     { id: 'daily', label: '打开 AI 日报', icon: 'news', terms: 'daily', run: onDaily },
     { id: 'theme', label: dark ? '切换到浅色模式' : '切换到深色模式', icon: 'theme', terms: '主题 日间 夜间', run: onTheme },
     { id: 'settings', label: '工作台设置', icon: 'settings', terms: '配置 settings', keepOpen: true, run: () => showView('settings') },
+    { id: 'help', label: '快捷键帮助', icon: 'help', terms: '? 键盘 help', keepOpen: true, run: () => showView('help') },
     ...(canApplyTemplate ? [{ id: 'templates', label: '研究模板', icon: 'news' as const, keepOpen: true, run: () => showView('templates') }] : []),
     ...(current ? [
       { id: 'markdown', label: '导出当前会话为 Markdown', icon: 'export' as const, run: () => exportConversation(current, 'md') },
@@ -119,6 +121,11 @@ export function CommandPalette({
 
   return <dialog ref={dialog} className={`workbench-dialog command-palette${view === 'settings' ? ' settings-drawer' : ''}`}
     aria-labelledby={id + '-title'}
+    onKeyDown={(event) => {
+      if (!isHelpShortcut(event.nativeEvent)) return
+      event.preventDefault()
+      showView('help')
+    }}
     onCancel={(event) => { event.preventDefault(); close() }}>
     <header className="workbench-dialog-header">
       <h2 ref={heading} tabIndex={-1} id={id + '-title'}>{title}</h2>
@@ -127,7 +134,13 @@ export function CommandPalette({
       </button>}
       <button type="button" className="workbench-close" aria-label={`关闭${title}`} onClick={close}><HistoryIcon name="close" /></button>
     </header>
-    {view === 'settings' ? <Settings configuration={configuration} /> : <>
+    {view === 'settings' && <Settings configuration={configuration} />}
+    {view === 'help' && <dl className="shortcut-list">
+      {shortcuts.map(([keys, action]) => <div key={keys}>
+        <dt><kbd>{keys}</kbd></dt><dd>{action}</dd>
+      </div>)}
+    </dl>}
+    {(view === 'commands' || templatesOnly) && <>
     <div className="command-input">
       <HistoryIcon name="search" />
       <input ref={input} role="combobox" aria-label={templatesOnly ? '查找研究模板' : '查找命令或会话'} aria-autocomplete="list"

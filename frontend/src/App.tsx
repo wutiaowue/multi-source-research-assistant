@@ -15,6 +15,7 @@ import { useTheme } from './hooks/useTheme'
 import { useToasts } from './hooks/useToasts'
 import { cancelTask, demoMode } from './lib/api'
 import { active } from './lib/history'
+import { isHelpShortcut } from './lib/shortcuts'
 import type { Draft, DraftFile, ResearchTask, Turn } from './types'
 
 const disconnectMessage = '与后端连接中断，正在重连…'
@@ -87,8 +88,14 @@ export function App() {
 
   useEffect(() => {
     function openCommands(event: KeyboardEvent) {
+      if (workbenchPanel || document.querySelector('dialog[open]') || event.defaultPrevented) return
+      if (isHelpShortcut(event)) {
+        event.preventDefault()
+        setWorkbenchPanel('help')
+        return
+      }
       if (event.key.toLowerCase() !== 'k' || (!event.ctrlKey && !event.metaKey) || event.altKey || event.shiftKey ||
-        event.isComposing || workbenchPanel || document.querySelector('dialog[open]')) return
+        event.isComposing || event.keyCode === 229) return
       event.preventDefault()
       setWorkbenchPanel('commands')
     }
@@ -172,7 +179,7 @@ export function App() {
           <DailyNews onFetchFailed={reportDailyFailure} />
         </Suspense>}
       </main>
-      {(workbenchPanel === 'commands' || workbenchPanel === 'templates' || workbenchPanel === 'settings') && <Suspense fallback={null}>
+      {workbenchPanel && workbenchPanel !== 'queue' && workbenchPanel !== 'sources' && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
           initialView={workbenchPanel} configuration={configuration}
           canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}
