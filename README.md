@@ -127,3 +127,7 @@ pnpm build:demo
 在 `frontend` 运行 `pnpm build:demo` 可生成独立的静态演示，输出目录为 `frontend/dist-demo/`。
 
 每次推送到 `main` 时，[部署静态演示](https://github.com/wutiaowue/multi-source-research-assistant/actions/workflows/deploy-demo.yml) 会自动执行类型检查和演示构建，成功后将 `frontend/dist-demo/` 发布到 GitHub Pages。也可以在该工作流页面选择 `main` 手动重新部署。无需再向 `gh-pages` 分支提交构建产物。
+
+## 许可
+
+本仓库自主编写的软件与随附文档采用 [MIT 许可](LICENSE)。第三方服务、内容、模型和字体的使用说明见 [NOTICE](NOTICE)。

@@ -1,0 +1,19 @@
+多源研报助手 · 第三方服务与内容
+
+根目录的 MIT 许可适用于本仓库自主编写的软件及随附文档。
+外部服务、数据、模型权重、字体和依赖库各自适用权利方的条款或许可证。
+
+- AIHOT 日报通过公开接口按需获取。公开静态演示使用标注过的样例，仓库不批量再分发 AIHOT 日报数据。公开镜像和批量再分发须遵守 AIHOT 公开使用规则。
+  接口说明：https://aihot.news/agent?tab=api
+  公开使用规则：https://aihot.news/terms
+- Tavily 提供搜索接口。搜索到的网页内容受相关权利方的使用规则约束。
+  平台条款：https://www.tavily.com/terms
+- MinerU 提供云端文档解析接口，用户上传的原始材料及其内容仍受相应权利约束。
+  接口文档：https://mineru.net/doc/docs/index_en/
+- RAGFlow 接入使用者的知识库。RAGFlow 软件许可与知识库资料的权利须分别核对。
+  上游仓库与许可：https://github.com/infiniflow/ragflow
+- sherpa-onnx 运行库及独立下载的语音模型分别适用上游发布的许可和说明。
+  运行库与许可：https://github.com/k2-fsa/sherpa-onnx
+  模型发布页：https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+- CI 从上游下载 Noto Sans SC 字体供 PDF 测试，字体遵循上游许可证。
+  字体许可：https://github.com/google/fonts/blob/2894aab31764f10f29c421bdfd2340d3b382d384/ofl/notosanssc/OFL.txt
