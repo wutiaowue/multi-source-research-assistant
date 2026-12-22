@@ -74,6 +74,31 @@ class HistoryPagingTests(TestCase):
             plan = database.execute("EXPLAIN QUERY PLAN SELECT id FROM tasks WHERE session_id = ?", ("a",)).fetchall()
             self.assertIn("USING INDEX tasks_session", str(plan))
 
+    def test_report_formats_are_downloadable_independently(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        store = TaskHistory(folder / "history.sqlite3")
+        store.start()
+        session = "a" * 32
+        task_id = "b" * 32
+        store.save({"question": "导出", "attachments": [], "task": {
+            "id": task_id, "session_id": session, "state": "completed", "markdown": "# 导出正文",
+            "events": [], "files": ["report.md", "report.pdf"],
+        }})
+        destination = folder / session / task_id
+        destination.mkdir(parents=True)
+        with TestClient(make_app(folder), headers=AUTH_HEADERS) as client:
+            root = f"/api/tasks/{task_id}/files"
+            markdown = client.get(f"{root}/report.md")
+            self.assertEqual(markdown.status_code, 200)
+            self.assertEqual(markdown.text, "# 导出正文")
+            self.assertEqual(markdown.headers["content-type"], "text/markdown; charset=utf-8")
+            self.assertEqual(client.get(f"{root}/report.pdf").status_code, 404)
+            (destination / "report.pdf").write_bytes(b"%PDF-1.4 downloaded sample")
+            self.assertEqual(client.get(f"{root}/report.pdf").status_code, 200)
+            (destination / "report.pdf").unlink()
+            self.assertEqual(client.get(f"{root}/report.md").text, "# 导出正文")
+            self.assertEqual(client.get(f"{root}/report.pdf").status_code, 404)
+
     def test_pages_by_conversation_and_serves_report_details_separately(self):
         folder = Path(self.enterContext(TemporaryDirectory()))
         store = TaskHistory(folder / "history.sqlite3")

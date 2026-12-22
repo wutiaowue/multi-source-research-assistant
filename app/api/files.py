@@ -28,13 +28,13 @@ def file_router(service: TaskService):
             session_id = task["session_id"]
         if not IDENTIFIER.fullmatch(task_id) or not IDENTIFIER.fullmatch(session_id or ""):
             raise HTTPException(404, "报告文件不存在")
-        folder = data_dir / session_id / task_id
-        if not all((folder / name).is_file() for name in REPORT_FILES):
-            raise HTTPException(404, "报告文件不存在")
         if filename == "report.md" and task and task.get("markdown"):
             return Response(task["markdown"], media_type="text/markdown",
                             headers={"Content-Disposition": 'attachment; filename="report.md"'})
-        return FileResponse(folder / filename, filename=filename)
+        path = data_dir / session_id / task_id / filename
+        if not path.is_file():
+            raise HTTPException(404, "报告文件不存在")
+        return FileResponse(path, filename=filename)
 
     @router.get("/api/evidence/{session_id}/{upload_id}/{filename}")
     def open_evidence(
