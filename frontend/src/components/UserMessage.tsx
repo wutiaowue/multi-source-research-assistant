@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { active } from '../lib/history'
+import { QUESTION_MAX_CHARS } from '../limits'
 import type { Turn } from '../types'
 
 const timeZone = 'Asia/Shanghai'
@@ -93,7 +94,7 @@ export function UserMessage({ turn, pending, editing, blocked, onToggle, onEdit,
       <span className="message-name">你</span>
       <div className="user-bubble">
         {editing ? <form className="message-editor" ref={editor} onSubmit={send}>
-          <textarea autoFocus aria-label="编辑消息" rows={3} maxLength={6000} value={value}
+          <textarea autoFocus aria-label="编辑消息" rows={3} maxLength={QUESTION_MAX_CHARS} value={value}
             disabled={pending} onChange={(event) => setValue(event.target.value)}
             onKeyDown={(event) => {
               if (event.nativeEvent.isComposing || event.keyCode === 229) return

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from starlette.datastructures import Headers
 
 from ..documents.attachments import ATTACHMENT_TYPES
+from ..limits import QUESTION_MAX_CHARS
 from ..services.state import FINAL_STATES, ResearchTask, Session
 from ..services.tasks import TaskService
 from .errors import CodedError
@@ -68,7 +69,7 @@ def task_router(service: TaskService):
 
     @router.post("/api/tasks", status_code=202)
     async def submit(
-        question: Annotated[str, Form(min_length=1, max_length=6000)],
+        question: Annotated[str, Form(min_length=1, max_length=QUESTION_MAX_CHARS)],
         session_id: Annotated[str | None, Form()] = None,
         files: Annotated[list[UploadFile], File()] = [],
         edit_task_id: Annotated[str | None, Form()] = None,

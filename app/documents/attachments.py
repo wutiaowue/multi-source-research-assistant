@@ -9,9 +9,13 @@ import pandas as pd
 from openpyxl import load_workbook
 
 from ..evidence import cite_attachment
+from ..limits import WORKBOOK_MAX_ROWS, WORKBOOK_PREVIEW_COLUMNS, WORKBOOK_PREVIEW_ROWS
 from .mineru_cloud import parse_document
 
 ATTACHMENT_TYPES = {".pdf", ".doc", ".docx", ".xlsx", ".md", ".txt"}
+MAX_WORKSHEETS = 12
+PDF_EXCERPT_BUDGET = 16000
+PDF_PAGE_EXCERPT_MAX_CHARS = 1400
 
 
 def write_attachment_cache(path: Path, content: str):
@@ -44,24 +48,27 @@ async def read_workbook(path: Path, *, cite_rows: bool = False) -> str:
                 marker = cite_attachment(path, sheet=sheet, row=row, excerpt=excerpt)
                 output.writerow([f"第 {row} 行 {marker}", *cells])
             preview = raw.getvalue()
-        sections.append(f"工作表 {sheet}，共 {length} 行。以下为前 20 行和统计摘要。\n{preview}\n{summary}")
+        sections.append(f"工作表 {sheet}，共 {length} 行。以下为前 {WORKBOOK_PREVIEW_ROWS} 行和统计摘要。\n{preview}\n{summary}")
     return "\n\n".join(sections)
 
 
 def _read_workbook(path: Path, cite_rows: bool):
     sections = []
     with pd.ExcelFile(path, engine="openpyxl") as workbook:
-        for sheet in workbook.sheet_names[:12]:
-            frame = workbook.parse(sheet, nrows=10001)
-            if len(frame) > 10000:
-                raise ValueError("Excel 每个工作表最多支持 10000 行")
+        for sheet in workbook.sheet_names[:MAX_WORKSHEETS]:
+            frame = workbook.parse(sheet, nrows=WORKBOOK_MAX_ROWS + 1)
+            if len(frame) > WORKBOOK_MAX_ROWS:
+                raise ValueError(f"Excel 每个工作表最多支持 {WORKBOOK_MAX_ROWS} 行")
             summary = frame.describe(include="all").fillna("").to_csv() if not frame.empty else ""
-            preview = "" if cite_rows else frame.head(20).to_csv(index=False)
+            preview = "" if cite_rows else frame.head(WORKBOOK_PREVIEW_ROWS).to_csv(index=False)
             rows = []
             if cite_rows:
-                headers = [str(name)[:240] for name in frame.columns[:40]]
+                headers = [str(name)[:240] for name in frame.columns[:WORKBOOK_PREVIEW_COLUMNS]]
                 for row, values in enumerate(
-                    workbook.book[sheet].iter_rows(min_row=1, max_row=21, max_col=min(frame.shape[1], 40), values_only=True),
+                    workbook.book[sheet].iter_rows(
+                        min_row=1, max_row=WORKBOOK_PREVIEW_ROWS + 1,
+                        max_col=min(frame.shape[1], WORKBOOK_PREVIEW_COLUMNS), values_only=True,
+                    ),
                     start=1,
                 ):
                     if not any(value is not None for value in values):
@@ -100,9 +107,9 @@ def _pdf_excerpts(structured_path: Path) -> list[tuple[int, str]]:
             pages.setdefault(index + 1, []).append(text)
 
     excerpts = []
-    remaining = 16000
+    remaining = PDF_EXCERPT_BUDGET
     for page, items in sorted(pages.items()):
-        excerpt = " ".join(items)[:1400]
+        excerpt = " ".join(items)[:PDF_PAGE_EXCERPT_MAX_CHARS]
         if len(excerpt) + 60 > remaining:
             break
         excerpts.append((page, excerpt))
@@ -120,7 +127,7 @@ def workbook_rows(path: Path, sheet: str, row: int) -> list[tuple]:
             return []
         return list(worksheet.iter_rows(
             min_row=max(1, row - 2), max_row=min(worksheet.max_row, row + 2),
-            max_col=min(worksheet.max_column or 1, 40), values_only=True,
+            max_col=min(worksheet.max_column or 1, WORKBOOK_PREVIEW_COLUMNS), values_only=True,
         ))
     finally:
         workbook.close()

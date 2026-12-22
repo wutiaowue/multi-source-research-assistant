@@ -10,6 +10,7 @@ from ..evidence import current_evidence
 from ..services.context import attachments, current_task, evidence_gap
 
 logger = logging.getLogger(__name__)
+MAX_ATTACHMENT_TEXT_CHARS = 24000
 
 
 def attachment_tool(settings: Settings):
@@ -50,6 +51,6 @@ def attachment_tool(settings: Settings):
             task.publish("file", f"附件读取失败：{filename}", filename=filename, phase="failed")
             return evidence_gap("附件读取失败，请检查文件格式和内容。")
         task.publish("file", f"已读取附件 {filename}", filename=filename, phase="done")
-        return text[:24000] + ("\n[内容超出读取上限]" if len(text) > 24000 else "")
+        return text[:MAX_ATTACHMENT_TEXT_CHARS] + ("\n[内容超出读取上限]" if len(text) > MAX_ATTACHMENT_TEXT_CHARS else "")
 
     return read_uploaded_file

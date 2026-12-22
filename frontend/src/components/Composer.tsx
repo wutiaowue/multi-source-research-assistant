@@ -1,10 +1,10 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { useVoiceInput } from '../hooks/use-voice-input'
+import { QUESTION_MAX_CHARS } from '../limits'
 import { demoMode } from '../lib/api'
 import { active } from '../lib/history'
 import type { Availability, Draft, DraftFile, ResearchTask } from '../types'
 
-const QUESTION_LIMIT = 6000
 const researchExamples = [
   { label: '梳理行业热点', question: '梳理近 30 天中国新能源汽车行业的主要动态，按时间列出关键事件，并分析它们对市场的影响。' },
   { label: '对比竞品功能', question: '对比三款主流 AI 搜索产品的检索方式、引用能力和定价，用表格总结各自适合的场景。' },
@@ -26,7 +26,7 @@ type Props = {
 
 export function Composer({ task, draft, availability, autoFocus, submitting, cancelling, error, onSubmit, onCancel }: Props) {
   const [question, setQuestion] = useState(draft?.question ?? '')
-  const voice = useVoiceInput(setQuestion, QUESTION_LIMIT, demoMode)
+  const voice = useVoiceInput(setQuestion, QUESTION_MAX_CHARS, demoMode)
   const [files, setFiles] = useState<DraftFile[]>(draft?.files ?? [])
   const fileInput = useRef<HTMLInputElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
@@ -66,7 +66,7 @@ export function Composer({ task, draft, availability, autoFocus, submitting, can
       </div>}
       <form className="composer" onSubmit={send}>
         <label htmlFor="question" className="sr-only">研究问题</label>
-        <textarea ref={textarea} autoFocus={autoFocus} id="question" value={question} rows={3} maxLength={QUESTION_LIMIT} required
+        <textarea ref={textarea} autoFocus={autoFocus} id="question" value={question} rows={3} maxLength={QUESTION_MAX_CHARS} required
           placeholder={task ? '继续追问，可注明资料来源和时间范围…' : '输入研究问题，可注明资料来源和时间范围…'}
           onChange={(event) => setQuestion(event.target.value)} disabled={busy} readOnly={voice.active}
           onKeyDown={(event) => {
@@ -102,7 +102,7 @@ export function Composer({ task, draft, availability, autoFocus, submitting, can
             disabled={busy} title={demoMode ? '演示仅在浏览器中展示文件名' : 'PDF 和 Word 由 MinerU 云端解析'}><span aria-hidden>＋</span> 附件</button>
           <div className="send-actions">
             <button className="voice-button" type="button" onClick={() => voice.toggle(question)}
-              disabled={busy || (!voice.active && question.length >= QUESTION_LIMIT)}
+              disabled={busy || (!voice.active && question.length >= QUESTION_MAX_CHARS)}
               aria-pressed={voice.active}
               aria-label={voice.active ? '停止语音输入' : '语音输入'}
               aria-disabled={voice.phase === 'stopping' || undefined}

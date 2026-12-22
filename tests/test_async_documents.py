@@ -4,7 +4,10 @@ from threading import get_ident
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
+from openpyxl import Workbook
+
 from app.config import Settings
+from app.documents.attachments import read_workbook
 from app.evidence import Evidence
 from app.services.context import task_context
 from app.services.reports import deliver_report
@@ -13,6 +16,19 @@ from app.tools.attachments import attachment_tool
 
 
 class AsyncDocumentTests(IsolatedAsyncioTestCase):
+    async def test_workbook_error_uses_the_configured_row_limit(self):
+        with TemporaryDirectory() as directory:
+            file = Path(directory) / "data.xlsx"
+            workbook = Workbook()
+            workbook.active.append(["列名"])
+            workbook.active.append([1])
+            workbook.active.append([2])
+            workbook.save(file)
+            workbook.close()
+            with patch("app.documents.attachments.WORKBOOK_MAX_ROWS", 1):
+                with self.assertRaisesRegex(ValueError, "最多支持 1 行"):
+                    await read_workbook(file)
+
     async def test_workbook_parser_runs_off_loop(self):
         loop_thread = get_ident()
 

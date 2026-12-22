@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from ..documents.attachments import workbook_rows
+from ..limits import WORKBOOK_PREVIEW_ROWS
 from ..services.state import REPORT_FILES
 from ..services.tasks import TaskService
 
@@ -41,7 +42,7 @@ def file_router(service: TaskService):
         upload_id: str,
         filename: str,
         sheet: Annotated[str, Query(max_length=31)] = "",
-        row: Annotated[int | None, Query(ge=1, le=21)] = None,
+        row: Annotated[int | None, Query(ge=1, le=WORKBOOK_PREVIEW_ROWS + 1)] = None,
     ):
         if not (
             IDENTIFIER.fullmatch(session_id) and IDENTIFIER.fullmatch(upload_id)
