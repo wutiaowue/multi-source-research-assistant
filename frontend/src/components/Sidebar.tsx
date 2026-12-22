@@ -157,8 +157,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
         <button type="button" className="history-toggle" aria-expanded={historyOpen} aria-controls="history-list"
           onClick={() => setHistoryOpen(!historyOpen)}>会话历史 <span className="history-chevron" aria-hidden /></button>
       </nav>
-      <nav id="history-list" className={historyOpen ? 'history-list open' : 'history-list'} aria-label="会话历史"
-        onScroll={() => setMenuId(undefined)}>
+      <nav id="history-list" className={historyOpen ? 'history-list open' : 'history-list'} aria-label="会话历史">
         <h2>会话历史</h2>
         <HistorySearch value={query} onChange={changeQuery} />
         {historyStatus === 'loading' && <p className="muted" role="status">正在读取会话历史…</p>}

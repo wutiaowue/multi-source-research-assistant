@@ -79,14 +79,32 @@ export function ConversationMenu({ item, groups, disabled, open, onOpen, onChang
   useLayoutEffect(() => {
     if (!open || !popup.current || !trigger.current) return
     const element = popup.current
+    const button = trigger.current
+    const list = button.closest('.history-list')
+
+    function position() {
+      const rect = button.getBoundingClientRect()
+      const viewport = list?.getBoundingClientRect()
+      if (viewport && (rect.bottom <= viewport.top || rect.top >= viewport.bottom)) {
+        element.hidePopover()
+        return
+      }
+      const left = Math.min(rect.left, innerWidth - element.offsetWidth - 8)
+      const top = rect.bottom + element.offsetHeight <= innerHeight - 8
+        ? rect.bottom : rect.top - element.offsetHeight
+      element.style.left = `${Math.max(8, left)}px`
+      element.style.top = `${Math.max(8, top)}px`
+    }
+
     if (!element.matches(':popover-open')) element.showPopover()
-    const rect = trigger.current.getBoundingClientRect()
-    const left = Math.min(rect.left, innerWidth - element.offsetWidth - 8)
-    const top = rect.bottom + element.offsetHeight <= innerHeight - 8
-      ? rect.bottom : rect.top - element.offsetHeight
-    element.style.left = `${Math.max(8, left)}px`
-    element.style.top = `${Math.max(8, top)}px`
+    position()
     element.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+    window.addEventListener('resize', position)
+    document.addEventListener('scroll', position, true)
+    return () => {
+      window.removeEventListener('resize', position)
+      document.removeEventListener('scroll', position, true)
+    }
   }, [open, page])
 
   function close() {
