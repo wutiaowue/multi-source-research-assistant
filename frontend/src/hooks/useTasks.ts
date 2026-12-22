@@ -1,60 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cancelTask, demoMode, request, RequestError, submitTask } from '../lib/api'
-import { active, loadHistory, mergeHistory, saveHistory } from '../lib/history'
+import { active, loadHistory, mergeHistory } from '../lib/history'
 import type { Conversation, ConversationSettings, DraftFile, HistoryResponse, HistoryStatus, ResearchTask, Turn } from '../types'
 
-export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdate: (task: ResearchTask) => void }) {
-  const { id } = task
-  useEffect(() => {
-    const wsUrl = new URL(`/ws/${id}`, window.location.href)
-    wsUrl.protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const socket = demoMode ? undefined : new WebSocket(wsUrl)
-    const controller = new AbortController()
-    let timer: number | undefined
-    let finished = false
-
-    function receive(next: ResearchTask) {
-      if (controller.signal.aborted || finished) return
-      finished = !active(next)
-      onUpdate(next)
-    }
-
-    async function poll() {
-      try {
-        const result = await request<ResearchTask>(`/api/tasks/${id}`, { signal: controller.signal })
-        receive(result)
-      } catch (error) {
-        if (controller.signal.aborted) return
-        if (error instanceof RequestError && error.code === 'TASK_NOT_FOUND') {
-          const message = demoMode ? '页面已刷新，本次演示已结束。' : '服务已重启，无法恢复这次执行。'
-          receive({ ...task, state: 'failed', events: [...task.events, { kind: 'failed', message }] })
-        }
-      }
-      if (!controller.signal.aborted && !finished) timer = window.setTimeout(poll, demoMode ? 400 : 2500)
-    }
-
-    if (socket) {
-      socket.onmessage = (event) => receive(JSON.parse(event.data) as ResearchTask)
-      socket.onclose = () => { if (!controller.signal.aborted && !finished) void poll() }
-    } else {
-      void poll()
-    }
-    return () => {
-      controller.abort()
-      window.clearTimeout(timer)
-      socket?.close()
-    }
-  }, [id, onUpdate])
-
-  return null
-}
+import { useHistoryPersistence } from './useHistoryPersistence'
 
 export function useTasks() {
   const [history, setHistory] = useState(loadHistory)
   const [submitting, setSubmitting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState('')
-  const [storageError, setStorageError] = useState(false)
+  const storageError = useHistoryPersistence(history)
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>(demoMode ? 'ready' : 'loading')
   const [historyOffset, setHistoryOffset] = useState<number | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -73,23 +29,6 @@ export function useTasks() {
       }),
     }))
   }).current
-
-  useEffect(() => {
-    function persist() {
-      try {
-        saveHistory(history)
-        setStorageError(false)
-      } catch {
-        setStorageError(true)
-      }
-    }
-    const timer = window.setTimeout(persist, 650)
-    window.addEventListener('pagehide', persist)
-    return () => {
-      window.clearTimeout(timer)
-      window.removeEventListener('pagehide', persist)
-    }
-  }, [history])
 
   useEffect(() => {
     if (demoMode) return

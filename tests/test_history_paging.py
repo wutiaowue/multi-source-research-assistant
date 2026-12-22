@@ -10,7 +10,7 @@ from unittest import TestCase
 from fastapi.testclient import TestClient
 
 from app.history import TaskHistory
-from tests.e2e import AUTH_HEADERS, make_app
+from tests.e2e_fixtures import AUTH_HEADERS, make_app
 
 
 class HistoryPagingTests(TestCase):

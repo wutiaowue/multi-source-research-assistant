@@ -13,7 +13,7 @@ from app.agent.main_agent import build_agent
 from app.config import Settings
 from app.main import create_app
 from app.tools.ragflow import TimedRAGFlow
-from tests.e2e import AUTH_HEADERS, TEST_TOKEN, call
+from tests.e2e_fixtures import AUTH_HEADERS, TEST_TOKEN, call
 
 
 class DelegationTests(TestCase):

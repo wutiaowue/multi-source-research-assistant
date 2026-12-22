@@ -13,7 +13,7 @@ from app.main import create_app
 from app.services.session_state import IDLE_SESSION_SECONDS, RecalledFiles
 from app.services.state import ResearchTask, Session
 from app.services.tasks import TaskService
-from tests.e2e import AUTH_HEADERS, TEST_TOKEN
+from tests.e2e_fixtures import AUTH_HEADERS, TEST_TOKEN
 
 
 class TaskRetentionTests(IsolatedAsyncioTestCase):
@@ -29,7 +29,10 @@ class TaskRetentionTests(IsolatedAsyncioTestCase):
             task.markdown = result
             task.settle("completed", "报告已生成")
 
-        with patch.object(service, "research", research), patch("app.services.tasks.deliver_report", deliver):
+        with (
+            patch("app.services.research_runner.research", research),
+            patch("app.services.research_runner.deliver_report", deliver),
+        ):
             for index in range(50):
                 task = ResearchTask(str(index), "session")
                 session = service.sessions.get(task.session_id) or Session(task.session_id)
@@ -69,10 +72,10 @@ class TaskCapacityTests(TestCase):
         with TemporaryDirectory() as directory:
             folder = Path(directory)
             app = create_app(data_dir=folder, agent_factory=lambda *_: object(), settings=settings)
-            with patch("app.services.tasks.TaskService.execute", complete):
+            with patch("app.services.tasks.execute", complete):
                 with (
                     TestClient(app, headers=AUTH_HEADERS) as client,
-                    patch("app.api.tasks.MAX_SESSION_UPLOAD_BYTES", 20),
+                    patch("app.api.task_uploads.MAX_SESSION_UPLOAD_BYTES", 20),
                 ):
                     first = client.post("/api/tasks", data={"question": "首次"},
                                         files={"files": ("first.txt", b"a" * 12)})
@@ -91,7 +94,7 @@ class TaskCapacityTests(TestCase):
             folder = Path(directory)
             app = create_app(data_dir=folder, agent_factory=lambda *_: object(), settings=settings)
             with TestClient(app, headers=AUTH_HEADERS) as client:
-                with patch("app.api.tasks.MAX_REQUEST_BYTES", 32):
+                with patch("app.api.task_uploads.MAX_REQUEST_BYTES", 32):
                     response = client.post("/api/tasks", content=b"0" * 33)
                     self.assertEqual(response.status_code, 413)
                     multipart = b"\r\n" * 24
@@ -99,7 +102,7 @@ class TaskCapacityTests(TestCase):
                         "Content-Type": "multipart/form-data; boundary=example",
                     })
                     self.assertEqual(response.status_code, 413)
-                with patch("app.api.tasks.MAX_FILE_BYTES", 12):
+                with patch("app.api.task_uploads.MAX_FILE_BYTES", 12):
                     response = client.post("/api/tasks", data={"question": "已认证"},
                                            files={"files": ("test.txt", b"0" * 13)})
                     self.assertEqual(response.status_code, 413)
@@ -120,7 +123,7 @@ class TaskCapacityTests(TestCase):
         settings = replace(Settings.load(), app_token=TEST_TOKEN, allowed_hosts=("testserver",))
         with TemporaryDirectory() as directory:
             app = create_app(data_dir=Path(directory), agent_factory=lambda *_: object(), settings=settings)
-            with patch("app.services.tasks.TaskService.research", research):
+            with patch("app.services.research_runner.research", research):
                 with TestClient(app, headers=AUTH_HEADERS) as client:
                     try:
                         questions = ["研搜"] * 9 + ["研报🙂" * 20]

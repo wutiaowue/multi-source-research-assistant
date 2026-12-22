@@ -113,18 +113,7 @@ class _ReportTable(LongTable):
         return parts
 
 
-def write_report_pdf(markdown_file: Path, pdf_file: Path, links: set[str] | None = None, *, public_base_url=""):
-    _register_report_font()
-    content = markdown_file.read_text(encoding="utf-8")
-    allowed_links = {}
-    for link in links or ():
-        normalized = _MARKDOWN.normalizeLink(link)
-        if normalized.startswith("/api/evidence/"):
-            if public_base_url:
-                allowed_links[normalized] = public_base_url.rstrip("/") + normalized
-        else:
-            allowed_links[normalized] = normalized
-    document = SimpleDocTemplate(str(pdf_file), title="多源研报", leftMargin=42, rightMargin=42)
+def report_story(content: str, width: float, allowed_links: dict[str, str]):
     story = []
     table_rows = None
     heading = None
@@ -142,7 +131,7 @@ def write_report_pdf(markdown_file: Path, pdf_file: Path, links: set[str] | None
             case "tr_open":
                 table_rows.append([])
             case "table_close":
-                widths = [document.width / len(table_rows[0])] * len(table_rows[0])
+                widths = [width / len(table_rows[0])] * len(table_rows[0])
                 table = _ReportTable(table_rows, colWidths=widths, repeatRows=1, splitInRow=1)
                 table.setStyle(TableStyle([
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8f0ed")),
@@ -162,4 +151,20 @@ def write_report_pdf(markdown_file: Path, pdf_file: Path, links: set[str] | None
                 story.append(_paragraph(token.content))
             case "hr":
                 story.append(Spacer(1, 12))
+    return story
+
+
+def write_report_pdf(markdown_file: Path, pdf_file: Path, links: set[str] | None = None, *, public_base_url=""):
+    _register_report_font()
+    content = markdown_file.read_text(encoding="utf-8")
+    allowed_links = {}
+    for link in links or ():
+        normalized = _MARKDOWN.normalizeLink(link)
+        if normalized.startswith("/api/evidence/"):
+            if public_base_url:
+                allowed_links[normalized] = public_base_url.rstrip("/") + normalized
+        else:
+            allowed_links[normalized] = normalized
+    document = SimpleDocTemplate(str(pdf_file), title="多源研报", leftMargin=42, rightMargin=42)
+    story = report_story(content, document.width, allowed_links)
     document.build(story or [_paragraph(content)])

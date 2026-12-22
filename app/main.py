@@ -14,7 +14,8 @@ from .api.files import file_router
 from .api.health import health_router
 from .api.history import HistoryCompression, history_router
 from .api.origin import install_origin_policy
-from .api.tasks import UploadSizeLimit, task_router
+from .api.task_uploads import UploadSizeLimit
+from .api.tasks import task_router
 from .config import ROOT, Settings
 from .daily_news import schedule
 from .services.daily import DailyStore

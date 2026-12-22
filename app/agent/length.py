@@ -40,6 +40,31 @@ def _fit_sentences(body: str, limit: int) -> str:
     return fitted
 
 
+async def shorten_report(model, task, draft: AIMessage, body: str, limit: int) -> tuple[str, AIMessage]:
+    # The bare model has no tools. Keep the original scope data out of the rewrite.
+    shorter, reply = body, draft
+    for target in (max(1, limit * 3 // 5), max(1, limit // 3)):
+        try:
+            candidate = await model.ainvoke([
+                ("system", shorten_prompt(target)),
+                ("user", f"用户问题：{task.question}\n\n初稿：\n{body}"),
+            ])
+        except Exception:
+            logger.warning("Report shortening failed for task %s", task.id)
+            break
+        text, _ = split_report_scope(candidate.text)
+        if text.strip() and not candidate.tool_calls and _length(text) < _length(shorter):
+            shorter, reply = text, candidate
+        if _length(shorter) <= limit:
+            break
+        fitted = _fit_sentences(shorter, limit)
+        if _length(fitted) <= limit:
+            shorter = fitted
+            task.publish("running", "已按篇幅限制保留完整短句")
+            break
+    return shorter, reply
+
+
 def report_length_middleware(model):
     @after_model
     async def check_length(state, runtime):
@@ -57,27 +82,7 @@ def report_length_middleware(model):
             return None
 
         task.publish("running", f"正文共 {size} 字，正在压缩至 {limit} 字以内")
-        # The bare model has no tools. Keep the original scope data out of the rewrite.
-        shorter, reply = body, draft
-        for target in (max(1, limit * 3 // 5), max(1, limit // 3)):
-            try:
-                candidate = await model.ainvoke([
-                    ("system", shorten_prompt(target)),
-                    ("user", f"用户问题：{task.question}\n\n初稿：\n{body}"),
-                ])
-            except Exception:
-                logger.warning("Report shortening failed for task %s", task.id)
-                break
-            text, _ = split_report_scope(candidate.text)
-            if text.strip() and not candidate.tool_calls and _length(text) < _length(shorter):
-                shorter, reply = text, candidate
-            if _length(shorter) <= limit:
-                break
-            fitted = _fit_sentences(shorter, limit)
-            if _length(fitted) <= limit:
-                shorter = fitted
-                task.publish("running", "已按篇幅限制保留完整短句")
-                break
+        shorter, reply = await shorten_report(model, task, draft, body, limit)
         if _length(shorter) > limit:
             task.publish("running", "未能在限字内保留完整证据，已保留较短的完整版本")
         if reply is draft and shorter == body:

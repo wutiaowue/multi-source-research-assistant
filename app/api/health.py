@@ -57,6 +57,38 @@ def valid_ragflow_chats(payload: dict) -> bool:
     return payload.get("code") == 0 and isinstance(data, list)
 
 
+async def probe_result(name: str, previous: dict, probe: Awaitable[str | None]):
+    started = perf_counter()
+    error = await probe
+    timestamp = datetime.now(UTC).isoformat()
+    result = {
+        "configured": True, "ok": error is None,
+        "latency_ms": round((perf_counter() - started) * 1000), "last_probed_at": timestamp,
+    }
+    if error:
+        result.update(error=error, last_failure_at=timestamp)
+    elif last_failure_at := previous.get("last_failure_at"):
+        result["last_failure_at"] = last_failure_at
+    return name, result
+
+
+async def probe_sources(settings: Settings, configured: dict[str, bool], sources: dict[str, dict]):
+    checks = []
+    if configured["database"]:
+        checks.append(probe_result("mysql", sources["mysql"], asyncio.to_thread(probe_mysql, settings)))
+    if configured["web"]:
+        checks.append(probe_result("tavily", sources["tavily"], probe_provider(
+            "https://api.tavily.com/usage", settings.tavily_key,
+            lambda data: any(isinstance(data.get(field), dict) for field in ("key", "account")),
+        )))
+    if configured["knowledge"]:
+        checks.append(probe_result("ragflow", sources["ragflow"], probe_provider(
+            f"{settings.ragflow_url}/api/v1/chats", settings.ragflow_key, valid_ragflow_chats,
+            {"page": 1, "page_size": 1},
+        )))
+    return dict(await asyncio.gather(*checks))
+
+
 def health_router(settings: Settings, task_service: TaskService):
     router = APIRouter()
     configured = settings.services
@@ -69,39 +101,12 @@ def health_router(settings: Settings, task_service: TaskService):
     probe_lock = asyncio.Lock()
     last_probed: float | None = None
 
-    async def refresh(name: str, probe: Awaitable[str | None]):
-        started = perf_counter()
-        error = await probe
-        timestamp = datetime.now(UTC).isoformat()
-        result = {
-            "configured": True, "ok": error is None,
-            "latency_ms": round((perf_counter() - started) * 1000), "last_probed_at": timestamp,
-        }
-        if error:
-            result.update(error=error, last_failure_at=timestamp)
-        elif last_failure_at := sources[name].get("last_failure_at"):
-            result["last_failure_at"] = last_failure_at
-        return name, result
-
     async def refresh_sources():
         nonlocal last_probed
         async with probe_lock:
             if last_probed is not None and monotonic() - last_probed < PROBE_CACHE_SECONDS:
                 return
-            checks = []
-            if configured["database"]:
-                checks.append(refresh("mysql", asyncio.to_thread(probe_mysql, settings)))
-            if configured["web"]:
-                checks.append(refresh("tavily", probe_provider(
-                    "https://api.tavily.com/usage", settings.tavily_key,
-                    lambda data: any(isinstance(data.get(field), dict) for field in ("key", "account")),
-                )))
-            if configured["knowledge"]:
-                checks.append(refresh("ragflow", probe_provider(
-                    f"{settings.ragflow_url}/api/v1/chats", settings.ragflow_key, valid_ragflow_chats,
-                    {"page": 1, "page_size": 1},
-                )))
-            sources.update(await asyncio.gather(*checks))
+            sources.update(await probe_sources(settings, configured, sources))
             last_probed = monotonic()
 
     @router.get("/api/health")

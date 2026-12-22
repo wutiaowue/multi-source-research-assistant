@@ -1,10 +1,11 @@
-import { lazy, Suspense, useId, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { active, conversationTitle } from '../lib/history'
 import { sourceKeys, sourceLabel, sourceNames, sourceState, type Sources } from '../lib/source-health'
 import type { Conversation, ConversationSettings, History, HistoryStatus, Upload } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
 import { EmptyState } from './EmptyState'
 import { HistoryDialog } from './HistoryDialog'
+import { HistoryGroups } from './HistoryGroups'
 import { HistorySearch, useHistorySearch } from './HistorySearch'
 import './Sidebar.css'
 
@@ -30,30 +31,6 @@ type Props = {
   onAddUpload: (upload: Upload) => boolean
 }
 
-const VISIBLE_CONVERSATIONS = 5
-
-function HistoryItems({ items, renderItem }: {
-  items: Conversation[]
-  renderItem: (item: Conversation) => ReactNode
-}) {
-  const [expanded, setExpanded] = useState(false)
-  const id = useId()
-  const hiddenCount = items.length - VISIBLE_CONVERSATIONS
-  return (
-    <>
-      <div id={id}>
-        {(expanded ? items : items.slice(0, VISIBLE_CONVERSATIONS)).map((item) => renderItem(item))}
-      </div>
-      {hiddenCount > 0 && (
-        <button type="button" className="history-overflow-toggle" aria-expanded={expanded}
-          aria-controls={id} onClick={() => setExpanded(!expanded)}>
-          {expanded ? '收起' : `查看更多 (${hiddenCount})`}
-        </button>
-      )}
-    </>
-  )
-}
-
 export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, taskCount, sources,
   canLoadMore, loadingMore, onLoadMore, onOpenQueue, onOpenSources, onToggleDaily, onSelect, onManage,
   catalogDisabled, onAddUpload }: Props) {
@@ -68,19 +45,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   const term = query.trim().toLowerCase()
   const searching = term.length > 0
   const matches = useHistorySearch(conversations, term)
-  const pinned: Conversation[] = []
-  const recent: Conversation[] = []
-  const archived: Conversation[] = []
-  const groups = new Map<string, Conversation[]>()
-  for (const item of conversations) {
-    if (item.group && !groups.has(item.group)) groups.set(item.group, [])
-    if (item.archived) archived.push(item)
-    else if (item.pinned) pinned.push(item)
-    else if (item.group) groups.get(item.group)!.push(item)
-    else recent.push(item)
-  }
-  const names = [...groups.keys()]
-  const visibleGroups = [...groups].filter(([, items]) => items.length > 0)
+  const names = [...new Set(conversations.flatMap((item) => item.group ? [item.group] : []))]
 
   function selectConversation(id: string | null) {
     onSelect(id)
@@ -177,27 +142,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
           {!matches.length && historyStatus === 'ready' && <EmptyState className="muted" role="status" description="未找到匹配的会话" />}
         </section>}
         <div hidden={searching}>
-          {historyStatus === 'ready' && !conversations.length && <EmptyState className="muted" description="暂无会话" />}
-          <h3>置顶</h3>
-          <HistoryItems items={pinned} renderItem={renderItem} />
-          {historyStatus === 'ready' && !pinned.length && <EmptyState className="muted" description="暂无置顶会话" />}
-          {recent.length > 0 && <>
-            <h3>最近</h3>
-            <HistoryItems items={recent} renderItem={renderItem} />
-          </>}
-          <h3>分组</h3>
-          {historyStatus === 'ready' && !visibleGroups.length && <EmptyState className="muted" description="暂无分组" />}
-          {visibleGroups.map(([name, items]) => (
-            <details className="history-group" key={name} open>
-              <summary><HistoryIcon name="folder" /><span title={name}>{name}</span><small>{items.length}</small></summary>
-              <HistoryItems items={items} renderItem={renderItem} />
-            </details>
-          ))}
-          <details className="history-group history-archive">
-            <summary><HistoryIcon name="archive" /><span>归档</span><small>{archived.length}</small></summary>
-            <HistoryItems items={archived} renderItem={renderItem} />
-            {historyStatus === 'ready' && !archived.length && <EmptyState className="muted" description="暂无归档会话" />}
-          </details>
+          <HistoryGroups conversations={conversations} ready={historyStatus === 'ready'} renderItem={renderItem} />
           {canLoadMore && <button type="button" className="history-overflow-toggle" disabled={loadingMore}
             onClick={onLoadMore}>{loadingMore ? '正在加载…' : '加载更早会话'}</button>}
         </div>

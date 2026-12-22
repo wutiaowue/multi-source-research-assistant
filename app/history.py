@@ -4,18 +4,13 @@ import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
-from .evidence import web_url
+from . import history_reads
+from .history_schema import ATTACHMENT_STORAGE, SCHEMA_VERSION, dump_turn, load_turn, mark_orphan, migrate_schema
 from .uploads import stored_attachment
 
 logger = logging.getLogger(__name__)
-SCHEMA_VERSION = 4
-TURN_VERSION = 2
-
-# Edited turns can refer to the attachment directory created by the original task.
-ATTACHMENT_STORAGE = "COALESCE(NULLIF(json_extract(turn, '$.upload_id'), ''), id)"
 READY_UPLOADS = f"""
     SELECT uploads.* FROM uploads
     WHERE deleted_at IS NULL AND EXISTS (
@@ -23,111 +18,6 @@ READY_UPLOADS = f"""
         AND {ATTACHMENT_STORAGE} = uploads.storage_id AND state IN ('completed', 'cancelled', 'failed')
     )
 """
-
-
-def load_turn(raw: str) -> dict:
-    turn = json.loads(raw)
-    version = turn.pop("v", 1)
-    if version == 1:
-        turn.setdefault("attachments", [])
-    task = turn["task"]
-    prefix = f"/api/evidence/{task['session_id']}/"
-    for item in (task.get("evidence") or {}).values():
-        url = item["url"]
-        if not web_url(url):
-            continue
-        parts = urlsplit(url)
-        if parts.path.startswith(prefix):
-            relative = urlunsplit(("", "", parts.path, parts.query, parts.fragment))
-            item["url"] = relative
-            task["markdown"] = task.get("markdown", "").replace(f"](<{url}>)", f"](<{relative}>)")
-    return turn
-
-
-def dump_turn(turn: dict) -> str:
-    return json.dumps({**turn, "v": TURN_VERSION}, ensure_ascii=False)
-
-
-def utc_timestamp(value: str | None) -> str | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        sent = datetime.fromisoformat(value)
-        if sent.tzinfo is None:
-            return None
-        return sent.astimezone(UTC).isoformat(timespec="microseconds")
-    except (ValueError, OverflowError):
-        return None
-
-
-def search_excerpt(title: str | None, question: str, markdown: str, term: str) -> str | None:
-    if title and term in title.lower():
-        return ""
-    for label, text in (("提问", question), ("研报", markdown)):
-        index = text.lower().find(term)
-        if index >= 0:
-            start = max(0, index - 8)
-            end = index + min(len(term), 36) + 32
-            excerpt = " ".join(text[start:end].split())
-            return f"{label} · {'…' if start else ''}{excerpt}{'…' if end < len(text) else ''}"
-    return None
-
-
-def migrate_schema(db: sqlite3.Connection) -> int:
-    version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version > SCHEMA_VERSION:
-        raise RuntimeError(f"历史数据库版本 {version} 高于当前支持的版本 {SCHEMA_VERSION}")
-    if version < 1:
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS tasks (
-                position INTEGER PRIMARY KEY,
-                id TEXT NOT NULL UNIQUE,
-                session_id TEXT NOT NULL,
-                state TEXT NOT NULL,
-                turn TEXT NOT NULL
-            )
-        """)
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS conversation_settings (
-                session_id TEXT PRIMARY KEY,
-                settings TEXT NOT NULL
-            )
-        """)
-    if version < 2:
-        db.execute("CREATE INDEX IF NOT EXISTS tasks_session ON tasks(session_id, position)")
-    if version < 3:
-        db.execute("""
-            CREATE TABLE uploads (
-                upload_id TEXT PRIMARY KEY NOT NULL,
-                session_id TEXT NOT NULL,
-                storage_id TEXT NOT NULL,
-                file_index INTEGER NOT NULL,
-                filename TEXT NOT NULL,
-                size INTEGER NOT NULL,
-                created_at TEXT NOT NULL,
-                deleted_at TEXT,
-                UNIQUE (session_id, storage_id, file_index)
-            )
-        """)
-        db.execute("CREATE INDEX uploads_recent ON uploads(created_at DESC, upload_id DESC) WHERE deleted_at IS NULL")
-        db.execute(f"CREATE INDEX tasks_attachment_storage ON tasks({ATTACHMENT_STORAGE}, session_id)")
-    if version < 4:
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS session_context (
-                session_id TEXT PRIMARY KEY,
-                context TEXT NOT NULL
-            )
-        """)
-        db.execute("PRAGMA user_version = 4")
-    return version
-
-
-def mark_orphan(db: sqlite3.Connection, session_id: str, storage_id: str):
-    db.execute(f"""
-        UPDATE uploads SET deleted_at = ? WHERE session_id = ? AND storage_id = ? AND deleted_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM tasks WHERE session_id = uploads.session_id AND
-                        {ATTACHMENT_STORAGE} = uploads.storage_id)
-    """, (datetime.now(UTC).isoformat(), session_id, storage_id))
 
 
 class TaskHistory:
@@ -253,67 +143,9 @@ class TaskHistory:
         return turn["task"] if turn else None
 
     def daily_usage(self, start: datetime, end: datetime) -> dict[str, int]:
-        with closing(sqlite3.connect(self.path)) as db:
-            db.create_function("utc_timestamp", 1, utc_timestamp, deterministic=True)
-            input_tokens, output_tokens, measured, missing = db.execute("""
-                WITH today AS (
-                    SELECT json_extract(turn, '$.task.usage.input_tokens') AS input,
-                           json_extract(turn, '$.task.usage.output_tokens') AS output,
-                           json_type(turn, '$.task.usage.input_tokens') AS input_type,
-                           json_type(turn, '$.task.usage.output_tokens') AS output_type
-                    FROM tasks
-                    WHERE utc_timestamp(json_extract(turn, '$.task.sent_at')) >= :start
-                    AND utc_timestamp(json_extract(turn, '$.task.sent_at')) < :end
-                ), measured AS (
-                    SELECT input, output, input_type = 'integer' AND output_type = 'integer'
-                        AND input >= 0 AND output >= 0 AS valid FROM today
-                )
-                SELECT COALESCE(SUM(CASE WHEN valid THEN input END), 0),
-                       COALESCE(SUM(CASE WHEN valid THEN output END), 0),
-                       COUNT(CASE WHEN valid THEN 1 END), COUNT(*) - COUNT(CASE WHEN valid THEN 1 END)
-                FROM measured
-            """, {"start": utc_timestamp(start.isoformat()), "end": utc_timestamp(end.isoformat())}).fetchone()
-        return {"input_tokens": input_tokens, "output_tokens": output_tokens,
-                "measured_tasks": measured, "missing_tasks": missing}
+        return history_reads.daily_usage(self.path, start, end)
 
     def conversations(self, limit: int | None = None, offset: int = 0, *, include_markdown=True,
                       session_id: str | None = None, query: str = "") -> list[dict]:
-        with closing(sqlite3.connect(self.path)) as db:
-            db.create_function("search_excerpt", 4, search_excerpt, deterministic=True)
-            rows = db.execute("""
-                WITH matches AS MATERIALIZED (
-                    SELECT session_id, position,
-                        search_excerpt(json_extract(settings, '$.title'), json_extract(turn, '$.question'),
-                            COALESCE(json_extract(turn, '$.task.markdown'), ''), :query) AS excerpt
-                    FROM tasks LEFT JOIN conversation_settings USING (session_id)
-                    WHERE :query <> ''
-                )
-                SELECT session_id,
-                    CASE WHEN :include_markdown THEN turn ELSE
-                        json_set(turn, '$.task.markdown', '', '$.task.evidence', json('{}'))
-                    END,
-                    settings,
-                    (SELECT excerpt FROM matches WHERE matches.session_id = tasks.session_id AND excerpt IS NOT NULL
-                        ORDER BY position LIMIT 1)
-                FROM tasks
-                LEFT JOIN conversation_settings USING (session_id)
-                WHERE (:session_id IS NULL OR session_id = :session_id)
-                AND (:unpaged OR session_id IN (
-                    SELECT session_id FROM tasks
-                    WHERE :query = '' OR session_id IN (SELECT session_id FROM matches WHERE excerpt IS NOT NULL)
-                    GROUP BY session_id
-                    ORDER BY MAX(position) DESC LIMIT :limit OFFSET :offset
-                ))
-                ORDER BY position DESC
-            """, {"unpaged": limit is None and offset == 0 and not query, "limit": limit or -1, "offset": offset,
-                  "include_markdown": include_markdown, "session_id": session_id, "query": query.lower()}).fetchall()
-        conversations = {}
-        for session_id, raw, settings, excerpt in rows:
-            if session_id not in conversations:
-                conversations[session_id] = {"id": session_id, "turns": [], **json.loads(settings or "{}")}
-                if excerpt is not None:
-                    conversations[session_id]["search_excerpt"] = excerpt
-            conversations[session_id]["turns"].append(load_turn(raw))
-        for item in conversations.values():
-            item["turns"].reverse()
-        return list(conversations.values())
+        return history_reads.conversations(self.path, limit, offset, include_markdown=include_markdown,
+                                           session_id=session_id, query=query)

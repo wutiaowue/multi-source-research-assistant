@@ -2,23 +2,21 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Composer, type ComposerHandle } from './components/Composer'
 import type { PaletteView } from './components/CommandPalette'
 import { Conversation } from './components/Conversation'
-import { HistoryIcon } from './components/ConversationMenu'
 import { EmptyState } from './components/EmptyState'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ReportPreview } from './components/ReportPreview'
-import { RobotAvatar } from './components/RobotAvatar'
 import { Sidebar } from './components/Sidebar'
-import { ThemeToggle } from './components/ThemeToggle'
+import { TaskConnection } from './components/TaskConnection'
 import { Toast } from './components/Toast'
-import { UsageBadge } from './components/UsageBadge'
+import { WorkbenchHeader } from './components/WorkbenchHeader'
 import { useActiveQueue } from './hooks/useActiveQueue'
 import { useHealth } from './hooks/useHealth'
-import { TaskConnection, useTasks } from './hooks/useTasks'
+import { useTasks } from './hooks/useTasks'
 import { useTheme } from './hooks/useTheme'
 import { useToasts } from './hooks/useToasts'
+import { useWorkbenchShortcuts } from './hooks/useWorkbenchShortcuts'
 import { cancelTask, demoMode } from './lib/api'
 import { active } from './lib/history'
-import { isHelpShortcut } from './lib/shortcuts'
 import type { Draft, DraftFile, ResearchTask, Turn } from './types'
 
 const disconnectMessage = '与后端连接中断，正在重连…'
@@ -30,7 +28,6 @@ const SourceStatusPanel = lazy(() => import('./components/SourceStatusPanel').th
 
 export function App() {
   const { dark, toggleTheme } = useTheme()
-  const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
   const { status, availability, sources, configuration, refreshSources, queueSignal, usage } = useHealth()
   const { items: notifications, notify, dismiss } = useToasts()
   const previousStatus = useRef(status)
@@ -89,22 +86,7 @@ export function App() {
     notify({ key: 'daily:fetch-failed', message, urgent: true })
   }, [notify])
 
-  useEffect(() => {
-    function openCommands(event: KeyboardEvent) {
-      if (workbenchPanel || document.querySelector('dialog[open]') || event.defaultPrevented) return
-      if (isHelpShortcut(event)) {
-        event.preventDefault()
-        setWorkbenchPanel('help')
-        return
-      }
-      if (event.key.toLowerCase() !== 'k' || (!event.ctrlKey && !event.metaKey) || event.altKey || event.shiftKey ||
-        event.isComposing || event.keyCode === 229) return
-      event.preventDefault()
-      setWorkbenchPanel('commands')
-    }
-    window.addEventListener('keydown', openCommands)
-    return () => window.removeEventListener('keydown', openCommands)
-  }, [workbenchPanel])
+  useWorkbenchShortcuts(workbenchPanel, setWorkbenchPanel)
 
   async function send(question: string, files: DraftFile[], edit?: Turn) {
     const accepted = await submit(question, files, edit)
@@ -133,23 +115,8 @@ export function App() {
     <>
       <a className="skip-link" href="#question">跳到输入框</a>
       {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={reportTaskUpdate} />)}
-      <header className="masthead">
-        <div className="brand"><RobotAvatar /> 多源研报助手</div>
-        <span className="connection">
-          <span className={status === 'online' ? 'connected dot' : 'dot'} aria-hidden />
-          <span className="connection-label">{demoMode ? '在线演示 · 样例数据' : status === 'online' ? '后端已连接' : '等待后端'}</span>
-        </span>
-        <button type="button" className="command-entry" aria-label={`命令面板 ${commandShortcut}`} aria-haspopup="dialog"
-          aria-keyshortcuts="Control+K Meta+K" onClick={() => setWorkbenchPanel('commands')}>
-          <HistoryIcon name="search" />
-          <kbd aria-hidden>{commandShortcut}</kbd>
-        </button>
-        <UsageBadge usage={usage} />
-        <button type="button" className="command-entry" aria-label="工作台设置" aria-haspopup="dialog" onClick={() => setWorkbenchPanel('settings')}>
-          <HistoryIcon name="settings" />
-        </button>
-        <ThemeToggle ref={themeButton} dark={dark} onClick={toggleTheme} />
-      </header>
+      <WorkbenchHeader status={status} usage={usage} dark={dark} toggleTheme={toggleTheme} themeButton={themeButton}
+        onCommands={() => setWorkbenchPanel('commands')} onSettings={() => setWorkbenchPanel('settings')} />
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <ErrorBoundary resetKey={history.selected} fallback={(retry) => <aside className="history" aria-label="工作台侧栏">
