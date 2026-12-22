@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { RobotAvatar } from './RobotAvatar'
 import { UserMessage } from './UserMessage'
@@ -45,15 +45,19 @@ type Props = {
 export function Conversation({ turns, pending, onPreview, onEdit, onRecall }: Props) {
   const [editing, setEditing] = useState<string>()
   const thread = useRef<HTMLDivElement>(null)
+  const followsLatest = useRef(true)
   const task = turns.at(-1)?.task
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (editing && turns.some((turn) => turn.task.id === editing)) return
-    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight
-  }, [turns.length, task?.id, task?.state])
+    if (followsLatest.current && thread.current) thread.current.scrollTop = thread.current.scrollHeight
+  }, [turns.length, task?.id, task?.state, task?.events.length])
 
   return (
-    <div className="thread" ref={thread}>
+    <div className="thread" ref={thread} onScroll={(event) => {
+      const { scrollHeight, clientHeight, scrollTop } = event.currentTarget
+      followsLatest.current = scrollHeight - clientHeight - scrollTop < 120
+    }}>
       {turns.length === 0 ? <div className="welcome">
         <RobotAvatar className="welcome-mark" alt="多源研报助手机器人标志" />
         <h1>我们要研究什么？</h1>
