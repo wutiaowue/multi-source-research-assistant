@@ -9,6 +9,15 @@ from tests.e2e import AUTH_HEADERS, make_app
 
 
 class HistoryPagingTests(TestCase):
+    def test_history_uses_wal_and_session_index(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        store = TaskHistory(folder / "history.sqlite3")
+        store.start()
+        with closing(sqlite3.connect(store.path)) as database:
+            self.assertEqual(database.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+            plan = database.execute("EXPLAIN QUERY PLAN SELECT id FROM tasks WHERE session_id = ?", ("a",)).fetchall()
+            self.assertIn("USING INDEX tasks_session", str(plan))
+
     def test_pages_by_conversation_and_serves_report_details_separately(self):
         folder = Path(self.enterContext(TemporaryDirectory()))
         store = TaskHistory(folder / "history.sqlite3")
@@ -31,3 +40,5 @@ class HistoryPagingTests(TestCase):
             self.assertEqual(len(response.json()["conversations"]), 2)
             self.assertEqual(response.headers["Content-Encoding"], "gzip")
             self.assertLess(int(response.headers["Content-Length"]), len(response.content) // 10)
+import sqlite3
+from contextlib import closing

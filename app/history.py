@@ -11,6 +11,7 @@ class TaskHistory:
     def start(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("PRAGMA journal_mode = WAL")
             db.execute("""
                 CREATE TABLE IF NOT EXISTS tasks (
                     position INTEGER PRIMARY KEY,
@@ -26,6 +27,7 @@ class TaskHistory:
                     settings TEXT NOT NULL
                 )
             """)
+            db.execute("CREATE INDEX IF NOT EXISTS tasks_session ON tasks(session_id, position)")
             unfinished = db.execute("SELECT id, turn FROM tasks WHERE state IN ('queued', 'running')").fetchall()
             for task_id, raw in unfinished:
                 turn = json.loads(raw)
