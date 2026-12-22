@@ -52,7 +52,10 @@ class TaskCapacityTests(TestCase):
             folder = Path(directory)
             app = create_app(data_dir=folder, agent_factory=lambda *_: object(), settings=settings)
             with patch("app.services.tasks.TaskService.execute", complete):
-                with TestClient(app, headers=AUTH_HEADERS) as client, patch("app.api.tasks.MAX_SESSION_UPLOAD_BYTES", 20):
+                with (
+                    TestClient(app, headers=AUTH_HEADERS) as client,
+                    patch("app.api.tasks.MAX_SESSION_UPLOAD_BYTES", 20),
+                ):
                     first = client.post("/api/tasks", data={"question": "首次"},
                                         files={"files": ("first.txt", b"a" * 12)})
                     self.assertEqual(first.status_code, 202)
@@ -103,7 +106,9 @@ class TaskCapacityTests(TestCase):
                 with TestClient(app, headers=AUTH_HEADERS) as client:
                     try:
                         questions = ["研搜"] * 9 + ["研报🙂" * 20]
-                        tasks = [client.post("/api/tasks", data={"question": question}).json() for question in questions]
+                        tasks = [
+                            client.post("/api/tasks", data={"question": question}).json() for question in questions
+                        ]
                         self.assertTrue(both_running.wait(2))
                         queue_url = "/api/tasks?state=queued,running"
                         response = client.get(queue_url)
@@ -112,7 +117,8 @@ class TaskCapacityTests(TestCase):
                         self.assertEqual([item["id"] for item in queue], [item["id"] for item in tasks])
                         self.assertEqual(sum(item["state"] == "running" for item in queue), 2)
                         self.assertTrue(all(item["sent_at"] for item in queue))
-                        self.assertEqual([item["question"] for item in queue], [question[:40] for question in questions])
+                        expected_questions = [question[:40] for question in questions]
+                        self.assertEqual([item["question"] for item in queue], expected_questions)
                         only_waiting = client.get("/api/tasks?state=queued").json()["tasks"]
                         self.assertEqual(len(only_waiting), 8)
                         self.assertEqual(client.get("/api/health?detail=1").json()["active_task_count"], 10)
@@ -127,7 +133,8 @@ class TaskCapacityTests(TestCase):
                         self.assertEqual(cancelled.json()["state"], "cancelled")
                         self.assertEqual(client.get(f"/api/tasks/{tasks[-1]['id']}").json()["state"], "cancelled")
                         self.assertNotIn(tasks[-1]["id"], started)
-                        self.assertNotIn(tasks[-1]["id"], {item["id"] for item in client.get(queue_url).json()["tasks"]})
+                        queued_ids = {item["id"] for item in client.get(queue_url).json()["tasks"]}
+                        self.assertNotIn(tasks[-1]["id"], queued_ids)
                         self.assertEqual(client.post("/api/tasks", data={"question": "重试"}).status_code, 202)
                     finally:
                         release.set()

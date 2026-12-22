@@ -7,8 +7,8 @@ import json
 import os
 from contextlib import nullcontext
 from dataclasses import replace
-from uuid import uuid4
 from unittest.mock import patch
+from uuid import uuid4
 from zipfile import ZipFile
 
 import httpx
@@ -277,7 +277,8 @@ def run_api():
         row_page = client.get(urls[2])
         assert row_page.status_code == 200 and "第 3 行" in row_page.text and "&lt;样例&gt;" in row_page.text
         assert client.get(urls[2].replace("row=3", "row=21")).status_code == 404
-        assert client.get(urls[2].replace("sheet=%E5%8E%9F%E5%A7%8B+%E9%94%80%E9%87%8F%26", "sheet=Missing")).status_code == 404
+        missing_sheet = urls[2].replace("sheet=%E5%8E%9F%E5%A7%8B+%E9%94%80%E9%87%8F%26", "sheet=Missing")
+        assert client.get(missing_sheet).status_code == 404
         assert client.get(f"{origin}/1.pdf.structure.json").status_code == 404
         assert client.get(f"{origin}/1.xlsx?sheet=Sheet1&row=2").status_code == 404
         pdf_path = data_dir / task["session_id"] / task["id"] / "report.pdf"

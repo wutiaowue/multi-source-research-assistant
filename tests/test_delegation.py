@@ -93,7 +93,9 @@ class DelegationTests(TestCase):
             call("task", "delegate", description="查月报", subagent_type="web-research"),
             call("search_web", "web", query="销量 月报"),
             AIMessage(content="销量 42 辆 [[E1]]"),
-            AIMessage(content="# 月报\n\n销量为 42 辆 [[E1]]。" + "多余说明。" * 10 + "\n\n```scope-check\n" + row + "\n```"),
+            AIMessage(
+                content="# 月报\n\n销量为 42 辆 [[E1]]。" + "多余说明。" * 10 + "\n\n```scope-check\n" + row + "\n```",
+            ),
             AIMessage(content="# 月报\n\n销量 42 辆 [[E1]]。"),
         ])
         self.web.assert_called_once()

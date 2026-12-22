@@ -13,7 +13,6 @@ from app.api.daily import daily_router
 from app.daily_news import run_scheduled, scheduled_slot
 from app.services.daily import DailyArchive, DailyStore, parse_issue, refresh
 
-
 ARTICLE = {
     "title": "Test title",
     "summary": "Test summary",
@@ -115,7 +114,8 @@ class DailyStorageTests(unittest.TestCase):
             success = DailyStore(self.store.path).load()
             self.assertEqual(success["dates"], ["2026-01-01"])
             self.assertEqual(len(success["latest"]["items"]), 1)
-            for mode in ("http failure", "bad payload"):
+            for failure_mode in ("http failure", "bad payload"):
+                mode = failure_mode
                 with self.assertLogs("app.services.daily", "ERROR"):
                     self.assertIsNone(refresh(self.store, http))
                 failed = self.store.load()

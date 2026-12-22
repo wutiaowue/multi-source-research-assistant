@@ -102,7 +102,9 @@ class TaskService:
         if not session:
             return False
         task = self.tasks.get(session.current)
-        return session.changing or bool(task and (task.state not in FINAL_STATES or (task.worker and not task.worker.done())))
+        return session.changing or bool(
+            task and (task.state not in FINAL_STATES or (task.worker and not task.worker.done()))
+        )
 
     def delete_conversation(self, session_id: str) -> bool:
         if not self.history.delete_conversation(session_id):

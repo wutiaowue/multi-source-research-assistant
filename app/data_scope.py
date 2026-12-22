@@ -207,7 +207,8 @@ def check_report_scope(markdown: str, evidence: Evidence) -> str:
             fields = [f"{row['value']} {row['unit']}", row["period"], row["basis"], definition]
             table.append("| " + " | ".join([*map(_cell, fields), note + citation]) + " |")
         group = rows[0]["group"] if len({row["group"] for row in rows}) == 1 else group_key
-        sections.append(f"### {_cell(group)}\n\n" + "\n".join(table) + "\n\n" + _compare(supported, len(supported) < len(rows)))
+        comparison = _compare(supported, len(supported) < len(rows))
+        sections.append(f"### {_cell(group)}\n\n" + "\n".join(table) + "\n\n" + comparison)
     if incomplete:
         sections.append("部分关键数字缺少完整的核对信息，或超出本次核对上限，按证据不足处理。")
     return body + heading + "\n\n".join(sections)

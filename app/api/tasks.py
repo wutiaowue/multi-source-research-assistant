@@ -82,11 +82,13 @@ def task_router(service: TaskService):
     async def submit(
         question: Annotated[str, Form(min_length=1, max_length=QUESTION_MAX_CHARS)],
         session_id: Annotated[str | None, Form()] = None,
-        files: Annotated[list[UploadFile], File()] = [],
+        files: Annotated[list[UploadFile] | None, File()] = None,
         edit_task_id: Annotated[str | None, Form()] = None,
         restore_task_id: Annotated[str | None, Form()] = None,
-        retained_files: Annotated[list[str], Form()] = [],
+        retained_files: Annotated[list[str] | None, Form()] = None,
     ):
+        files = files or []
+        retained_files = retained_files or []
         if not question.strip():
             raise HTTPException(422, "请填写研究问题")
         original = history.get_turn(edit_task_id) if edit_task_id else None

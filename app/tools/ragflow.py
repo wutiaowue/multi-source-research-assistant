@@ -15,7 +15,9 @@ logger = logging.getLogger(__name__)
 
 class TimedRAGFlow(RAGFlow):
     def get(self, path, params=None, json=None):
-        return requests.get(self.api_url + path, params=params, json=json, headers=self.authorization_header, timeout=25)
+        return requests.get(
+            self.api_url + path, params=params, json=json, headers=self.authorization_header, timeout=25,
+        )
 
     def post(self, path, json=None, stream=False, files=None):
         return requests.post(

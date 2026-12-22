@@ -13,8 +13,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app.agent.main_agent import build_agent
 from app.config import Settings
-from app.main import create_app
 from app.evidence import current_evidence
+from app.main import create_app
 from app.services.context import attachments, current_task
 from tests.e2e import AUTH_HEADERS, TEST_TOKEN, call
 
@@ -162,7 +162,8 @@ class MessageActionTests(TestCase):
             self.assertEqual(item["title"], "市场趋势")
             self.assertEqual(item["group"], "行业")
             self.assertTrue(item["archived"] and item["pinned"])
-            self.assertEqual(client.patch(path, json={"pinned": False, "archived": False, "group": None}).status_code, 200)
+            update = client.patch(path, json={"pinned": False, "archived": False, "group": None})
+            self.assertEqual(update.status_code, 200)
             item, = client.get("/api/history").json()["conversations"]
             self.assertFalse(item.get("archived") or item.get("pinned") or item.get("group"))
             self.assertEqual(item["title"], "市场趋势")
@@ -185,7 +186,8 @@ class MessageActionTests(TestCase):
         self.assertEqual(self.client.delete(path).status_code, 404)
         for task in (first, pending):
             self.assertEqual(self.client.get(f"/api/tasks/{task['id']}").status_code, 404)
-        self.assertEqual(self.client.post("/api/tasks", data={"session_id": sid, "question": "已删除"}).status_code, 404)
+        response = self.client.post("/api/tasks", data={"session_id": sid, "question": "已删除"})
+        self.assertEqual(response.status_code, 404)
         self.assertEqual([c["id"] for c in self.history()], [other["session_id"]])
         self.assertTrue((self.folder / sid / first["id"] / "report.pdf").is_file())
         self.assertTrue((self.folder / sid / "uploads" / first["id"] / "0.txt").is_file())

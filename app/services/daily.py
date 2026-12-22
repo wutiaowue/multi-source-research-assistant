@@ -11,7 +11,6 @@ from urllib.parse import urlsplit
 
 import httpx
 
-
 API = "https://aihot.news/api/v1/dailies"
 INDEX = f"{API}?limit=30"
 LATEST = f"{API}/latest"
@@ -49,7 +48,9 @@ def link(value, *, original=False):
             return None
     except ValueError:
         return None
-    if original and any(host == domain or host.endswith("." + domain) for domain in ("aihot.news", "aihot.virxact.com")):
+    if original and any(
+        host == domain or host.endswith("." + domain) for domain in ("aihot.news", "aihot.virxact.com")
+    ):
         return None
     return value
 

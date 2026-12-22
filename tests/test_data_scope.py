@@ -14,8 +14,8 @@ class DataScopeTests(TestCase):
                 evidence = Evidence()
                 for number, source in enumerate(case["sources"], 1):
                     evidence.add(f"https://example.org/{number}", "原网页", source)
-                rows = [dict(zip(("group", "value", "unit", "period", "basis", "definition", "evidence"), row))
-                        for row in case["rows"]]
+                fields = ("group", "value", "unit", "period", "basis", "definition", "evidence")
+                rows = [dict(zip(fields, row, strict=True)) for row in case["rows"]]
                 markdown = f"# 月报\n\n```scope-check\n{json.dumps(rows, ensure_ascii=False)}\n```\n"
                 report = check_report_scope(markdown, evidence)
                 for text in case["expected"]:

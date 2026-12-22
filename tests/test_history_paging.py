@@ -1,5 +1,5 @@
-import sqlite3
 import random
+import sqlite3
 import string
 from contextlib import closing
 from pathlib import Path
@@ -92,7 +92,9 @@ class HistoryPagingTests(TestCase):
             other = client.get("/api/history", params={"limit": 1, "offset": 1}).json()["conversations"]
             self.assertEqual([item["id"] for item in other], ["b"])
             self.assertEqual(client.get("/api/tasks/three").json()["markdown"], body)
-            response = client.get("/api/history", params={"include_markdown": True}, headers={"Accept-Encoding": "gzip"})
+            response = client.get(
+                "/api/history", params={"include_markdown": True}, headers={"Accept-Encoding": "gzip"},
+            )
             self.assertEqual(len(response.json()["conversations"]), 2)
             self.assertEqual(response.headers["Content-Encoding"], "gzip")
             self.assertLess(int(response.headers["Content-Length"]), len(response.content) // 10)
@@ -113,7 +115,8 @@ class HistoryPagingTests(TestCase):
         with TestClient(make_app(folder), headers=AUTH_HEADERS) as client:
             first = client.get("/api/history", headers={"Accept-Encoding": "gzip"})
             page = first.json()
-            self.assertEqual([item["id"] for item in page["conversations"]], [f"session-{i}" for i in range(99, 79, -1)])
+            expected = [f"session-{i}" for i in range(99, 79, -1)]
+            self.assertEqual([item["id"] for item in page["conversations"]], expected)
             self.assertEqual(page["next_offset"], 20)
             self.assertEqual(first.headers["Content-Encoding"], "gzip")
             self.assertLess(int(first.headers["Content-Length"]), 60_000)

@@ -6,7 +6,6 @@ from fastapi.responses import JSONResponse
 
 from ..services.daily import DailyArchive, DailyStore
 
-
 LOG = logging.getLogger(__name__)
 
 

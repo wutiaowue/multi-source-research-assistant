@@ -48,7 +48,10 @@ async def read_workbook(path: Path, *, cite_rows: bool = False) -> str:
                 marker = cite_attachment(path, sheet=sheet, row=row, excerpt=excerpt)
                 output.writerow([f"第 {row} 行 {marker}", *cells])
             preview = raw.getvalue()
-        sections.append(f"工作表 {sheet}，共 {length} 行。以下为前 {WORKBOOK_PREVIEW_ROWS} 行和统计摘要。\n{preview}\n{summary}")
+        sections.append(
+            f"工作表 {sheet}，共 {length} 行。以下为前 {WORKBOOK_PREVIEW_ROWS} 行和统计摘要。\n"
+            f"{preview}\n{summary}",
+        )
     return "\n\n".join(sections)
 
 
@@ -74,7 +77,9 @@ def _read_workbook(path: Path, cite_rows: bool):
                     if not any(value is not None for value in values):
                         continue
                     cells = [str(value)[:240] if value is not None else "" for value in values]
-                    excerpt = "，".join(f"{header}：{cell}" for header, cell in zip(headers, cells) if cell)
+                    excerpt = "，".join(
+                        f"{header}：{cell}" for header, cell in zip(headers, cells, strict=False) if cell
+                    )
                     rows.append((row, cells, excerpt))
             sections.append((sheet, len(frame), preview, summary, rows))
     return sections

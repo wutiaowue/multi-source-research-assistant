@@ -8,7 +8,6 @@ from pathlib import Path
 from .config import ROOT
 from .services.daily import DailyStore, client, refresh
 
-
 LOG = logging.getLogger(__name__)
 DAY = timedelta(days=1)
 
