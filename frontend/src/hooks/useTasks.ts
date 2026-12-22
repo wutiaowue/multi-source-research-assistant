@@ -14,7 +14,7 @@ export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdat
     let finished = false
 
     function receive(next: ResearchTask) {
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted || finished) return
       finished = !active(next)
       onUpdate(next)
     }

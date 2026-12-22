@@ -13,7 +13,11 @@ function formatTime(value: string | null) {
   return Number.isNaN(date.getTime()) ? null : shanghaiTime.format(date)
 }
 
-export function DailyNews() {
+function failedMessage(data: DailyNewsResponse) {
+  return data.issue ? '最近一次抓取失败，已保留上次成功的数据。' : '最近一次抓取失败，暂无已保存的日报。'
+}
+
+export function DailyNews({ onFetchFailed }: { onFetchFailed: (message: string) => void }) {
   const title = useRef<HTMLHeadingElement>(null)
   const titleId = useId()
   const [date, setDate] = useState('')
@@ -32,7 +36,11 @@ export function DailyNews() {
     setLoading(true)
     setError('')
     request<DailyNewsResponse>(path, { signal: controller.signal })
-      .then((next) => { if (!controller.signal.aborted) setData(next) })
+      .then((next) => {
+        if (controller.signal.aborted) return
+        setData(next)
+        if (next.fetch_failed) onFetchFailed(failedMessage(next))
+      })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) {
           setError(reason instanceof Error ? reason.message : '暂时无法读取日报。')
@@ -40,7 +48,7 @@ export function DailyNews() {
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [date, reload])
+  }, [date, reload, onFetchFailed])
 
   const issue = data?.issue
   const headline = issue?.items.find((item) => item.title === issue.lead_title)
@@ -77,9 +85,7 @@ export function DailyNews() {
             </div>
           ) : (
             <>
-              {data?.fetch_failed && <p className="daily-state daily-warning" role="status">
-                {issue ? '最近一次抓取失败，已保留上次成功的数据。' : '最近一次抓取失败，暂无已保存的日报。'}
-              </p>}
+              {data?.fetch_failed && <p className="daily-state daily-warning">{failedMessage(data)}</p>}
               {!headline && issue?.lead_title && <section className="daily-lead" aria-label="日报导读">
                 <div className="daily-item-meta">本期导读</div>
                 <h2>{issue.lead_title}</h2>

@@ -24,7 +24,9 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { t
             Token · 输入 {task.usage.input_tokens.toLocaleString('zh-CN')}，输出 {task.usage.output_tokens.toLocaleString('zh-CN')}
           </small>}
           <button type="button" className="report-link" onClick={() => onPreview(task)}>查看研报 <span aria-hidden>↗</span></button>
-        </> : <p className="notice" role="status">{task.events.at(-1)?.message || statusText[task.state]}</p>}
+        </> : <p className="notice" role={task.state === 'failed' ? undefined : 'status'}>
+          {task.events.at(-1)?.message || statusText[task.state]}
+        </p>}
         {task.events.length > 1 && <details className="steps">
           <summary>执行进度 <span>{task.events.length} 条</span></summary>
           <ol>{task.events.map((event, index) => <li key={index}>{event.message}</li>)}</ol>

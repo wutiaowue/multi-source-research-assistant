@@ -6,13 +6,17 @@ import { ReportPreview } from './components/ReportPreview'
 import { RobotAvatar } from './components/RobotAvatar'
 import { Sidebar } from './components/Sidebar'
 import { ThemeToggle } from './components/ThemeToggle'
+import { Toast } from './components/Toast'
 import { useActiveQueue } from './hooks/useActiveQueue'
 import { useHealth } from './hooks/useHealth'
 import { TaskConnection, useTasks } from './hooks/useTasks'
 import { useTheme } from './hooks/useTheme'
+import { useToasts } from './hooks/useToasts'
 import { cancelTask, demoMode } from './lib/api'
 import { active } from './lib/history'
 import type { Draft, DraftFile, ResearchTask, Turn } from './types'
+
+const disconnectMessage = '与后端连接中断，正在重连…'
 
 const DailyNews = lazy(() => import('./components/DailyNews').then(({ DailyNews }) => ({ default: DailyNews })))
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(({ CommandPalette }) => ({ default: CommandPalette })))
@@ -23,6 +27,8 @@ export function App() {
   const { dark, toggleTheme } = useTheme()
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
   const { status, availability, sources, refreshSources, queueSignal } = useHealth()
+  const { items: notifications, notify, dismiss } = useToasts()
+  const previousStatus = useRef(status)
   const {
     history, historyStatus, storageError, error, turns, task,
     canLoadMore, loadingMore, loadMoreHistory, pendingConversation, detailError,
@@ -56,6 +62,27 @@ export function App() {
     setDailyOpen(!dailyOpen)
     if (dailyOpen) requestAnimationFrame(() => chatPanel.current?.focus({ preventScroll: true }))
   }
+
+  useEffect(() => {
+    const previous = previousStatus.current
+    previousStatus.current = status
+    if (previous === status) return
+    if (status === 'offline') notify({ key: 'health:offline', message: disconnectMessage, urgent: true })
+    if (previous === 'offline' && status === 'online') notify({ key: 'health:online', message: '后端连接已恢复' })
+  }, [notify, status])
+
+  const reportTaskUpdate = useCallback((next: ResearchTask) => {
+    updateTask(next)
+    if (next.state === 'completed' || next.state === 'failed') {
+      const urgent = next.state === 'failed'
+      const message = urgent ? next.events.at(-1)?.message || '研报任务失败' : '研报已生成'
+      notify({ key: `task:${next.id}:${next.state}`, message, urgent, sessionId: next.session_id })
+    }
+  }, [notify, updateTask])
+
+  const reportDailyFailure = useCallback((message: string) => {
+    notify({ key: 'daily:fetch-failed', message, urgent: true })
+  }, [notify])
 
   useEffect(() => {
     function openCommands(event: KeyboardEvent) {
@@ -94,7 +121,7 @@ export function App() {
   return (
     <>
       <a className="skip-link" href="#question">跳到输入框</a>
-      {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={updateTask} />)}
+      {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={reportTaskUpdate} />)}
       <header className="masthead">
         <div className="brand"><RobotAvatar /> 多源研报助手</div>
         <span className="connection">
@@ -108,7 +135,7 @@ export function App() {
         </button>
         <ThemeToggle ref={themeButton} dark={dark} onClick={toggleTheme} />
       </header>
-      {status === 'offline' && <div className="connection-banner" role="status">与后端连接中断，正在重连…</div>}
+      {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
           canLoadMore={canLoadMore} loadingMore={loadingMore} onLoadMore={() => void loadMoreHistory()}
@@ -132,7 +159,7 @@ export function App() {
         </section>
         <ReportPreview ref={reportPanel} report={report} />
         {dailyOpen && <Suspense fallback={<section className="daily-page" role="status">正在加载 AI 日报…</section>}>
-          <DailyNews />
+          <DailyNews onFetchFailed={reportDailyFailure} />
         </Suspense>}
       </main>
       {(workbenchPanel === 'commands' || workbenchPanel === 'templates') && <Suspense fallback={null}>
@@ -158,6 +185,11 @@ export function App() {
       {workbenchPanel === 'sources' && <Suspense fallback={null}>
         <SourceStatusPanel sources={sources} onRefresh={refreshSources} onClose={() => setWorkbenchPanel(undefined)} />
       </Suspense>}
+      <Toast items={notifications} onDismiss={dismiss} onOpenConversation={(id) => {
+        setDailyOpen(false)
+        if (id !== history.selected) selectConversation(id)
+        requestAnimationFrame(() => chatPanel.current?.focus())
+      }} />
     </>
   )
 }
