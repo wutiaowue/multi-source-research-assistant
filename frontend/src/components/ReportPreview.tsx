@@ -23,6 +23,7 @@ function ReportCitation({ href, label, name, excerpt }: { href?: string; label: 
 
 export const ReportPreview = memo(function ReportPreview({ report, ref }: Props) {
   const body = useRef<HTMLDivElement>(null)
+  const showPrint = demoMode || !report?.files.some((file) => file.endsWith('.pdf'))
   return (
     <aside className="report" aria-labelledby="report-title" ref={ref}>
       <div className="report-header">
@@ -32,7 +33,7 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
             download="样例研报.md">Markdown ↓</a>
             : report.files.map((file) => <a href={`/api/tasks/${report.id}/files/${file}?session_id=${report.session_id}`} key={file}>
             {file.endsWith('.pdf') ? 'PDF ↓' : 'Markdown ↓'}</a>)}
-          <button type="button" onClick={() => window.print()}>另存为 PDF</button>
+          {showPrint && <button type="button" onClick={() => window.print()}>另存为 PDF</button>}
         </nav>}
       </div>
       {report ? <Fragment key={report.id}>
