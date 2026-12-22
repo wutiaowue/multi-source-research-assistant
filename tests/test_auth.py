@@ -51,3 +51,10 @@ class AuthTests(TestCase):
         response = self.client.get("/api/history", headers={**headers, "Origin": str(self.client.base_url)})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+
+    def test_progress_socket_validates_browser_origin(self):
+        headers = {"X-App-Token": "test-token", "Origin": "https://other.invalid"}
+        with self.assertRaises(WebSocketDisconnect) as rejected:
+            with self.client.websocket_connect("/ws/task", headers=headers):
+                self.fail("Accepted an untrusted Origin")
+        self.assertEqual(rejected.exception.code, 1008)

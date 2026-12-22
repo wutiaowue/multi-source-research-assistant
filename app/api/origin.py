@@ -11,10 +11,14 @@ def same_origin(connection: HTTPConnection) -> bool:
     return connection.headers.get("origin") == f"{scheme}://{host}"
 
 
+def valid_origin(connection: HTTPConnection) -> bool:
+    return "origin" not in connection.headers or same_origin(connection)
+
+
 def install_origin_policy(app: FastAPI, hosts: tuple[str, ...]):
     @app.middleware("http")
     async def check_origin(request: Request, call_next):
-        if "origin" in request.headers and not same_origin(request):
+        if not valid_origin(request):
             response = JSONResponse({"detail": "跨站请求"}, status_code=403)
         else:
             response = await call_next(request)

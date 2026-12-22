@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from ..documents.attachments import ATTACHMENT_TYPES
 from ..services.state import FINAL_STATES, ResearchTask, Session
 from ..services.tasks import TaskService
+from .origin import valid_origin
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_FILES = 8
@@ -134,6 +135,9 @@ def task_router(service: TaskService):
 
     @router.websocket("/ws/{task_id}")
     async def progress(websocket: WebSocket, task_id: str):
+        if not valid_origin(websocket):
+            await websocket.close(code=1008)
+            return
         await websocket.accept()
         task = tasks.get(task_id)
         if task is None:

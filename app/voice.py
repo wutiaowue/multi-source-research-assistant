@@ -12,6 +12,7 @@ from urllib.request import urlopen
 
 from fastapi import WebSocket, WebSocketDisconnect
 
+from .api.origin import valid_origin
 from .config import ROOT
 
 logger = logging.getLogger(__name__)
@@ -68,9 +69,7 @@ def decode(engine, stream, audio: bytes | None) -> str:
 
 
 async def transcribe_voice(websocket: WebSocket):
-    origin = websocket.headers.get("origin")
-    host = websocket.headers.get("host")
-    if origin and origin not in {f"http://{host}", f"https://{host}"}:
+    if not valid_origin(websocket):
         await websocket.close(code=1008)
         return
 
