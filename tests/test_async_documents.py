@@ -1,0 +1,47 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import get_ident
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
+
+from app.config import Settings
+from app.evidence import Evidence
+from app.services.context import task_context
+from app.services.reports import deliver_report
+from app.services.state import ResearchTask, Session
+from app.tools.attachments import attachment_tool
+
+
+class AsyncDocumentTests(IsolatedAsyncioTestCase):
+    async def test_workbook_parser_runs_off_loop(self):
+        loop_thread = get_ident()
+
+        def workbook(*args, **kwargs):
+            parse_threads.append(get_ident())
+            raise ValueError("invalid workbook")
+
+        parse_threads = []
+        tool = attachment_tool(Settings.load())
+        session = Session("session", files={"sheet.xlsx": Path("sheet.xlsx")})
+        with task_context(ResearchTask("task", session.id), session):
+            with patch("app.documents.attachments.pd.ExcelFile", side_effect=workbook):
+                self.assertIn("附件读取失败", await tool.ainvoke({"filename": "sheet.xlsx"}))
+        self.assertEqual(len(parse_threads), 1)
+        self.assertNotEqual(parse_threads[0], loop_thread)
+
+    async def test_scope_analysis_runs_off_loop(self):
+        loop_thread = get_ident()
+        parse_threads = []
+
+        def check(markdown, evidence):
+            parse_threads.append(get_ident())
+            return markdown
+
+        with TemporaryDirectory() as directory:
+            with patch("app.services.reports.check_report_scope", side_effect=check):
+                with patch("app.services.reports.write_report_pdf"):
+                    task = ResearchTask("task", "session")
+                    await deliver_report(task, "报告", Evidence(), "", Path(directory))
+        self.assertEqual(task.state, "completed")
+        self.assertEqual(len(parse_threads), 1)
+        self.assertNotEqual(parse_threads[0], loop_thread)

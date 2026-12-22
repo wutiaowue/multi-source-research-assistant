@@ -1,7 +1,9 @@
+import asyncio
 import csv
 import io
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import pandas as pd
 from openpyxl import load_workbook
@@ -12,18 +14,39 @@ from .mineru_cloud import parse_document
 ATTACHMENT_TYPES = {".pdf", ".doc", ".docx", ".xlsx", ".md", ".txt"}
 
 
+def write_attachment_cache(path: Path, content: str):
+    with TemporaryDirectory(dir=path.parent) as directory:
+        temporary = Path(directory) / path.name
+        temporary.write_text(content, encoding="utf-8")
+        temporary.replace(path)
+
+
 async def read_attachment(path: Path, structured_path: Path, *, filename: str, mineru_token: str) -> str:
     suffix = path.suffix.lower()
     if suffix in {".pdf", ".doc", ".docx"}:
         markdown, structure = await parse_document(path, filename, mineru_token)
-        structured_path.write_text(structure, encoding="utf-8")
+        await asyncio.to_thread(write_attachment_cache, structured_path, structure)
         return markdown
     if suffix == ".xlsx":
-        return read_workbook(path)
-    return path.read_text(encoding="utf-8-sig")
+        return await read_workbook(path)
+    return await asyncio.to_thread(path.read_text, encoding="utf-8-sig")
 
 
-def read_workbook(path: Path, *, cite_rows: bool = False) -> str:
+async def read_workbook(path: Path, *, cite_rows: bool = False) -> str:
+    sections = []
+    for sheet, length, preview, summary, rows in await asyncio.to_thread(_read_workbook, path, cite_rows):
+        if cite_rows:
+            raw = io.StringIO()
+            output = csv.writer(raw, lineterminator="\n")
+            for row, cells, excerpt in rows:
+                marker = cite_attachment(path, sheet=sheet, row=row, excerpt=excerpt)
+                output.writerow([f"第 {row} 行 {marker}", *cells])
+            preview = raw.getvalue()
+        sections.append(f"工作表 {sheet}，共 {length} 行。以下为前 20 行和统计摘要。\n{preview}\n{summary}")
+    return "\n\n".join(sections)
+
+
+def _read_workbook(path: Path, cite_rows: bool):
     sections = []
     with pd.ExcelFile(path, engine="openpyxl") as workbook:
         for sheet in workbook.sheet_names[:12]:
@@ -31,10 +54,9 @@ def read_workbook(path: Path, *, cite_rows: bool = False) -> str:
             if len(frame) > 10000:
                 raise ValueError("Excel 每个工作表最多支持 10000 行")
             summary = frame.describe(include="all").fillna("").to_csv() if not frame.empty else ""
-            preview = frame.head(20).to_csv(index=False)
+            preview = "" if cite_rows else frame.head(20).to_csv(index=False)
+            rows = []
             if cite_rows:
-                raw = io.StringIO()
-                output = csv.writer(raw, lineterminator="\n")
                 headers = [str(name)[:240] for name in frame.columns[:40]]
                 for row, values in enumerate(
                     workbook.book[sheet].iter_rows(min_row=1, max_row=21, max_col=min(frame.shape[1], 40), values_only=True),
@@ -44,25 +66,29 @@ def read_workbook(path: Path, *, cite_rows: bool = False) -> str:
                         continue
                     cells = [str(value)[:240] if value is not None else "" for value in values]
                     excerpt = "，".join(f"{header}：{cell}" for header, cell in zip(headers, cells) if cell)
-                    marker = cite_attachment(path, sheet=sheet, row=row, excerpt=excerpt)
-                    output.writerow([f"第 {row} 行 {marker}", *cells])
-                preview = raw.getvalue()
-            sections.append(
-                f"工作表 {sheet}，共 {len(frame)} 行。以下为前 20 行和统计摘要。\n{preview}\n{summary}"
-            )
-    return "\n\n".join(sections)
+                    rows.append((row, cells, excerpt))
+            sections.append((sheet, len(frame), preview, summary, rows))
+    return sections
 
 
-def pdf_page_evidence(path: Path, structured_path: Path) -> str:
+async def pdf_page_evidence(path: Path, structured_path: Path) -> str:
+    excerpts = []
+    for page, excerpt in await asyncio.to_thread(_pdf_excerpts, structured_path):
+        marker = cite_attachment(path, page=page, excerpt=excerpt)
+        excerpts.append(f"{marker} 第 {page} 页：{excerpt}")
+    return "\n".join(excerpts)
+
+
+def _pdf_excerpts(structured_path: Path) -> list[tuple[int, str]]:
     if not structured_path.is_file():
-        return ""
+        return []
     pages: dict[int, list[str]] = {}
     try:
         blocks = json.loads(structured_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return ""
+        return []
     if not isinstance(blocks, list):
-        return ""
+        return []
     for block in blocks:
         if not isinstance(block, dict):
             continue
@@ -77,10 +103,9 @@ def pdf_page_evidence(path: Path, structured_path: Path) -> str:
         excerpt = " ".join(items)[:1400]
         if len(excerpt) + 60 > remaining:
             break
-        marker = cite_attachment(path, page=page, excerpt=excerpt)
-        excerpts.append(f"{marker} 第 {page} 页：{excerpt}")
+        excerpts.append((page, excerpt))
         remaining -= len(excerpt) + 60
-    return "\n".join(excerpts)
+    return excerpts
 
 
 def workbook_rows(path: Path, sheet: str, row: int) -> list[tuple]:

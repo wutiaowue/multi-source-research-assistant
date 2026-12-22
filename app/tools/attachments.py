@@ -1,9 +1,10 @@
+import asyncio
 import logging
 
 from langchain_core.tools import tool
 
 from ..config import Settings
-from ..documents.attachments import pdf_page_evidence, read_attachment, read_workbook
+from ..documents.attachments import pdf_page_evidence, read_attachment, read_workbook, write_attachment_cache
 from ..documents.mineru_cloud import MinerUCloudError
 from ..evidence import current_evidence
 from ..services.context import attachments, evidence_gap
@@ -22,16 +23,16 @@ def attachment_tool(settings: Settings):
             structured = path.with_name(f"{path.name}.structure.json")
             cached = path.with_name(f"{path.name}.text.md")
             if path.suffix == ".xlsx":
-                text = read_workbook(path, cite_rows=True)
+                text = await read_workbook(path, cite_rows=True)
             elif cached.exists():
-                text = cached.read_text(encoding="utf-8")
+                text = await asyncio.to_thread(cached.read_text, encoding="utf-8")
             else:
                 text = await read_attachment(
                     path, structured, filename=filename, mineru_token=settings.mineru_token,
                 )
-                cached.write_text(text, encoding="utf-8")
+                await asyncio.to_thread(write_attachment_cache, cached, text)
             if path.suffix == ".pdf":
-                excerpts = pdf_page_evidence(path, structured)
+                excerpts = await pdf_page_evidence(path, structured)
                 if excerpts:
                     text = f"可引用的 PDF 页码及摘录：\n{excerpts}\n\n原始解析正文：\n{text}"
             elif path.suffix in {".md", ".txt", ".doc", ".docx"} and text.strip():
