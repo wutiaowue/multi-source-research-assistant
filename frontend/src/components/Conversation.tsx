@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
+import { RobotAvatar } from './RobotAvatar'
 import { UserMessage } from './UserMessage'
 import { active, statusText } from '../lib/history'
 import { reportSummary } from '../lib/report-format'
@@ -9,7 +10,7 @@ function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: 
   const summary = task.state === 'completed' ? reportSummary(task.markdown) : ''
   return (
     <div className="message assistant-message">
-      <span className="mark assistant-mark" aria-hidden>◈</span>
+      <RobotAvatar className="assistant-mark" />
       <div className="assistant-copy">
         <span className="message-name">多源研报助手</span>
         {active(task) ? <div className="progress-box" role="status">
@@ -51,7 +52,7 @@ export function Conversation({ turns, pending, onPreview, onEdit, onRecall }: Pr
   return (
     <div className="thread" ref={thread}>
       {turns.length === 0 ? <div className="welcome">
-        <span className="mark welcome-mark" aria-label="多源研报助手标志" role="img">◈</span>
+        <RobotAvatar className="welcome-mark" alt="多源研报助手机器人标志" />
         <h1>我们要研究什么？</h1>
       </div> : <div className="turns">
         {turns.map((turn) => <article className="turn" key={turn.task.id}>

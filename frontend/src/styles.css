@@ -38,7 +38,7 @@
     --bubble: #1e392f;
     --alert: #ffca88;
   }
-  :root[data-theme="dark"] .mark { color: #c4f3de; background: #205542; }
+  :root[data-theme="dark"] .mark { background: #205542; }
   :root[data-theme="dark"] .connected, :root[data-theme="dark"] .busy-dot { background: #67cca3; }
   :root[data-theme="dark"] .composer { border-color: var(--control); }
   :root[data-theme="dark"] .composer:focus-within { border-color: var(--accent); }
@@ -64,7 +64,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   height: 64px; padding: 0 28px; border-bottom: 1px solid var(--line); background: var(--paper);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 720; font-size: 15px; white-space: nowrap; }
-.mark { display: grid; place-items: center; width: 29px; aspect-ratio: 1; flex: none; border-radius: 6px; background: var(--accent); color: white; }
+.mark { display: block; width: 29px; height: auto; aspect-ratio: 1; flex: none; border-radius: 6px; background: var(--accent); }
 .connection { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; margin-right: 20px; color: var(--muted); font-size: 12px; }
 :root[data-revealing] .ant-btn { transition: none; }
 .dot, .busy-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #a76b35; flex: none; }
@@ -78,7 +78,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .chat { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--paper); }
 .thread { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .welcome { min-height: 100%; display: grid; place-content: center; justify-items: center; gap: 20px; padding: 40px 22px; text-align: center; }
-.welcome-mark { width: 63px; font-size: 31px; border-radius: 15px; }
+.welcome-mark { width: 63px; border-radius: 15px; }
 .welcome h1 { margin: 0; color: var(--ink); font-weight: 700; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.035em; }
 .turns { display: grid; gap: 30px; max-width: 880px; margin-inline: auto; padding: 32px clamp(16px, 3.2vw, 54px); }
 .turn { display: grid; gap: 22px; min-width: 0; }
@@ -104,7 +104,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .message-actions button { width: 36px; height: 36px; }
 }
 .assistant-message { align-items: flex-start; }
-.assistant-mark { width: 27px; font-size: 14px; }
+.assistant-mark { width: 27px; }
 .assistant-copy { min-width: 0; width: min(100%, 650px); }
 .chat-markdown { margin-top: 6px; color: var(--ink); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
 .chat-markdown p { margin: 0 0 8px; }

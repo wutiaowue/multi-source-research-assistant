@@ -5,6 +5,7 @@ import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
 import { DailyNews } from './components/DailyNews'
 import { ReportPreview } from './components/ReportPreview'
+import { RobotAvatar } from './components/RobotAvatar'
 import { Sidebar } from './components/Sidebar'
 import { ThemeToggle } from './components/ThemeToggle'
 import { TaskConnection, useTasks } from './hooks/useTasks'
@@ -77,7 +78,7 @@ export function App() {
         .filter((turn) => active(turn.task))
         .map(({ task }) => <TaskConnection key={task.id} task={task} onUpdate={updateTask} />))}
       <header className="masthead">
-        <div className="brand"><span className="mark" aria-hidden>◈</span> 多源研报助手</div>
+        <div className="brand"><RobotAvatar /> 多源研报助手</div>
         <span className="connection" role="status">
           <span className={availability ? 'connected dot' : 'dot'} aria-hidden />
           {demoMode ? '在线演示 · 样例数据' : availability ? '后端已连接' : '等待后端'}
