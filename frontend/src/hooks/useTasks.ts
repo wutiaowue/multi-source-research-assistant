@@ -103,7 +103,7 @@ export function useTasks() {
 
   useEffect(() => {
     const controller = new AbortController()
-    request<{ services: Availability }>('/api/health', { signal: controller.signal })
+    request<{ services: Availability }>('/api/health?detail=1', { signal: controller.signal })
       .then(({ services }) => setAvailability(services))
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '无法连接后端')

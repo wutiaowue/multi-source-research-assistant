@@ -225,7 +225,7 @@ def mineru_test_transport():
 def run_api():
     data_dir = TEST_ROOT / f"history-{uuid4().hex}"
     with TestClient(make_app(data_dir), headers=AUTH_HEADERS) as client:
-        assert client.get("/api/health").json()["services"]["deepseek"]
+        assert client.get("/api/health?detail=1").json()["services"]["deepseek"]
         assert client.post("/api/tasks", data={"question": "  "}).status_code == 422
         response = client.post(
             "/api/tasks", data={"question": "生成 2026 年 10 月国内零售销量持久化测试研报"},

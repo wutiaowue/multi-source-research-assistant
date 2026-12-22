@@ -25,9 +25,7 @@ class WorkspaceAuth:
         kind = scope["type"]
         path = scope.get("path")
         if kind not in {"http", "websocket"} or (
-            kind == "http" and (path == "/api/health" or (
-                path == "/api/session" and scope["method"] == "POST"
-            ))
+            kind == "http" and path == "/api/session" and scope["method"] == "POST"
         ):
             await self.app(scope, receive, send)
             return
@@ -39,12 +37,15 @@ class WorkspaceAuth:
         if self.token and (hmac.compare_digest(header.encode(), self.token) or (
             cookie_allowed and hmac.compare_digest(cookie.encode(), self.session_key)
         )):
+            scope.setdefault("state", {})["workspace_authenticated"] = True
             async def send_private(message):
                 if message["type"] == "http.response.start":
                     MutableHeaders(scope=message)["Cache-Control"] = "private, no-store"
                 await send(message)
 
             await self.app(scope, receive, send_private if kind == "http" else send)
+        elif kind == "http" and path == "/api/health":
+            await self.app(scope, receive, send)
         elif kind == "websocket":
             await send({"type": "websocket.close", "code": 1008})
         else:

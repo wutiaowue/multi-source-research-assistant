@@ -118,7 +118,7 @@ export function demoRequest(path: string, options?: RequestInit): Response {
     }
     return Response.json(daily)
   }
-  if (path === '/api/health') {
+  if (route === '/api/health') {
     return Response.json({ services: { deepseek: true, web: true, database: true, knowledge: true } })
   }
   if (path === '/api/tasks' && options?.body instanceof FormData) return startTask(options.body)

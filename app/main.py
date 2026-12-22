@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
@@ -29,6 +30,8 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
 
     @asynccontextmanager
     async def lifespan(_app):
+        for name in ("httpx", "httpx2", "httpcore"):
+            logging.getLogger(name).setLevel(logging.WARNING)
         service.stopping = False
         service.history.start()
         daily.start()

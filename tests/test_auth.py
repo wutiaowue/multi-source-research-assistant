@@ -18,7 +18,10 @@ class AuthTests(TestCase):
         self.client = self.enterContext(TestClient(app))
 
     def test_health_public_and_workspace_private(self):
-        self.assertEqual(self.client.get("/api/health").status_code, 200)
+        self.assertEqual(self.client.get("/api/health").json(), {"status": "ok"})
+        self.assertEqual(self.client.get("/api/health?detail=1").json(), {"status": "ok"})
+        private_health = self.client.get("/api/health?detail=1", headers={"X-App-Token": "test-token"})
+        self.assertIn("services", private_health.json())
         for path in ("/api/history", "/api/daily", "/api/tasks/id", "/api/evidence/s/t/test.xlsx"):
             self.assertEqual(self.client.get(path).status_code, 401, path)
         self.assertEqual(self.client.post("/api/tasks", data={"question": "test"}).status_code, 401)
