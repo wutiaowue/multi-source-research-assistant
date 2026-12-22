@@ -127,7 +127,8 @@ export function App() {
               onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />}
           <Composer key={draftKey} ref={composer} draft={draft} autoFocus={draftKey > 0} task={task} availability={availability}
             submitting={submitting || pendingConversation} cancelling={cancelling} error={error}
-            onSubmit={send} onCancel={cancel} onOpenTemplates={() => setWorkbenchPanel('templates')} />
+            onSubmit={send} onCancel={cancel} onOpenTemplates={() => setWorkbenchPanel('templates')}
+            attachmentHistory={demoMode || currentConversation?.fromServer ? turns : undefined} />
         </section>
         <ReportPreview ref={reportPanel} report={report} />
         {dailyOpen && <Suspense fallback={<section className="daily-page" role="status">正在加载 AI 日报…</section>}>

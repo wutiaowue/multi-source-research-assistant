@@ -31,14 +31,17 @@ export function cancelTask(id: string) {
 
 export function submitTask(question: string, files: DraftFile[], sessionId?: string, editId?: string) {
   const body = new FormData()
+  const references: { task_id: string; name: string }[] = []
   body.append('question', question)
   for (const file of files) {
     if (file instanceof File) body.append('files', file)
+    else if ('sourceTaskId' in file) references.push({ task_id: file.sourceTaskId, name: file.name })
     else {
       body.set('restore_task_id', file.restoredFrom)
       body.append('retained_files', file.name)
     }
   }
+  if (references.length) body.set('reuse_files', JSON.stringify(references))
   if (sessionId) body.append('session_id', sessionId)
   if (editId) body.append('edit_task_id', editId)
   return request<ResearchTask & { replaced_id?: string }>('/api/tasks', { method: 'POST', body })

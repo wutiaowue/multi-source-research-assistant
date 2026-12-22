@@ -1,10 +1,12 @@
 import asyncio
+import json
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
 from unittest import TestCase
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
@@ -120,6 +122,58 @@ class MessageActionTests(TestCase):
         self.assertEqual(self.history(), [])
         self.complete(self.submit("再次发送", restore_task_id=first["id"], retained_files=["记录.txt"]))
         self.assertIn("记录.txt", self.observed["再次发送"][1])
+
+    def test_history_attachment_reuse_preserves_the_selected_version_and_edits(self):
+        first = self.complete(self.submit("第一版", attachment="原附件"))
+        sid = first["session_id"]
+        self.complete(self.submit("第二版", sid, attachment="新版附件"))
+        reference = json.dumps([{"task_id": first["id"], "name": "记录.txt"}])
+        with self.browser() as restarted:
+            self.client = restarted
+            reused = self.complete(self.submit("复用旧版", sid, reuse_files=reference))
+            self.assertEqual(self.observed["复用旧版"][1]["记录.txt"].read_text(encoding="utf8"), "原附件")
+            self.assertEqual(self.history()[0]["turns"][-1]["attachments"], ["记录.txt"])
+            self.complete(self.submit("编辑复用", sid, edit_task_id=reused["id"]))
+            self.assertEqual(self.observed["编辑复用"][1]["记录.txt"].read_text(encoding="utf8"), "原附件")
+
+    def test_history_attachment_reuse_requires_a_stored_file_from_the_target_session(self):
+        first = self.complete(self.submit("来源", attachment="原附件"))
+        other = self.complete(self.submit("另一会话"))
+        sid = first["session_id"]
+        reference = {"task_id": first["id"], "name": "记录.txt"}
+        for target, name, status in (
+            (other["session_id"], "记录.txt", 409), (sid, "没有的附件.txt", 409), (None, "记录.txt", 422),
+        ):
+            with self.subTest(target=target, name=name):
+                data = {"question": "不应发送", "reuse_files": json.dumps([{**reference, "name": name}])}
+                if target:
+                    data["session_id"] = target
+                self.assertEqual(self.client.post("/api/tasks", data=data).status_code, status)
+        (self.folder / sid / "uploads" / first["id"] / "0.txt").unlink()
+        response = self.client.post("/api/tasks", data={
+            "question": "文件已移除", "session_id": sid, "reuse_files": json.dumps([reference]),
+        })
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(sum(len(item["turns"]) for item in self.history()), 2)
+
+    def test_history_attachment_reuse_can_mix_with_uploads_and_respects_quota(self):
+        first = self.complete(self.submit("来源", attachment="abcd"))
+        sid = first["session_id"]
+        data = {"question": "混合附件", "session_id": sid, "reuse_files": json.dumps([
+            {"task_id": first["id"], "name": "记录.txt"},
+        ])}
+        file = {"files": ("补充.md", b"new")}
+        with patch("app.api.tasks.MAX_SESSION_UPLOAD_BYTES", 7):
+            rejected = self.client.post("/api/tasks", data=data, files=file)
+            self.assertEqual(rejected.status_code, 413)
+        self.assertEqual([item.name for item in (self.folder / sid / "uploads").iterdir()], [first["id"]])
+        self.assertEqual(len(self.history()[0]["turns"]), 1)
+        accepted = self.client.post("/api/tasks", data=data, files=file)
+        self.assertEqual(accepted.status_code, 202, accepted.text)
+        self.complete(accepted.json())
+        files = self.observed["混合附件"][1]
+        self.assertEqual(files["记录.txt"].read_bytes(), b"abcd")
+        self.assertEqual(files["补充.md"].read_bytes(), b"new")
 
     def test_edit_cannot_interrupt_a_different_turn_or_session(self):
         other = self.complete(self.submit("另一会话"))

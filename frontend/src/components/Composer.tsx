@@ -1,12 +1,14 @@
-import { useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react'
+import { lazy, Suspense, useImperativeHandle, useRef, useState, type FormEvent, type Ref } from 'react'
 import { useVoiceInput } from '../hooks/use-voice-input'
 import { QUESTION_MAX_CHARS } from '../limits'
 import { demoMode } from '../lib/api'
 import { active } from '../lib/history'
-import type { Availability, Draft, DraftFile, ResearchTask } from '../types'
+import type { Availability, Draft, DraftFile, HistoricalAttachment, ResearchTask, Turn } from '../types'
 import { HistoryIcon } from './ConversationMenu'
 
 export type ComposerHandle = { applyTemplate: (question: string) => void }
+
+const AttachmentLibrary = lazy(() => import('./AttachmentLibrary').then(({ AttachmentLibrary }) => ({ default: AttachmentLibrary })))
 
 type Props = {
   ref?: Ref<ComposerHandle>
@@ -20,20 +22,23 @@ type Props = {
   onSubmit: (question: string, files: DraftFile[]) => Promise<boolean>
   onCancel: () => void
   onOpenTemplates: () => void
+  attachmentHistory?: Turn[]
 }
 
 export function Composer({
-  ref, task, draft, availability, autoFocus, submitting, cancelling, error, onSubmit, onCancel, onOpenTemplates,
+  ref, task, draft, availability, autoFocus, submitting, cancelling, error, onSubmit, onCancel, onOpenTemplates, attachmentHistory,
 }: Props) {
   const [question, setQuestion] = useState(draft?.question ?? '')
   const voice = useVoiceInput(setQuestion, QUESTION_MAX_CHARS, demoMode)
   const [files, setFiles] = useState<DraftFile[]>(draft?.files ?? [])
+  const [libraryOpen, setLibraryOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
   const running = active(task)
   const busy = submitting || running || cancelling
   const canSend = !voice.active && !!question.trim() && !busy && availability?.deepseek
   const sendLabel = task ? '提交追问' : '发送问题'
+  const hasHistoryAttachments = attachmentHistory?.some((turn) => !active(turn.task) && turn.attachments.length > 0)
   const voiceStatus = {
     idle: '',
     starting: '正在连接麦克风…',
@@ -63,6 +68,17 @@ export function Composer({
       setQuestion('')
       setFiles([])
     }
+  }
+
+  function toggleHistoryAttachment(attachment: HistoricalAttachment) {
+    setFiles((current) => {
+      const matching = current.find((file) => file.name === attachment.name)
+      if (!matching) return [...current, attachment]
+      if ('sourceTaskId' in matching && matching.sourceTaskId === attachment.sourceTaskId) {
+        return current.filter((file) => file !== matching)
+      }
+      return current.map((file) => file === matching ? attachment : file)
+    })
   }
 
   return (
@@ -106,6 +122,8 @@ export function Composer({
             }} />
           <button type="button" className="attachment-button" onClick={() => fileInput.current?.click()}
             disabled={busy} title={demoMode ? '演示仅在浏览器中展示文件名' : 'PDF 和 Word 由 MinerU 云端解析'}><span aria-hidden>＋</span> 附件</button>
+          {hasHistoryAttachments && <button type="button" className="attachment-button" aria-haspopup="dialog"
+            disabled={busy} onClick={() => setLibraryOpen(true)}>复用附件</button>}
           <div className="send-actions">
             <button className="voice-button" type="button" onClick={() => voice.toggle(question)}
               disabled={busy || (!voice.active && question.length >= QUESTION_MAX_CHARS)}
@@ -139,6 +157,10 @@ export function Composer({
         {(voice.error || voiceStatus) && <p id="voice-status" className={voice.error ? 'notice' : 'voice-status'}
           role={voice.error ? 'alert' : 'status'}>{voice.error || voiceStatus}</p>}
       </form>
+      {libraryOpen && !busy && hasHistoryAttachments && <Suspense fallback={null}>
+        <AttachmentLibrary turns={attachmentHistory ?? []} selected={files} onToggle={toggleHistoryAttachment}
+          onClose={() => setLibraryOpen(false)} />
+      </Suspense>}
       {availability && !availability.deepseek && <p className="notice">配置 DeepSeek API 密钥后即可提交任务。</p>}
       {error && <p className="notice" role="alert">{error}</p>}
     </div>

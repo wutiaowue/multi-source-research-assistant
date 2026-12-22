@@ -1,3 +1,4 @@
+import { loadHistory } from './lib/history'
 import type { ActiveTask, DailyNewsResponse, ResearchTask } from './types'
 import type { Sources } from './lib/source-health'
 
@@ -66,7 +67,9 @@ const samples = {
   },
 }
 
-const tasks = new Map<string, { started: number | null; question: string; task: ResearchTask; result: string; step: string }>()
+const tasks = new Map<string, {
+  started: number | null; question: string; attachments: string[]; task: ResearchTask; result: string; step: string
+}>()
 
 function advanceQueue() {
   const now = Date.now()
@@ -105,7 +108,26 @@ function startTask(body: FormData) {
   const original = typeof editId === 'string' ? tasks.get(editId) : undefined
   const replacing = original && original.task.session_id === previousSession &&
     (original.task.state === 'running' || original.task.state === 'queued')
-  if (replacing) tasks.delete(original.task.id)
+  const attachments = body.getAll('files').flatMap((file) => typeof file === 'string' ? [] : [file.name])
+  attachments.push(...body.getAll('retained_files').map(String))
+  const reuse = body.get('reuse_files')
+  const saved = reuse || editId ? loadHistory().conversations.find((item) => item.id === previousSession) : undefined
+  if (editId) {
+    attachments.push(...(original?.task.session_id === previousSession ? original.attachments
+      : saved?.turns.find((turn) => turn.task.id === editId)?.attachments ?? []))
+  }
+  if (typeof reuse === 'string') {
+    const references = JSON.parse(reuse) as { task_id: string; name: string }[]
+    for (const reference of references) {
+      const entry = tasks.get(reference.task_id)
+      const available = entry?.task.session_id === previousSession ? entry.attachments
+        : saved?.turns.find((turn) => turn.task.id === reference.task_id)?.attachments
+      if (!available?.includes(reference.name)) {
+        return Response.json({ detail: '该附件不在当前会话的历史中', code: 'ATTACHMENT_UNAVAILABLE' }, { status: 409 })
+      }
+      attachments.push(reference.name)
+    }
+  }
   const sample = /附件|上传的文件/.test(prompt) ? samples.document
     : /销量|销售/.test(prompt) ? samples.sales
       : /搜索产品|竞品/.test(prompt) ? samples.competitors : samples.industry
@@ -133,7 +155,8 @@ ${sample.table}
 **模拟研搜过程**　${sample.step}
 
 ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演示，可在对话中切换前后的报告。' : '可以在当前会话继续追问，体验生成下一份报告的流程。'}`
-  tasks.set(task.id, { started: null, question: prompt.trim(), task, result, step: sample.step })
+  if (replacing) tasks.delete(original.task.id)
+  tasks.set(task.id, { started: null, question: prompt.trim(), attachments, task, result, step: sample.step })
   return Response.json({ ...task, replaced_id: replacing ? editId : undefined }, { status: 202 })
 }
 

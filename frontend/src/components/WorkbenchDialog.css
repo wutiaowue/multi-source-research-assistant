@@ -9,6 +9,17 @@
 .workbench-close { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; color: var(--muted); }
 .workbench-close:hover { background: var(--selected); color: var(--accent); }
 .workbench-message { margin: 12px 4px 4px; color: var(--muted); font-size: 13px; }
+.attachment-library-list { max-height: min(54dvh, 380px); overflow-y: auto; }
+.attachment-library-list label {
+  display: flex; align-items: flex-start; gap: 9px; min-height: 44px; padding: 6px 8px;
+  border-radius: 8px; cursor: pointer; font-size: 14px; overflow-wrap: anywhere;
+}
+.attachment-library-list label:hover { background: var(--side); }
+.attachment-library-list input { flex: none; margin-top: 4px; accent-color: var(--accent); }
+.attachment-library-list small {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  color: var(--muted); font-size: 12px;
+}
 .command-input {
   display: flex; align-items: center; gap: 9px; padding: 0 10px;
   border: 1px solid var(--control); border-radius: 8px; color: var(--accent); background: var(--side);

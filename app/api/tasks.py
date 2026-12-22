@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from starlette.datastructures import Headers
 
 from ..documents.attachments import ATTACHMENT_TYPES
@@ -23,6 +23,7 @@ MAX_FILES = 8
 MAX_REQUEST_BYTES = MAX_FILE_BYTES * MAX_FILES + 1024 * 1024
 MAX_SESSION_UPLOAD_BYTES = 200 * 1024 * 1024
 UPLOAD_CHUNK_BYTES = 1024 * 1024
+UPLOAD_ID = re.compile(r"[0-9a-f]{32}")
 
 
 class UploadSizeLimit:
@@ -63,6 +64,48 @@ class SessionRequest(BaseModel):
     session_id: str | None = None
 
 
+class AttachmentReference(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task_id: Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]
+    name: Annotated[str, Field(min_length=1, max_length=180)]
+
+
+attachment_references = TypeAdapter(Annotated[list[AttachmentReference], Field(max_length=MAX_FILES)])
+
+
+def historical_attachment_path(uploads: Path, turn: dict, index: int) -> Path | None:
+    upload_id = turn.get("upload_id") or turn["task"]["id"]
+    suffix = Path(turn["attachments"][index]).suffix.lower()
+    if not UPLOAD_ID.fullmatch(upload_id) or suffix not in ATTACHMENT_TYPES:
+        return None
+    path = uploads / upload_id / f"{index}{suffix}"
+    if path.resolve().is_relative_to(uploads.resolve()) and path.is_file():
+        return path
+    return None
+
+
+def stage_saved_attachments(sources: list[tuple[str, Path]], folder: Path, remaining: int):
+    staged: dict[str, Path] = {}
+    for name, source in sources:
+        if name in staged:
+            raise HTTPException(422, "本次上传包含重名文件")
+        try:
+            size = source.stat().st_size
+            if size > MAX_FILE_BYTES:
+                raise HTTPException(413, "单个附件不得超过 20 MB")
+            remaining -= size
+            if remaining < 0:
+                raise HTTPException(413, "会话附件超过存储配额")
+            folder.mkdir(parents=True, exist_ok=True)
+            path = folder / f"{len(staged)}{source.suffix}"
+            shutil.copyfile(source, path)
+        except OSError as exc:
+            raise CodedError(409, "ATTACHMENT_UNAVAILABLE", "历史或撤回的附件不可用，请重新选择附件") from exc
+        staged[name] = path
+    return staged, remaining
+
+
 def task_router(service: TaskService):
     router = APIRouter()
     sessions, tasks, history = service.sessions, service.tasks, service.history
@@ -86,17 +129,50 @@ def task_router(service: TaskService):
         edit_task_id: Annotated[str | None, Form()] = None,
         restore_task_id: Annotated[str | None, Form()] = None,
         retained_files: Annotated[list[str] | None, Form()] = None,
+        reuse_files: Annotated[str | None, Form(max_length=20_000)] = None,
     ):
         files = files or []
         retained_files = retained_files or []
         if not question.strip():
             raise HTTPException(422, "请填写研究问题")
+        try:
+            references = attachment_references.validate_json(reuse_files) if reuse_files is not None else []
+        except ValidationError as exc:
+            raise HTTPException(422, "历史附件选择无效") from exc
+        if references and not session_id:
+            raise HTTPException(422, "请在原会话中复用附件")
         original = history.get_turn(edit_task_id) if edit_task_id else None
         if edit_task_id and (not original or original["task"]["session_id"] != session_id):
             raise HTTPException(404, "找不到待编辑的消息")
-        if edit_task_id and (files or retained_files):
+        if edit_task_id and (files or retained_files or references):
             raise HTTPException(422, "编辑消息时沿用原附件")
+        if len(files) + len(retained_files) + len(references) > MAX_FILES:
+            raise HTTPException(422, f"每次最多上传 {MAX_FILES} 个附件")
+
+        saved = service.recalled_files.get(restore_task_id, {})
+        reusable = []
+        for name in retained_files:
+            if name not in saved or not saved[name].is_file():
+                raise HTTPException(409, "撤回的附件不可用，请重新上传")
+            reusable.append((name, saved[name]))
+        if references:
+            uploads = service.data_dir / session_id / "uploads"
+            for reference in references:
+                source = history.get_turn(reference.task_id)
+                if (
+                    not source or source["task"]["session_id"] != session_id
+                    or source["task"]["state"] not in FINAL_STATES or reference.name not in source["attachments"]
+                ):
+                    raise CodedError(409, "ATTACHMENT_UNAVAILABLE", "该附件不在当前会话的历史中")
+                index = source["attachments"].index(reference.name)
+                path = historical_attachment_path(uploads, source, index)
+                if path is None:
+                    raise CodedError(409, "ATTACHMENT_UNAVAILABLE", "历史附件不可用，请重新选择附件")
+                reusable.append((reference.name, path))
         session = sessions.get(session_id) if session_id else Session(uuid4().hex)
+        reopening = session is None and bool(references)
+        if reopening:
+            session = Session(session_id, current=references[0].task_id)
         if session is None and original:
             session = Session(session_id)
         if session is None:
@@ -114,29 +190,24 @@ def task_router(service: TaskService):
         incoming: dict[str, Path] = {}
         folder = service.data_dir / session.id / "uploads" / task.id
         session.changing = True
+        if reopening:
+            sessions[session.id] = session
         try:
-            if len(files) + len(retained_files) > MAX_FILES:
-                raise HTTPException(422, f"每次最多上传 {MAX_FILES} 个附件")
-            remaining = await asyncio.to_thread(remaining_upload_space, folder.parent) if files or retained_files else 0
+            remaining = await asyncio.to_thread(remaining_upload_space, folder.parent) if files or reusable else 0
             if original:
                 task.upload_id = original.get("upload_id", edit_task_id)
                 for index, name in enumerate(original["attachments"]):
-                    path = folder.parent / task.upload_id / f"{index}{Path(name).suffix.lower()}"
-                    if not path.is_file():
+                    path = historical_attachment_path(folder.parent, original, index)
+                    if path is None:
                         raise HTTPException(409, "原消息附件已不可用")
                     incoming[name] = path
-            if retained_files:
-                saved = service.recalled_files.get(restore_task_id, {})
-                for name in retained_files:
-                    if name not in saved or not saved[name].is_file():
-                        raise HTTPException(409, "撤回的附件不可用，请重新上传")
-                    remaining -= saved[name].stat().st_size
-                    if remaining < 0:
-                        raise HTTPException(413, "会话附件超过存储配额")
-                    folder.mkdir(parents=True, exist_ok=True)
-                    path = folder / f"{len(incoming)}{saved[name].suffix}"
-                    shutil.copyfile(saved[name], path)
-                    incoming[name] = path
+            if reusable:
+                staging = asyncio.create_task(asyncio.to_thread(stage_saved_attachments, reusable, folder, remaining))
+                try:
+                    incoming, remaining = await asyncio.shield(staging)
+                except asyncio.CancelledError:
+                    await asyncio.gather(staging, return_exceptions=True)
+                    raise
             for upload in files:
                 filename = (upload.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
                 suffix = Path(filename).suffix.lower()
@@ -159,6 +230,8 @@ def task_router(service: TaskService):
                 incoming[filename] = path
             await service.start(task, session, incoming, replacing)
         except (Exception, asyncio.CancelledError):
+            if reopening and sessions.get(session.id) is session:
+                sessions.pop(session.id)
             shutil.rmtree(folder, ignore_errors=True)
             raise
         finally:
