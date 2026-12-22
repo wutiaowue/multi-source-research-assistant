@@ -46,6 +46,7 @@ export function UserMessage({ turn, pending, editing, blocked, onToggle, onEdit,
   const editor = useRef<HTMLFormElement>(null)
   const sent = turn.task.sent_at ? new Date(turn.task.sent_at) : null
   const running = active(turn.task)
+  const filePhases = new Map(turn.task.events.filter((event) => event.filename).map((event) => [event.filename, event.phase]))
   const canSend = !pending && !blocked && !!value.trim() && value.trim() !== turn.question
 
   useLayoutEffect(() => {
@@ -110,7 +111,12 @@ export function UserMessage({ turn, pending, editing, blocked, onToggle, onEdit,
         </form> : <p>{turn.question}</p>}
         {turn.timeRange && <p className="turn-time-range">时间范围 · {turn.timeRange}</p>}
         {turn.attachments.length > 0 && <ul className="sent-files" aria-label="本条消息的附件">
-          {turn.attachments.map((file, index) => <li key={index}>{file}</li>)}
+          {turn.attachments.map((file, index) => {
+            const phase = filePhases.get(file)
+            const status = phase === 'done' ? '已读取' : phase === 'failed' ? '读取失败'
+              : phase === 'parsing' && running ? '读取中' : ''
+            return <li key={index}>{file}{status && <span> · {status}</span>}</li>
+          })}
         </ul>}
       </div>
       <div className="message-actions" role="group" aria-label="消息操作">

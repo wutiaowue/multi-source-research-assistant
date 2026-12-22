@@ -1,6 +1,11 @@
 export type Availability = { deepseek: boolean }
 export type HistoryStatus = 'loading' | 'ready' | 'failed'
-export type TaskEvent = { kind: string; message: string }
+export type TaskEvent = {
+  kind: string
+  message: string
+  filename?: string
+  phase?: 'parsing' | 'done' | 'failed'
+}
 export type Status = 'queued' | 'running' | 'completed' | 'cancelled' | 'failed'
 export type ResearchTask = {
   id: string

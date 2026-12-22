@@ -36,8 +36,8 @@ class ResearchTask:
     edited: bool = False
     evidence: dict[str, dict[str, str]] = field(default_factory=dict)
 
-    def publish(self, kind: str, message: str):
-        self.events.append({"kind": kind, "message": message})
+    def publish(self, kind: str, message: str, **details: str):
+        self.events.append({"kind": kind, "message": message, **details})
         self.changed.set()
 
     def settle(self, state: str, message: str):
