@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 
 import mysql.connector
 from langchain_core.tools import tool
@@ -10,6 +11,8 @@ from ..services.context import cached_query, evidence_gap, query_cache
 
 logger = logging.getLogger(__name__)
 ROW_LIMIT = 240
+MAX_MONTH_SPAN = 24
+MONTH = re.compile(r"[0-9]{4}-(?:0[1-9]|1[0-2])")
 SEGMENTS = {"BEV": "纯电动", "PHEV": "插电混动"}
 
 
@@ -31,6 +34,11 @@ def database_tool(settings: Settings):
     @tool
     async def lookup_monthly_sales(start_month: str, end_month: str, segment: str = "") -> str:
         """起止月份用 YYYY-MM。多分类只查一次，省略 segment 返回全部分类。单分类用原名，如纯电动、插电混动。"""
+        if not all(MONTH.fullmatch(month) and not month.startswith("0000-") for month in (start_month, end_month)):
+            return evidence_gap("查询月份必须为有效的 YYYY-MM。")
+        span = (int(end_month[:4]) - int(start_month[:4])) * 12 + int(end_month[5:]) - int(start_month[5:]) + 1
+        if not 1 <= span <= MAX_MONTH_SPAN:
+            return evidence_gap(f"查询月份需按先后顺序，单次查询最多覆盖 {MAX_MONTH_SPAN} 个月。")
         period = ("sales", start_month, end_month)
         segment = SEGMENTS.get(segment.upper(), segment)
         try:

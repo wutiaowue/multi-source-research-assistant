@@ -37,6 +37,7 @@ class ResearchTask:
     edited: bool = False
     evidence: dict[str, dict[str, str]] = field(default_factory=dict)
     usage: dict[str, int] = field(default_factory=dict)
+    web_queries: int = 0
 
     def publish(self, kind: str, message: str, **details: str):
         self.events.append({"kind": kind, "message": message, **details})

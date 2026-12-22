@@ -113,7 +113,26 @@ class SearchTests(IsolatedAsyncioTestCase):
             cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
             row = {"period": "2026-10", "segment": "纯电动", "units": 2400, "scope": "国内零售"}
             cursor.fetchall.side_effect = [[dict(row) for _ in range(240)], []]
-            period = {"start_month": "2015-01", "end_month": "2026-10"}
+            period = {"start_month": "2024-11", "end_month": "2026-10"}
             await self.database.ainvoke(period)
             await self.database.ainvoke({**period, "segment": "插电混动"})
             self.assertEqual(cursor.execute.call_count, 2)
+
+    async def test_database_checks_month_bounds_before_connecting(self):
+        periods = [("2026-13", "2026-12"), ("2026-10", "2026-09"), ("2024-10", "2026-10")]
+        with patch("mysql.connector.connect") as connect:
+            for start, end in periods:
+                with self.subTest(start=start, end=end):
+                    result = await self.database.ainvoke({"start_month": start, "end_month": end})
+                    self.assertIn("查询月份", result)
+            connect.assert_not_called()
+
+    async def test_web_caps_distinct_queries_and_response_size(self):
+        self.search.return_value["results"] *= 12
+        results = []
+        for source in "ABCDEFGHI":
+            results.append(await self.web.ainvoke(f"示例来源 {source} 月度销量"))
+        self.assertEqual(self.search.call_count, 8)
+        self.assertEqual(len(json.loads(results[0])), 6)
+        self.assertIn("上限", results[-1])
+        self.assertEqual(await self.web.ainvoke("示例来源 A 月度销量"), results[0])
