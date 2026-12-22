@@ -165,7 +165,11 @@ export function App() {
       {(workbenchPanel === 'commands' || workbenchPanel === 'templates') && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
           showTemplates={workbenchPanel === 'templates'} canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}
-          onApplyTemplate={(question) => { setDailyOpen(false); composer.current?.applyTemplate(question) }}
+          onApplyTemplate={(question) => {
+            if (!composer.current?.applyTemplate(question)) return false
+            setDailyOpen(false)
+            return true
+          }}
           busy={submitting || cancelling} onClose={() => setWorkbenchPanel(undefined)} onDaily={() => setDailyOpen(true)}
           onTheme={() => themeButton.current?.click()} onSelect={(id) => {
             setDailyOpen(false)

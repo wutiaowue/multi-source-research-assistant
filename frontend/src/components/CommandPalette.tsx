@@ -18,7 +18,7 @@ type Props = {
   onSelect: (id: string | null) => void
   onDaily: () => void
   onTheme: () => void
-  onApplyTemplate: (question: string) => void
+  onApplyTemplate: (question: string) => boolean
 }
 
 type Option = {
@@ -45,17 +45,18 @@ export function CommandPalette({
   const historyMatches = useHistorySearch(conversations, busy || templatesOnly ? '' : term)
   const title = templatesOnly ? '研究模板' : '命令面板'
 
-  function openTemplates() {
-    setTemplatesOnly(true)
+  function showTemplateView(show: boolean) {
+    setTemplatesOnly(show)
     setQuery('')
     setActive(0)
+    input.current?.focus()
   }
 
   const commands: Option[] = [
     ...(!busy ? [{ id: 'new', label: '新建会话', icon: 'add' as const, run: () => onSelect(null) }] : []),
     { id: 'daily', label: '打开 AI 日报', icon: 'news', terms: 'daily', run: onDaily },
     { id: 'theme', label: dark ? '切换到浅色模式' : '切换到深色模式', icon: 'theme', terms: '主题 日间 夜间', run: onTheme },
-    ...(canApplyTemplate ? [{ id: 'templates', label: '研究模板', icon: 'news' as const, keepOpen: true, run: openTemplates }] : []),
+    ...(canApplyTemplate ? [{ id: 'templates', label: '研究模板', icon: 'news' as const, keepOpen: true, run: () => showTemplateView(true) }] : []),
     ...(current ? [
       { id: 'markdown', label: '导出当前会话为 Markdown', icon: 'export' as const, run: () => exportConversation(current, 'md') },
       { id: 'pdf', label: '打印当前会话或另存为 PDF', icon: 'export' as const, run: () => exportConversation(current, 'pdf') },
@@ -67,7 +68,8 @@ export function CommandPalette({
     icon: 'news',
     terms: templatesOnly ? `${template.question} ${template.source} ${template.attachmentsHint ?? ''}` : '模板',
     detail: `建议来源：${template.source}${template.attachmentsHint ? ' · ' + template.attachmentsHint : ''}`,
-    run: () => onApplyTemplate(template.question),
+    keepOpen: true,
+    run: () => { if (onApplyTemplate(template.question)) close() },
   })) : []
   const matchingConversations = busy ? [] : term
     ? historyMatches
@@ -109,6 +111,9 @@ export function CommandPalette({
     onCancel={(event) => { event.preventDefault(); close() }}>
     <header className="workbench-dialog-header">
       <h2 id={id + '-title'}>{title}</h2>
+      {templatesOnly && <button type="button" className="command-back" onClick={() => showTemplateView(false)}>
+        <HistoryIcon name="back" /> 返回命令
+      </button>}
       <button type="button" className="workbench-close" aria-label={`关闭${title}`} onClick={close}><HistoryIcon name="close" /></button>
     </header>
     <div className="command-input">

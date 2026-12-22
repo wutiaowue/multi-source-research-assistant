@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createLocalVoice, type VoiceEvents, type VoiceSession } from '../lib/local-voice'
 
 // Some browsers expose only the prefixed Web Speech API.
@@ -61,13 +61,13 @@ export function useVoiceInput(updateDraft: (draft: string) => void, maxLength: n
     instance?.abort()
   }, [])
 
-  function cancel() {
+  const cancel = useCallback(() => {
     const instance = recognition.current
     recognition.current = null
     instance?.abort()
     setPhase('idle')
     setError('')
-  }
+  }, [])
 
   function toggle(draft: string) {
     const current = recognition.current

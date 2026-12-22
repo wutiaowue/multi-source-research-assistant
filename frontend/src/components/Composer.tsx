@@ -6,7 +6,7 @@ import { active } from '../lib/history'
 import type { Availability, Draft, DraftFile, HistoricalAttachment, ResearchTask, Turn } from '../types'
 import { HistoryIcon } from './ConversationMenu'
 
-export type ComposerHandle = { applyTemplate: (question: string) => void }
+export type ComposerHandle = { applyTemplate: (question: string) => boolean }
 
 const AttachmentLibrary = lazy(() => import('./AttachmentLibrary').then(({ AttachmentLibrary }) => ({ default: AttachmentLibrary })))
 
@@ -30,6 +30,7 @@ export function Composer({
 }: Props) {
   const [question, setQuestion] = useState(draft?.question ?? '')
   const voice = useVoiceInput(setQuestion, QUESTION_MAX_CHARS, demoMode)
+  const cancelVoice = voice.cancel
   const [files, setFiles] = useState<DraftFile[]>(draft?.files ?? [])
   const [libraryOpen, setLibraryOpen] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -48,8 +49,10 @@ export function Composer({
 
   useImperativeHandle(ref, () => ({
     applyTemplate(text) {
-      if (busy) return
-      voice.cancel()
+      const input = textarea.current
+      if (busy || !input) return false
+      if (input.value && !window.confirm('替换当前输入？')) return false
+      cancelVoice()
       setQuestion(text.slice(0, QUESTION_MAX_CHARS))
       requestAnimationFrame(() => {
         const input = textarea.current
@@ -57,13 +60,14 @@ export function Composer({
         input.focus()
         input.setSelectionRange(input.value.length, input.value.length)
       })
+      return true
     },
-  }))
+  }), [busy, cancelVoice])
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!canSend) return
-    voice.cancel()
+    cancelVoice()
     if (await onSubmit(question.trim(), files)) {
       setQuestion('')
       setFiles([])
@@ -84,7 +88,8 @@ export function Composer({
   return (
     <div className="composer-area">
       <button className="composer-templates" type="button" aria-haspopup="dialog" disabled={busy} onClick={onOpenTemplates}>
-        <HistoryIcon name="news" /> 研究模板
+        <HistoryIcon name="news" />
+        {task ? '研究模板' : <>从 4 个模板开始 <span aria-hidden>↗</span></>}
       </button>
       <form className="composer" onSubmit={send}>
         <label htmlFor="question" className="sr-only">研究问题</label>

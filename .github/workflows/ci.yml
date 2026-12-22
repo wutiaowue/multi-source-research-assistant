@@ -58,5 +58,6 @@ jobs:
       - run: git diff --exit-code -- src/api-schema.d.ts
       - run: pnpm typecheck
       - run: node --test tests/report-fields.test.mjs
+      - run: node --test tests/templates.test.mjs
       - run: pnpm build
       - run: pnpm build:demo
