@@ -1,4 +1,13 @@
-@import "tailwindcss";
+*, ::before, ::after { box-sizing: border-box; }
+:where(h1, h2, h3, h4, h5, h6, p, ul, ol, pre, blockquote, figure) { margin: 0; }
+:where(h1, h2, h3, h4, h5, h6) { font: inherit; }
+:where(ul, ol) { padding: 0; list-style: none; }
+:where(a) { color: inherit; text-decoration: none; }
+:where(button, input, select, textarea) { margin: 0; padding: 0; border: 0; background: transparent; color: inherit; }
+:where(fieldset) { margin: 0; padding: 0; border: 0; min-width: 0; }
+:where(img, svg) { vertical-align: middle; }
+:where(table) { border-collapse: collapse; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .workspace-login { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
 .workspace-login form { display: grid; gap: 12px; width: min(100%, 340px); }
@@ -12,6 +21,7 @@
   background: var(--canvas);
   font-family: "Inter", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
   font-synthesis: none;
+  line-height: 1.5;
   --ink: #1c2d26;
   --muted: #57695e;
   --accent: #174a3c;
