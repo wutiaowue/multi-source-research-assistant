@@ -7,16 +7,18 @@ export function searchHistory(conversations: Conversation[], term: string) {
   return conversations.flatMap((item) => {
     const [first, ...followUps] = item.turns
     const followUp = followUps.find(({ question }) => question.toLowerCase().includes(term))
-    if (!followUp && !conversationTitle(item).toLowerCase().includes(term) &&
-        !first?.question.toLowerCase().includes(term)) return []
-    if (!followUp) return [{ item, excerpt: '' }]
+    if (!followUp && (conversationTitle(item).toLowerCase().includes(term) ||
+        first?.question.toLowerCase().includes(term))) return [{ item, excerpt: '' }]
 
-    const { question } = followUp
-    const match = question.toLowerCase().indexOf(term)
+    const label = followUp ? '追问' : '研报'
+    const source = followUp?.question ?? item.turns.find(({ task }) =>
+      task.markdown.toLowerCase().includes(term))?.task.markdown
+    if (!source) return []
+    const match = source.toLowerCase().indexOf(term)
     const start = Math.max(0, match - 8)
-    const end = Math.min(question.length, match + Math.min(term.length, 36) + 32)
-    const text = question.slice(start, end).replace(/\s+/g, ' ').trim()
-    return [{ item, excerpt: `${start ? '…' : ''}${text}${end < question.length ? '…' : ''}` }]
+    const end = Math.min(source.length, match + Math.min(term.length, 36) + 32)
+    const text = source.slice(start, end).replace(/\s+/g, ' ').trim()
+    return [{ item, excerpt: `${label} · ${start ? '…' : ''}${text}${end < source.length ? '…' : ''}` }]
   })
 }
 

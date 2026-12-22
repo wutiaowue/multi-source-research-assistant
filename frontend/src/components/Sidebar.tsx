@@ -123,7 +123,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
           {item.pinned && <HistoryIcon name="pin" />}
           <span><span className="history-title">{title}</span>
             {membership && <small className="history-membership" title={membership}>{membership}</small>}
-            {excerpt && <small className="history-match" title={excerpt}>追问 · {excerpt}</small>}
+            {excerpt && <small className="history-match" title={excerpt}>{excerpt}</small>}
           </span>
           {item.turns.some((turn) => active(turn.task)) && <span className="busy-dot" aria-label="正在调研" />}
         </button>
