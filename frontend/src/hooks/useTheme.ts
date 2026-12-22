@@ -1,6 +1,11 @@
 import { useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 
+export function syncThemeColor() {
+  const color = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
+}
+
 export function useTheme() {
   const root = document.documentElement
   const [dark, setDark] = useState(root.dataset.theme === 'dark')
@@ -17,7 +22,7 @@ export function useTheme() {
       if (requested.current !== next) return
       const theme = next ? 'dark' : 'light'
       root.dataset.theme = theme
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', next ? '#14211e' : '#f3f4ee')
+      syncThemeColor()
       try {
         localStorage.setItem('research-assistant.theme.v1', theme)
       } catch {
