@@ -14,6 +14,7 @@ export type ResearchTask = {
   state: Status
   events: TaskEvent[]
   markdown: string
+  markdown_normalized?: boolean
   files: string[]
   evidence?: Record<string, { url: string; label: string; excerpt?: string }>
   usage?: { input_tokens: number; output_tokens: number }

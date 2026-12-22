@@ -49,5 +49,6 @@ jobs:
       - run: npm install --global "$(node -p 'require("./package.json").packageManager')"
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: node --test tests/report-fields.test.mjs
       - run: pnpm build
       - run: pnpm build:demo

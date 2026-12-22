@@ -28,6 +28,7 @@ class ResearchTask:
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     worker: asyncio.Task | None = None
     markdown: str = ""
+    markdown_normalized: bool = False
     question: str = ""
     attachments: list[str] = field(default_factory=list)
     sent_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
@@ -52,6 +53,7 @@ class ResearchTask:
             "markdown": self.markdown, "files": sorted(REPORT_FILES) if self.state == "completed" else [],
             "evidence": self.evidence, "sent_at": self.sent_at,
             **({"usage": self.usage} if self.usage else {}),
+            **({"markdown_normalized": True} if self.markdown_normalized else {}),
         }
 
     def turn(self):

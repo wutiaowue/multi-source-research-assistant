@@ -247,6 +247,7 @@ def run_api():
         assert "42" in markdown.text and pdf.content.startswith(b"%PDF-")
         exported = markdown.text.replace("\r\n", "\n")
         assert exported == task["markdown"]
+        assert task["markdown_normalized"]
         assert (
             "**资料来源**：公开资料、业务数据库、知识库\n\n"
             "**统计口径：** 国内零售，详见附件。\n\n"

@@ -37,7 +37,8 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
       </div>
       {report ? <>
         <ReportNavigation key={report.id} body={body} />
-        <div className="markdown" key={report.id} ref={body}><Markdown remarkPlugins={[remarkGfm, remarkReportFields]}
+        <div className="markdown" key={report.id} ref={body}>
+          <Markdown remarkPlugins={report.markdown_normalized ? [remarkGfm] : [remarkGfm, remarkReportFields]}
         components={{ a: ({ node, children, ...props }) => {
           const citation = typeof children === 'string' ? /^(证据 (\d+)) · /.exec(children) : null
           if (!citation?.[1]) return <a {...props}>{children}</a>

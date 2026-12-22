@@ -27,5 +27,6 @@ async def deliver_report(task: ResearchTask, result: str, evidence: Evidence, pu
         public_base_url=public_base_url,
     )
     task.markdown = result
+    task.markdown_normalized = True
     task.evidence = index
     task.settle("completed", "报告已生成")

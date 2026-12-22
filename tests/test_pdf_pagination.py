@@ -1,13 +1,19 @@
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from pypdf import PdfReader
 
-from app.documents.reports import write_report_pdf
+from app.documents.reports import format_report_markdown, write_report_pdf
 
 
 class PdfPaginationTests(TestCase):
+    def test_report_fields_match_the_frontend_markdown_fixture(self):
+        fixture = Path(__file__).parent / "fixtures" / "report_fields.json"
+        sample = json.loads(fixture.read_text(encoding="utf-8"))
+        self.assertEqual(format_report_markdown(sample["input"]), sample["normalized"])
+
     def export(self, rows: str, *, filler: int) -> PdfReader:
         url = "https://example.org/evidence"
         with TemporaryDirectory() as directory:
