@@ -71,11 +71,19 @@ export function useTasks() {
   }).current
 
   useEffect(() => {
-    try {
-      saveHistory(history)
-      setStorageError(false)
-    } catch {
-      setStorageError(true)
+    function persist() {
+      try {
+        saveHistory(history)
+        setStorageError(false)
+      } catch {
+        setStorageError(true)
+      }
+    }
+    const timer = window.setTimeout(persist, 650)
+    window.addEventListener('pagehide', persist)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pagehide', persist)
     }
   }, [history])
 
