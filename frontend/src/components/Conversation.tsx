@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { RobotAvatar } from './RobotAvatar'
 import { UserMessage } from './UserMessage'
@@ -6,7 +6,7 @@ import { active, statusText } from '../lib/history'
 import { reportSummary } from '../lib/report-format'
 import type { ResearchTask, Turn } from '../types'
 
-function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: (task: ResearchTask) => void }) {
+const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: (task: ResearchTask) => void }) {
   const summary = task.state === 'completed' ? reportSummary(task.markdown) : ''
   return (
     <div className="message assistant-message">
@@ -29,7 +29,7 @@ function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: 
       </div>
     </div>
   )
-}
+})
 
 type Props = {
   turns: Turn[]

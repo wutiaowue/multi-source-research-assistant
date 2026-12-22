@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import { memo, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkReportFields } from '../lib/report-format'
@@ -7,7 +7,7 @@ import type { ResearchTask } from '../types'
 
 type Props = { report?: ResearchTask; ref: Ref<HTMLElement> }
 
-export function ReportPreview({ report, ref }: Props) {
+export const ReportPreview = memo(function ReportPreview({ report, ref }: Props) {
   return (
     <aside className="report" aria-labelledby="report-title" ref={ref}>
       <div className="report-header">
@@ -30,4 +30,4 @@ export function ReportPreview({ report, ref }: Props) {
         : <div className="empty-report"><span className="document-icon" aria-hidden>▤</span><p>生成的研报会显示在这里</p></div>}
     </aside>
   )
-}
+})

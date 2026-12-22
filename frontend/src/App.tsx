@@ -1,6 +1,6 @@
 import ConfigProvider from 'antd/es/config-provider'
 import theme from 'antd/es/theme'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
 import { DailyNews } from './components/DailyNews'
@@ -59,12 +59,12 @@ export function App() {
     }
   }
 
-  function preview(next: ResearchTask) {
+  const preview = useCallback((next: ResearchTask) => {
     setSelection({ id: next.id, latest: latest?.id })
     if (reportPanel.current && reportPanel.current.getBoundingClientRect().top >= window.innerHeight) {
       reportPanel.current.scrollIntoView({ block: 'start' })
     }
-  }
+  }, [latest?.id])
 
   return (
     <ConfigProvider theme={{
