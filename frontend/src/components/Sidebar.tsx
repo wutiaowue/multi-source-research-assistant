@@ -126,23 +126,24 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   return (
     <aside className="history" aria-label="工作台侧栏">
       <nav className="history-actions" aria-label="工作台导航">
-        <button type="button" className="new-chat" aria-current={!dailyOpen && history.selected === null ? 'page' : undefined}
+        <button type="button" className="new-chat" aria-label="新建会话" aria-current={!dailyOpen && history.selected === null ? 'page' : undefined}
           onClick={() => selectConversation(null)} disabled={submitting}>
-          <HistoryIcon name="message" /> 新建会话
+          <HistoryIcon name="message" /> <span className="history-action-label">新建会话</span>
         </button>
-        <button type="button" className="queue-entry" aria-haspopup="dialog" onClick={onOpenQueue}>
-          <HistoryIcon name="queue" /> 进行中任务
-          {taskCount > 0 && <span className="task-queue-count" aria-label={`${taskCount} 项`}>{taskCount}</span>}
+        <button type="button" className="queue-entry" aria-label={taskCount ? `进行中任务 ${taskCount} 项` : '进行中任务'}
+          aria-haspopup="dialog" onClick={onOpenQueue}>
+          <HistoryIcon name="queue" /> <span className="history-action-label">进行中任务</span>
+          {taskCount > 0 && <span className="task-queue-count" aria-hidden>{taskCount}</span>}
         </button>
-        <button type="button" className="daily-entry" aria-pressed={dailyOpen} title={dailyOpen ? '返回当前对话' : undefined} onClick={() => {
+        <button type="button" className="daily-entry" aria-label="AI 日报" aria-pressed={dailyOpen} title={dailyOpen ? '返回当前对话' : undefined} onClick={() => {
           setHistoryOpen(false)
           setMenuId(undefined)
           onToggleDaily()
         }}>
-          <HistoryIcon name="news" /> AI 日报
+          <HistoryIcon name="news" /> <span className="history-action-label">AI 日报</span>
         </button>
-        <button type="button" className="source-entry" aria-haspopup="dialog" onClick={onOpenSources}>
-          <HistoryIcon name="sources" /> 数据源状态
+        <button type="button" className="source-entry" aria-label="数据源状态" aria-haspopup="dialog" onClick={onOpenSources}>
+          <HistoryIcon name="sources" /> <span className="history-action-label">数据源状态</span>
           <span className="source-dots">
             {sourceKeys.map((key) => {
               const label = `${sourceNames[key]} ${sourceLabel(sources?.[key])}`
