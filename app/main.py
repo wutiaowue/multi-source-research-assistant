@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from .agent.main_agent import build_agent
 from .api.auth import install_auth
 from .api.daily import daily_router
+from .api.errors import CodedError, coded_error_response
 from .api.files import file_router
 from .api.health import health_router
 from .api.history import HistoryCompression, history_router
@@ -42,6 +43,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             await service.stop()
 
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
+    app.add_exception_handler(CodedError, coded_error_response)
     app.add_middleware(HistoryCompression, minimum_size=1024)
 
     @app.middleware("http")

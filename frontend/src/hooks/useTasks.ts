@@ -25,7 +25,7 @@ export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdat
         receive(result)
       } catch (error) {
         if (controller.signal.aborted) return
-        if (error instanceof RequestError && error.status === 404) {
+        if (error instanceof RequestError && error.code === 'TASK_NOT_FOUND') {
           const message = demoMode ? '页面已刷新，本次演示已结束。' : '服务已重启，无法恢复这次执行。'
           receive({ ...task, state: 'failed', events: [...task.events, { kind: 'failed', message }] })
         }
@@ -159,7 +159,7 @@ export function useTasks() {
       })
       return true
     } catch (reason) {
-      setError(reason instanceof RequestError && reason.status === 404 && conversation
+      setError(reason instanceof RequestError && reason.code === 'SESSION_NOT_FOUND' && conversation
         ? '后端已重启，历史研报仍可查看。请新建会话继续研究。'
         : reason instanceof Error ? reason.message : '提交失败')
       return false

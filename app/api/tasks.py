@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from ..documents.attachments import ATTACHMENT_TYPES
 from ..services.state import FINAL_STATES, ResearchTask, Session
 from ..services.tasks import TaskService
+from .errors import CodedError
 from .origin import valid_origin
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
@@ -45,7 +46,7 @@ def task_router(service: TaskService):
         if session is None and original:
             session = Session(session_id)
         if session is None:
-            raise HTTPException(404, "会话不存在")
+            raise CodedError(404, "SESSION_NOT_FOUND", "会话不存在")
         current = tasks.get(session.current)
         replacing = current if current and current.id == edit_task_id and current.state not in FINAL_STATES else None
         if session.changing or (current and not replacing and current.worker and not current.worker.done()):
@@ -121,7 +122,7 @@ def task_router(service: TaskService):
     def status(task_id: str):
         snapshot = service.snapshot(task_id)
         if snapshot is None:
-            raise HTTPException(404, "任务不存在")
+            raise CodedError(404, "TASK_NOT_FOUND", "任务不存在")
         return snapshot
 
     @router.post("/api/tasks/{task_id}/cancel")

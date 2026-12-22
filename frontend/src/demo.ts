@@ -124,7 +124,7 @@ export function demoRequest(path: string, options?: RequestInit): Response {
   if (path === '/api/tasks' && options?.body instanceof FormData) return startTask(options.body)
 
   const [, , , id, action] = path.split('/')
-  if (!id) return Response.json({ detail: '演示任务已结束' }, { status: 404 })
+  if (!id) return Response.json({ code: 'TASK_NOT_FOUND', detail: '演示任务已结束' }, { status: 404 })
   if (path.startsWith('/api/history/') && options?.method === 'DELETE') {
     for (const [key, entry] of tasks) {
       if (entry.task.session_id === id) tasks.delete(key)
@@ -132,7 +132,7 @@ export function demoRequest(path: string, options?: RequestInit): Response {
     return Response.json({ id })
   }
   const entry = tasks.get(id)
-  if (!entry) return Response.json({ detail: '演示任务已结束' }, { status: 404 })
+  if (!entry) return Response.json({ code: 'TASK_NOT_FOUND', detail: '演示任务已结束' }, { status: 404 })
   const { task, started, result } = entry
   if (action === 'recall') {
     if (task.state !== 'running' && task.state !== 'queued') {

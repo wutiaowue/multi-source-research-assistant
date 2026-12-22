@@ -3,6 +3,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..services.tasks import TaskService
+from .errors import CodedError
 
 
 class HistoryCompression(GZipMiddleware):
@@ -41,7 +42,7 @@ def history_router(service: TaskService):
         if changes.archived and service.busy(session_id):
             raise HTTPException(409, "请先结束当前任务再归档")
         if not service.history.update_conversation(session_id, fields):
-            raise HTTPException(404, "会话不存在")
+            raise CodedError(404, "SESSION_NOT_FOUND", "会话不存在")
         return {"id": session_id, **fields}
 
     @router.delete("/{session_id}")
@@ -49,7 +50,7 @@ def history_router(service: TaskService):
         if service.busy(session_id):
             raise HTTPException(409, "请先结束当前任务再删除")
         if not service.delete_conversation(session_id):
-            raise HTTPException(404, "会话不存在")
+            raise CodedError(404, "SESSION_NOT_FOUND", "会话不存在")
         return {"id": session_id}
 
     return router

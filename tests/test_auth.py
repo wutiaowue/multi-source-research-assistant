@@ -58,3 +58,14 @@ class AuthTests(TestCase):
             with self.client.websocket_connect("/ws/task", headers=headers):
                 self.fail("Accepted an untrusted Origin")
         self.assertEqual(rejected.exception.code, 1008)
+
+    def test_missing_resources_have_specific_error_codes(self):
+        headers = {"X-App-Token": "test-token"}
+        missing_task = self.client.get("/api/tasks/not-found", headers=headers)
+        self.assertEqual(missing_task.status_code, 404)
+        self.assertEqual(missing_task.json()["code"], "TASK_NOT_FOUND")
+        missing_session = self.client.post(
+            "/api/tasks", data={"session_id": "not-found", "question": "test"}, headers=headers,
+        )
+        self.assertEqual(missing_session.status_code, 404)
+        self.assertEqual(missing_session.json()["code"], "SESSION_NOT_FOUND")
