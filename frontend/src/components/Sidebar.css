@@ -150,6 +150,20 @@
 .history-group .history-row { margin-left: 10px; }
 .history-group .history-overflow-toggle { margin-left: 10px; width: calc(100% - 10px); }
 .history-archive { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 8px; }
+.upload-catalog-list li { padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.upload-catalog-name, .upload-catalog-list small { display: block; overflow-wrap: anywhere; }
+.upload-catalog-name { font-size: 13px; font-weight: 650; }
+.upload-catalog-list small { color: var(--muted); font-size: 11px; }
+.upload-catalog-list button, .upload-catalog-pages button {
+  min-height: 36px; padding: 4px 6px; border-radius: 7px; color: var(--accent); text-align: left; font-size: 12px;
+}
+.upload-catalog button:enabled:hover { background: var(--selected); }
+.upload-catalog button:disabled { opacity: .58; }
+.upload-catalog-pages { display: flex; justify-content: space-between; padding-inline: 8px; }
+.upload-catalog .upload-catalog-notice { margin-top: 6px; overflow-wrap: anywhere; font-size: 12px; }
+@media (max-width: 560px) {
+  .upload-catalog-list button, .upload-catalog-pages button { min-height: 44px; }
+}
 
 .history-menu {
   position: fixed; inset: auto; margin: 0; width: 188px; padding: 5px;

@@ -3,10 +3,13 @@ import { useVoiceInput } from '../hooks/use-voice-input'
 import { QUESTION_MAX_CHARS } from '../limits'
 import { demoMode } from '../lib/api'
 import { active } from '../lib/history'
-import type { Availability, Draft, DraftFile, HistoricalAttachment, ResearchTask, Turn } from '../types'
+import type { Availability, CatalogAttachment, Draft, DraftFile, HistoricalAttachment, ResearchTask, Turn } from '../types'
 import { HistoryIcon } from './ConversationMenu'
 
-export type ComposerHandle = { applyTemplate: (question: string) => boolean }
+export type ComposerHandle = {
+  applyTemplate: (question: string) => boolean
+  attachFromCatalog: (attachment: CatalogAttachment) => boolean
+}
 
 const AttachmentLibrary = lazy(() => import('./AttachmentLibrary').then(({ AttachmentLibrary }) => ({ default: AttachmentLibrary })))
 
@@ -62,7 +65,12 @@ export function Composer({
       })
       return true
     },
-  }), [busy, cancelVoice])
+    attachFromCatalog(attachment) {
+      if (busy || files.some((file) => file.name === attachment.name)) return false
+      setFiles((current) => [...current, attachment])
+      return true
+    },
+  }), [busy, cancelVoice, files])
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

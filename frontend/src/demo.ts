@@ -1,5 +1,5 @@
-import { loadHistory } from './lib/history'
-import type { ActiveTask, DailyNewsResponse, ResearchTask } from './types'
+import { active, loadHistory } from './lib/history'
+import type { ActiveTask, DailyNewsResponse, ResearchTask, Upload, UploadCatalogResponse } from './types'
 import type { Sources } from './lib/source-health'
 
 const sampleSources: Sources = {
@@ -70,6 +70,7 @@ const samples = {
 const tasks = new Map<string, {
   started: number | null; question: string; attachments: string[]; task: ResearchTask; result: string; step: string
 }>()
+const deletedSessions = new Set<string>()
 
 function advanceQueue() {
   const now = Date.now()
@@ -101,6 +102,24 @@ function demoId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
+function catalogUploads(): Upload[] {
+  const turns = new Map(loadHistory().conversations.flatMap((item) =>
+    item.turns.map((turn) => [turn.task.id, turn] as const),
+  ))
+  for (const [id, entry] of tasks) turns.set(id, entry)
+  const uploads = [...turns.values()].flatMap((turn) =>
+    active(turn.task) || deletedSessions.has(turn.task.session_id) ? [] : turn.attachments.map((name, index) => ({
+      upload_id: `${turn.task.id}-${index}`,
+      session_id: turn.task.session_id,
+      name,
+      size: 0,
+      created_at: turn.task.sent_at ?? '',
+    })),
+  )
+  return uploads.sort((first, second) => second.created_at.localeCompare(first.created_at) ||
+    second.upload_id.localeCompare(first.upload_id))
+}
+
 function startTask(body: FormData) {
   const prompt = String(body.get('question') ?? '')
   const previousSession = body.get('session_id')
@@ -126,6 +145,20 @@ function startTask(body: FormData) {
         return Response.json({ detail: '该附件不在当前会话的历史中', code: 'ATTACHMENT_UNAVAILABLE' }, { status: 409 })
       }
       attachments.push(reference.name)
+    }
+  }
+  const catalogIds = body.getAll('catalog_upload_ids')
+  if (catalogIds.length) {
+    const catalog = new Map(catalogUploads().map((upload) => [upload.upload_id, upload.name]))
+    for (const id of catalogIds) {
+      const name = catalog.get(String(id))
+      if (!name) {
+        return Response.json({ detail: '附件库中的文件不可用，请重新选择附件', code: 'ATTACHMENT_UNAVAILABLE' }, { status: 409 })
+      }
+      if (attachments.includes(name)) {
+        return Response.json({ detail: '本次上传包含重名文件' }, { status: 422 })
+      }
+      attachments.push(name)
     }
   }
   const sample = /附件|上传的文件/.test(prompt) ? samples.document
@@ -181,6 +214,17 @@ export function demoRequest(path: string, options?: RequestInit): Response {
       status: 'ok', services: { deepseek: true, web: true, database: true, knowledge: false }, sources: sampleSources,
     })
   }
+  if (route === '/api/uploads') {
+    const options = new URLSearchParams(query)
+    const limit = Number(options.get('limit') ?? 30)
+    const offset = Number(options.get('offset') ?? 0)
+    const uploads = catalogUploads()
+    const result: UploadCatalogResponse = {
+      uploads: uploads.slice(offset, offset + limit),
+      next_offset: offset + limit < uploads.length ? offset + limit : null,
+    }
+    return Response.json(result)
+  }
   if (path === '/api/tasks' && options?.body instanceof FormData) return startTask(options.body)
   if (route === '/api/tasks') {
     const states = (new URLSearchParams(query).get('state') ?? 'queued,running').split(',')
@@ -201,6 +245,7 @@ export function demoRequest(path: string, options?: RequestInit): Response {
   const [, , , id, action] = path.split('/')
   if (!id) return Response.json({ code: 'TASK_NOT_FOUND', detail: '演示任务已结束' }, { status: 404 })
   if (path.startsWith('/api/history/') && options?.method === 'DELETE') {
+    deletedSessions.add(id)
     for (const [key, entry] of tasks) {
       if (entry.task.session_id === id) tasks.delete(key)
     }

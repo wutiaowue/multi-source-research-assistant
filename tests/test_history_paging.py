@@ -1,3 +1,4 @@
+import json
 import random
 import sqlite3
 import string
@@ -35,8 +36,40 @@ class HistoryPagingTests(TestCase):
         self.assertEqual(turn["attachments"], [])
         store.save(turn)
         with closing(sqlite3.connect(store.path)) as database:
-            self.assertEqual(database.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(database.execute("PRAGMA user_version").fetchone()[0], 3)
             self.assertEqual(database.execute("SELECT json_extract(turn, '$.v') FROM tasks").fetchone()[0], 2)
+
+    def test_existing_attachments_are_indexed_once_without_scanning_unreferenced_files(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        store = TaskHistory(folder / "history.sqlite3")
+        store.start()
+        session = "a" * 32
+        storage = "b" * 32
+        task = "c" * 32
+        uploads = folder / session / "uploads"
+        (uploads / storage).mkdir(parents=True)
+        (uploads / storage / "0.txt").write_bytes(b"legacy")
+        orphan = uploads / ("d" * 32)
+        orphan.mkdir()
+        (orphan / "0.txt").write_bytes(b"orphan")
+        with closing(sqlite3.connect(store.path)) as database, database:
+            database.execute("DROP TABLE IF EXISTS uploads")
+            database.execute("DROP INDEX IF EXISTS tasks_attachment_storage")
+            database.execute("PRAGMA user_version = 2")
+            database.execute(
+                "INSERT INTO tasks (id, session_id, state, turn) VALUES (?, ?, 'completed', ?)",
+                (task, session, json.dumps({
+                    "task": {"id": task, "session_id": session, "state": "completed"},
+                    "attachments": ["仍存在.txt", "已丢失.txt"], "upload_id": storage, "question": "旧会话",
+                })),
+            )
+        store.start()
+        with closing(sqlite3.connect(store.path)) as database:
+            rows = database.execute("SELECT upload_id, filename, size FROM uploads").fetchall()
+        self.assertEqual([(name, size) for _, name, size in rows], [("仍存在.txt", 6)])
+        store.start()
+        with closing(sqlite3.connect(store.path)) as database:
+            self.assertEqual(database.execute("SELECT upload_id, filename, size FROM uploads").fetchall(), rows)
 
     def test_legacy_attachment_origins_are_replaced_in_loaded_reports(self):
         folder = Path(self.enterContext(TemporaryDirectory()))

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 from starlette.datastructures import Headers
@@ -14,16 +14,16 @@ from ..documents.attachments import ATTACHMENT_TYPES
 from ..limits import QUESTION_MAX_CHARS
 from ..services.state import FINAL_STATES, ResearchTask, Session
 from ..services.tasks import TaskService
+from ..uploads import stored_attachment
 from .errors import CodedError
 from .origin import valid_origin
-from .schema import ResearchTaskResponse, TaskQueueResponse
+from .schema import ResearchTaskResponse, TaskQueueResponse, UploadCatalogResponse
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_FILES = 8
 MAX_REQUEST_BYTES = MAX_FILE_BYTES * MAX_FILES + 1024 * 1024
 MAX_SESSION_UPLOAD_BYTES = 200 * 1024 * 1024
 UPLOAD_CHUNK_BYTES = 1024 * 1024
-UPLOAD_ID = re.compile(r"[0-9a-f]{32}")
 
 
 class UploadSizeLimit:
@@ -74,15 +74,14 @@ class AttachmentReference(BaseModel):
 attachment_references = TypeAdapter(Annotated[list[AttachmentReference], Field(max_length=MAX_FILES)])
 
 
-def historical_attachment_path(uploads: Path, turn: dict, index: int) -> Path | None:
-    upload_id = turn.get("upload_id") or turn["task"]["id"]
-    suffix = Path(turn["attachments"][index]).suffix.lower()
-    if not UPLOAD_ID.fullmatch(upload_id) or suffix not in ATTACHMENT_TYPES:
-        return None
-    path = uploads / upload_id / f"{index}{suffix}"
-    if path.resolve().is_relative_to(uploads.resolve()) and path.is_file():
-        return path
-    return None
+def historical_attachment_path(data_dir: Path, turn: dict, index: int) -> Path | None:
+    task = turn["task"]
+    return stored_attachment(data_dir, task["session_id"], turn.get("upload_id") or task["id"],
+                             index, turn["attachments"][index])
+
+
+def catalog_unavailable() -> CodedError:
+    return CodedError(409, "ATTACHMENT_UNAVAILABLE", "附件库中的文件不可用，请重新选择附件")
 
 
 def stage_saved_attachments(sources: list[tuple[str, Path]], folder: Path, remaining: int):
@@ -110,6 +109,18 @@ def task_router(service: TaskService):
     router = APIRouter()
     sessions, tasks, history = service.sessions, service.tasks, service.history
 
+    @router.get("/api/uploads", response_model=UploadCatalogResponse)
+    def list_uploads(limit: Annotated[int, Query(ge=1, le=100)] = 30, offset: Annotated[int, Query(ge=0)] = 0):
+        rows = history.uploads_page(limit + 1, offset)
+        uploads = [
+            {"upload_id": row["upload_id"], "session_id": row["session_id"], "name": row["filename"],
+             "size": row["size"], "created_at": row["created_at"]}
+            for row in rows[:limit]
+            if stored_attachment(service.data_dir, row["session_id"], row["storage_id"],
+                                 row["file_index"], row["filename"]) is not None
+        ]
+        return {"uploads": uploads, "next_offset": offset + limit if len(rows) > limit else None}
+
     @router.get("/api/tasks", response_model=TaskQueueResponse)
     async def queue(state: str = "queued,running"):
         states = set(state.split(","))
@@ -130,9 +141,11 @@ def task_router(service: TaskService):
         restore_task_id: Annotated[str | None, Form()] = None,
         retained_files: Annotated[list[str] | None, Form()] = None,
         reuse_files: Annotated[str | None, Form(max_length=20_000)] = None,
+        catalog_upload_ids: Annotated[list[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]] | None, Form()] = None,
     ):
         files = files or []
         retained_files = retained_files or []
+        catalog_ids = catalog_upload_ids or []
         if not question.strip():
             raise HTTPException(422, "请填写研究问题")
         try:
@@ -144,9 +157,9 @@ def task_router(service: TaskService):
         original = history.get_turn(edit_task_id) if edit_task_id else None
         if edit_task_id and (not original or original["task"]["session_id"] != session_id):
             raise HTTPException(404, "找不到待编辑的消息")
-        if edit_task_id and (files or retained_files or references):
+        if edit_task_id and (files or retained_files or references or catalog_ids):
             raise HTTPException(422, "编辑消息时沿用原附件")
-        if len(files) + len(retained_files) + len(references) > MAX_FILES:
+        if len(files) + len(retained_files) + len(references) + len(catalog_ids) > MAX_FILES:
             raise HTTPException(422, f"每次最多上传 {MAX_FILES} 个附件")
 
         saved = service.recalled_files.get(restore_task_id, {})
@@ -156,7 +169,6 @@ def task_router(service: TaskService):
                 raise HTTPException(409, "撤回的附件不可用，请重新上传")
             reusable.append((name, saved[name]))
         if references:
-            uploads = service.data_dir / session_id / "uploads"
             for reference in references:
                 source = history.get_turn(reference.task_id)
                 if (
@@ -165,14 +177,25 @@ def task_router(service: TaskService):
                 ):
                     raise CodedError(409, "ATTACHMENT_UNAVAILABLE", "该附件不在当前会话的历史中")
                 index = source["attachments"].index(reference.name)
-                path = historical_attachment_path(uploads, source, index)
+                path = historical_attachment_path(service.data_dir, source, index)
                 if path is None:
                     raise CodedError(409, "ATTACHMENT_UNAVAILABLE", "历史附件不可用，请重新选择附件")
                 reusable.append((reference.name, path))
+        if catalog_ids:
+            indexed = history.get_uploads(catalog_ids)
+            for upload_id in catalog_ids:
+                row = indexed.get(upload_id)
+                if row is None:
+                    raise catalog_unavailable()
+                path = stored_attachment(service.data_dir, row["session_id"], row["storage_id"],
+                                         row["file_index"], row["filename"])
+                if path is None:
+                    raise catalog_unavailable()
+                reusable.append((row["filename"], path))
         session = sessions.get(session_id) if session_id else Session(uuid4().hex)
-        reopening = session is None and bool(references)
+        reopening = session is None and bool(references or (catalog_ids and history.has_conversation(session_id)))
         if reopening:
-            session = Session(session_id, current=references[0].task_id)
+            session = Session(session_id, current=references[0].task_id if references else None)
         if session is None and original:
             session = Session(session_id)
         if session is None:
@@ -197,7 +220,7 @@ def task_router(service: TaskService):
             if original:
                 task.upload_id = original.get("upload_id", edit_task_id)
                 for index, name in enumerate(original["attachments"]):
-                    path = historical_attachment_path(folder.parent, original, index)
+                    path = historical_attachment_path(service.data_dir, original, index)
                     if path is None:
                         raise HTTPException(409, "原消息附件已不可用")
                     incoming[name] = path
@@ -228,6 +251,8 @@ def task_router(service: TaskService):
                             raise HTTPException(413, "会话附件超过存储配额")
                         output.write(chunk)
                 incoming[filename] = path
+            if catalog_ids and history.get_uploads(catalog_ids).keys() != set(catalog_ids):
+                raise catalog_unavailable()
             await service.start(task, session, incoming, replacing)
         except (Exception, asyncio.CancelledError):
             if reopening and sessions.get(session.id) is session:

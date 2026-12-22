@@ -144,6 +144,12 @@ export function App() {
           onOpenSources={() => setWorkbenchPanel('sources')}
           onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
           onToggleDaily={toggleDaily}
+          catalogDisabled={submitting || cancelling || pendingConversation || active(task)}
+          onAddUpload={(upload) => {
+            if (!composer.current?.attachFromCatalog({ name: upload.name, catalogUploadId: upload.upload_id })) return false
+            setDailyOpen(false)
+            return true
+          }}
           onManage={async (item, changes) => {
             await manage(item, changes)
             if (!changes && item.id === history.selected) selectConversation(null)

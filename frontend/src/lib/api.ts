@@ -36,6 +36,7 @@ export function submitTask(question: string, files: DraftFile[], sessionId?: str
   for (const file of files) {
     if (file instanceof File) body.append('files', file)
     else if ('sourceTaskId' in file) references.push({ task_id: file.sourceTaskId, name: file.name })
+    else if ('catalogUploadId' in file) body.append('catalog_upload_ids', file.catalogUploadId)
     else {
       body.set('restore_task_id', file.restoredFrom)
       body.append('retained_files', file.name)

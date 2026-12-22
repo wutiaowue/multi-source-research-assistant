@@ -117,6 +117,26 @@ export interface components {
             /** Upload Id */
             upload_id?: string;
         };
+        /** UploadCatalogResponse */
+        UploadCatalogResponse: {
+            /** Uploads */
+            uploads: components["schemas"]["UploadResponse"][];
+            /** Next Offset */
+            next_offset: number | null;
+        };
+        /** UploadResponse */
+        UploadResponse: {
+            /** Upload Id */
+            upload_id: string;
+            /** Session Id */
+            session_id: string;
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
+            /** Created At */
+            created_at: string;
+        };
     };
     responses: never;
     parameters: never;

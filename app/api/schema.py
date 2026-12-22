@@ -65,3 +65,16 @@ class ConversationResponse(TypedDict):
 class HistoryResponse(TypedDict):
     conversations: list[ConversationResponse]
     next_offset: int | None
+
+
+class UploadResponse(TypedDict):
+    upload_id: str
+    session_id: str
+    name: str
+    size: int
+    created_at: str
+
+
+class UploadCatalogResponse(TypedDict):
+    uploads: list[UploadResponse]
+    next_offset: int | None

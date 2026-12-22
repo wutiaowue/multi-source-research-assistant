@@ -1,11 +1,13 @@
-import { useId, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useId, useState, type ReactNode } from 'react'
 import { active, conversationTitle } from '../lib/history'
 import { sourceKeys, sourceLabel, sourceNames, sourceState, type Sources } from '../lib/source-health'
-import type { Conversation, ConversationSettings, History, HistoryStatus } from '../types'
+import type { Conversation, ConversationSettings, History, HistoryStatus, Upload } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
 import { HistoryDialog } from './HistoryDialog'
 import { HistorySearch, useHistorySearch } from './HistorySearch'
 import './Sidebar.css'
+
+const UploadCatalog = lazy(() => import('./UploadCatalog').then(({ UploadCatalog }) => ({ default: UploadCatalog })))
 
 type Props = {
   history: History
@@ -23,6 +25,8 @@ type Props = {
   onToggleDaily: () => void
   onSelect: (id: string | null) => void
   onManage: (item: Conversation, changes: ConversationSettings | null) => Promise<void>
+  catalogDisabled: boolean
+  onAddUpload: (upload: Upload) => boolean
 }
 
 const VISIBLE_CONVERSATIONS = 5
@@ -50,8 +54,11 @@ function HistoryItems({ items, renderItem }: {
 }
 
 export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, taskCount, sources,
-  canLoadMore, loadingMore, onLoadMore, onOpenQueue, onOpenSources, onToggleDaily, onSelect, onManage }: Props) {
+  canLoadMore, loadingMore, onLoadMore, onOpenQueue, onOpenSources, onToggleDaily, onSelect, onManage,
+  catalogDisabled, onAddUpload }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [catalogOpen, setCatalogOpen] = useState(false)
+  const [catalogKey, setCatalogKey] = useState(0)
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
   const [error, setError] = useState('')
@@ -85,6 +92,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
     setError('')
     try {
       await onManage(item, changes)
+      if (!changes) setCatalogKey((key) => key + 1)
       setDialog(undefined)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '无法更新会话，请重试。')
@@ -192,6 +200,12 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
           {canLoadMore && <button type="button" className="history-overflow-toggle" disabled={loadingMore}
             onClick={onLoadMore}>{loadingMore ? '正在加载…' : '加载更早会话'}</button>}
         </div>
+        <details className="history-group history-archive" onToggle={(event) => setCatalogOpen(event.currentTarget.open)}>
+          <summary><HistoryIcon name="folder" /><span>跨会话附件库</span></summary>
+          {catalogOpen && <Suspense fallback={<p className="muted" role="status">正在读取附件库…</p>}>
+            <UploadCatalog key={catalogKey} conversations={conversations} disabled={catalogDisabled} onAdd={onAddUpload} />
+          </Suspense>}
+        </details>
         {storageError && <p className="notice" role="status">浏览器无法保存会话历史。</p>}
         {historyStatus === 'failed' && <p className="notice" role="status">无法读取服务端历史，请刷新重试。</p>}
       </nav>

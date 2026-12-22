@@ -60,7 +60,7 @@ class TaskService:
         )
         task.attachments = list(incoming)
         task.publish("queued", "任务已提交")
-        self.history.save(task.turn(), replaces=replacing.id if replacing else None)
+        self.history.save(task.turn(), replaces=replacing.id if replacing else None, index_uploads=True)
         self.sessions[session.id] = next_session
         self.tasks[task.id] = task
         task.worker = asyncio.create_task(self.run_queued(task, next_session))

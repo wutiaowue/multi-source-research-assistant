@@ -2,13 +2,27 @@ import json
 import logging
 import sqlite3
 from contextlib import closing
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
+from uuid import uuid4
 
 from .evidence import web_url
+from .uploads import stored_attachment
 
 logger = logging.getLogger(__name__)
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+TURN_VERSION = 2
+
+# Edited turns can refer to the attachment directory created by the original task.
+ATTACHMENT_STORAGE = "COALESCE(NULLIF(json_extract(turn, '$.upload_id'), ''), id)"
+READY_UPLOADS = f"""
+    SELECT uploads.* FROM uploads
+    WHERE deleted_at IS NULL AND EXISTS (
+        SELECT 1 FROM tasks WHERE tasks.session_id = uploads.session_id
+        AND {ATTACHMENT_STORAGE} = uploads.storage_id AND state IN ('completed', 'cancelled', 'failed')
+    )
+"""
 
 
 def load_turn(raw: str) -> dict:
@@ -31,7 +45,7 @@ def load_turn(raw: str) -> dict:
 
 
 def dump_turn(turn: dict) -> str:
-    return json.dumps({**turn, "v": SCHEMA_VERSION}, ensure_ascii=False)
+    return json.dumps({**turn, "v": TURN_VERSION}, ensure_ascii=False)
 
 
 def search_excerpt(title: str | None, question: str, markdown: str, term: str) -> str | None:
@@ -69,8 +83,32 @@ def migrate_schema(db: sqlite3.Connection) -> int:
         """)
     if version < 2:
         db.execute("CREATE INDEX IF NOT EXISTS tasks_session ON tasks(session_id, position)")
-        db.execute("PRAGMA user_version = 2")
+    if version < 3:
+        db.execute("""
+            CREATE TABLE uploads (
+                upload_id TEXT PRIMARY KEY NOT NULL,
+                session_id TEXT NOT NULL,
+                storage_id TEXT NOT NULL,
+                file_index INTEGER NOT NULL,
+                filename TEXT NOT NULL,
+                size INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                deleted_at TEXT,
+                UNIQUE (session_id, storage_id, file_index)
+            )
+        """)
+        db.execute("CREATE INDEX uploads_recent ON uploads(created_at DESC, upload_id DESC) WHERE deleted_at IS NULL")
+        db.execute(f"CREATE INDEX tasks_attachment_storage ON tasks({ATTACHMENT_STORAGE}, session_id)")
+        db.execute("PRAGMA user_version = 3")
     return version
+
+
+def mark_orphan(db: sqlite3.Connection, session_id: str, storage_id: str):
+    db.execute(f"""
+        UPDATE uploads SET deleted_at = ? WHERE session_id = ? AND storage_id = ? AND deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM tasks WHERE session_id = uploads.session_id AND
+                        {ATTACHMENT_STORAGE} = uploads.storage_id)
+    """, (datetime.now(UTC).isoformat(), session_id, storage_id))
 
 
 class TaskHistory:
@@ -83,6 +121,11 @@ class TaskHistory:
             db.execute("PRAGMA journal_mode = WAL")
             db.execute("BEGIN IMMEDIATE")
             version = migrate_schema(db)
+            if version < 3:
+                for (raw,) in db.execute("""
+                    SELECT turn FROM tasks WHERE json_array_length(turn, '$.attachments') > 0 ORDER BY position
+                """):
+                    self.index_uploads(db, json.loads(raw))
             unfinished = db.execute("SELECT id, turn FROM tasks WHERE state IN ('queued', 'running')").fetchall()
             for task_id, raw in unfinished:
                 turn = load_turn(raw)
@@ -93,20 +136,47 @@ class TaskHistory:
         if version < SCHEMA_VERSION:
             logger.info("历史数据库已从版本 %s 升级为 %s", version, SCHEMA_VERSION)
 
-    def save(self, turn: dict, *, replaces: str | None = None):
+    def index_uploads(self, db: sqlite3.Connection, turn: dict):
+        task = turn["task"]
+        session_id = task["session_id"]
+        storage_id = turn.get("upload_id") or task["id"]
+        for index, name in enumerate(turn.get("attachments", [])):
+            path = stored_attachment(self.path.parent, session_id, storage_id, index, name)
+            if path is None:
+                continue
+            try:
+                stats = path.stat()
+            except OSError:
+                continue
+            created_at = task.get("sent_at") or datetime.fromtimestamp(stats.st_mtime, UTC).isoformat()
+            db.execute("""
+                INSERT INTO uploads (upload_id, session_id, storage_id, file_index, filename, size, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (session_id, storage_id, file_index) DO UPDATE SET deleted_at = NULL
+            """, (uuid4().hex, session_id, storage_id, index, name, stats.st_size, created_at))
+
+    def save(self, turn: dict, *, replaces: str | None = None, index_uploads: bool = False):
         task = turn["task"]
         with closing(sqlite3.connect(self.path)) as db, db:
-            if replaces:
-                db.execute("DELETE FROM tasks WHERE id = ?", (replaces,))
+            deleted = db.execute(f"""
+                DELETE FROM tasks WHERE id = ? RETURNING session_id, {ATTACHMENT_STORAGE}
+            """, (replaces,)).fetchone() if replaces else None
             db.execute("""
                 INSERT INTO tasks (id, session_id, state, turn) VALUES (?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET state = excluded.state, turn = excluded.turn
             """, (task["id"], task["session_id"], task["state"], dump_turn(turn)))
+            if index_uploads and turn.get("attachments"):
+                self.index_uploads(db, turn)
+            if deleted:
+                mark_orphan(db, *deleted)
 
     def remove(self, task_id: str):
         with closing(sqlite3.connect(self.path)) as db, db:
-            deleted = db.execute("DELETE FROM tasks WHERE id = ? RETURNING session_id", (task_id,)).fetchone()
+            deleted = db.execute(f"""
+                DELETE FROM tasks WHERE id = ? RETURNING session_id, {ATTACHMENT_STORAGE}
+            """, (task_id,)).fetchone()
             if deleted:
+                mark_orphan(db, *deleted)
                 db.execute("""
                     DELETE FROM conversation_settings WHERE session_id = ?
                     AND NOT EXISTS (SELECT 1 FROM tasks WHERE session_id = ?)
@@ -125,7 +195,26 @@ class TaskHistory:
         with closing(sqlite3.connect(self.path)) as db, db:
             deleted = db.execute("DELETE FROM tasks WHERE session_id = ?", (session_id,))
             db.execute("DELETE FROM conversation_settings WHERE session_id = ?", (session_id,))
+            db.execute("UPDATE uploads SET deleted_at = ? WHERE session_id = ? AND deleted_at IS NULL",
+                       (datetime.now(UTC).isoformat(), session_id))
             return deleted.rowcount > 0
+
+    def has_conversation(self, session_id: str) -> bool:
+        with closing(sqlite3.connect(self.path)) as db:
+            return db.execute("SELECT 1 FROM tasks WHERE session_id = ? LIMIT 1", (session_id,)).fetchone() is not None
+
+    def uploads_page(self, limit: int, offset: int) -> list[sqlite3.Row]:
+        with closing(sqlite3.connect(self.path)) as db:
+            db.row_factory = sqlite3.Row
+            return db.execute(READY_UPLOADS + " ORDER BY created_at DESC, upload_id DESC LIMIT ? OFFSET ?",
+                              (limit, offset)).fetchall()
+
+    def get_uploads(self, ids: list[str]) -> dict[str, sqlite3.Row]:
+        with closing(sqlite3.connect(self.path)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute(READY_UPLOADS + " AND upload_id IN (SELECT value FROM json_each(?))",
+                              (json.dumps(ids),))
+            return {row["upload_id"]: row for row in rows}
 
     def get_turn(self, task_id: str) -> dict | None:
         with closing(sqlite3.connect(self.path)) as db:
