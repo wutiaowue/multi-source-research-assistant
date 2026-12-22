@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { demoMode, request } from '../lib/api'
 import type { Configuration, HealthSources, Sources } from '../lib/source-health'
+import { localUsageWindow, type UsageTotals } from '../lib/usage'
 import type { Availability } from '../types'
 
 export function useHealth() {
@@ -9,6 +10,7 @@ export function useHealth() {
   const [sources, setSources] = useState<Sources>()
   const [configuration, setConfiguration] = useState<Configuration>()
   const [queueSignal, setQueueSignal] = useState<number>()
+  const [usage, setUsage] = useState<UsageTotals>()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -17,8 +19,12 @@ export function useHealth() {
     async function check() {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(4000)])
       try {
-        const result = await request<{ services?: Availability; sources?: HealthSources; active_task_count?: number }>(
-          '/api/health?detail=1', { signal },
+        const { start, end } = localUsageWindow(new Date())
+        const query = new URLSearchParams({ detail: '1', usage_start: start.toISOString(), usage_end: end.toISOString() })
+        const result = await request<{
+          services?: Availability; sources?: HealthSources; active_task_count?: number; usage?: UsageTotals
+        }>(
+          '/api/health?' + query, { signal },
         )
         if (!result.services && !demoMode) {
           await request('/api/session', { signal })
@@ -28,6 +34,7 @@ export function useHealth() {
         failures = 0
         const { services, sources: details } = result
         setAvailability(services)
+        setUsage(result.usage)
         setConfiguration({
           deepseek: services?.deepseek, mineru: details?.mineru?.configured, tavily: details?.tavily?.configured,
           mysql: details?.mysql?.configured, ragflow: details?.ragflow?.configured,
@@ -38,6 +45,7 @@ export function useHealth() {
       } catch {
         if (controller.signal.aborted || ++failures < 2) return
         setAvailability(undefined)
+        setUsage(undefined)
         setStatus('offline')
       }
     }
@@ -52,5 +60,5 @@ export function useHealth() {
     if (!signal.aborted) setSources(sources)
   }, [])
 
-  return { status, availability, sources, configuration, refreshSources, queueSignal }
+  return { status, availability, sources, configuration, refreshSources, queueSignal, usage }
 }

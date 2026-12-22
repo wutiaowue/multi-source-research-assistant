@@ -48,6 +48,18 @@ def dump_turn(turn: dict) -> str:
     return json.dumps({**turn, "v": TURN_VERSION}, ensure_ascii=False)
 
 
+def utc_timestamp(value: str | None) -> str | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        sent = datetime.fromisoformat(value)
+        if sent.tzinfo is None:
+            return None
+        return sent.astimezone(UTC).isoformat(timespec="microseconds")
+    except (ValueError, OverflowError):
+        return None
+
+
 def search_excerpt(title: str | None, question: str, markdown: str, term: str) -> str | None:
     if title and term in title.lower():
         return ""
@@ -224,6 +236,30 @@ class TaskHistory:
     def get(self, task_id: str) -> dict | None:
         turn = self.get_turn(task_id)
         return turn["task"] if turn else None
+
+    def daily_usage(self, start: datetime, end: datetime) -> dict[str, int]:
+        with closing(sqlite3.connect(self.path)) as db:
+            db.create_function("utc_timestamp", 1, utc_timestamp, deterministic=True)
+            input_tokens, output_tokens, measured, missing = db.execute("""
+                WITH today AS (
+                    SELECT json_extract(turn, '$.task.usage.input_tokens') AS input,
+                           json_extract(turn, '$.task.usage.output_tokens') AS output,
+                           json_type(turn, '$.task.usage.input_tokens') AS input_type,
+                           json_type(turn, '$.task.usage.output_tokens') AS output_type
+                    FROM tasks
+                    WHERE utc_timestamp(json_extract(turn, '$.task.sent_at')) >= :start
+                    AND utc_timestamp(json_extract(turn, '$.task.sent_at')) < :end
+                ), measured AS (
+                    SELECT input, output, input_type = 'integer' AND output_type = 'integer'
+                        AND input >= 0 AND output >= 0 AS valid FROM today
+                )
+                SELECT COALESCE(SUM(CASE WHEN valid THEN input END), 0),
+                       COALESCE(SUM(CASE WHEN valid THEN output END), 0),
+                       COUNT(CASE WHEN valid THEN 1 END), COUNT(*) - COUNT(CASE WHEN valid THEN 1 END)
+                FROM measured
+            """, {"start": utc_timestamp(start.isoformat()), "end": utc_timestamp(end.isoformat())}).fetchone()
+        return {"input_tokens": input_tokens, "output_tokens": output_tokens,
+                "measured_tasks": measured, "missing_tasks": missing}
 
     def conversations(self, limit: int | None = None, offset: int = 0, *, include_markdown=True,
                       session_id: str | None = None, query: str = "") -> list[dict]:

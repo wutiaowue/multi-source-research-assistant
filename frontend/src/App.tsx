@@ -10,6 +10,7 @@ import { RobotAvatar } from './components/RobotAvatar'
 import { Sidebar } from './components/Sidebar'
 import { ThemeToggle } from './components/ThemeToggle'
 import { Toast } from './components/Toast'
+import { UsageBadge } from './components/UsageBadge'
 import { useActiveQueue } from './hooks/useActiveQueue'
 import { useHealth } from './hooks/useHealth'
 import { TaskConnection, useTasks } from './hooks/useTasks'
@@ -30,7 +31,7 @@ const SourceStatusPanel = lazy(() => import('./components/SourceStatusPanel').th
 export function App() {
   const { dark, toggleTheme } = useTheme()
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
-  const { status, availability, sources, configuration, refreshSources, queueSignal } = useHealth()
+  const { status, availability, sources, configuration, refreshSources, queueSignal, usage } = useHealth()
   const { items: notifications, notify, dismiss } = useToasts()
   const previousStatus = useRef(status)
   const {
@@ -143,6 +144,7 @@ export function App() {
           <HistoryIcon name="search" />
           <kbd aria-hidden>{commandShortcut}</kbd>
         </button>
+        <UsageBadge usage={usage} />
         <button type="button" className="command-entry" aria-label="工作台设置" aria-haspopup="dialog" onClick={() => setWorkbenchPanel('settings')}>
           <HistoryIcon name="settings" />
         </button>

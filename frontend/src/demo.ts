@@ -211,8 +211,11 @@ export function demoRequest(path: string, options?: RequestInit): Response {
     return Response.json(daily)
   }
   if (route === '/api/health') {
+    const usage = new URLSearchParams(query).has('usage_start')
+      ? { usage: { input_tokens: 12400, output_tokens: 3000, measured_tasks: 3, missing_tasks: 0 } }
+      : {}
     return Response.json({
-      status: 'ok', services: { deepseek: true, web: true, database: true, knowledge: false }, sources: sampleSources,
+      status: 'ok', services: { deepseek: true, web: true, database: true, knowledge: false }, sources: sampleSources, ...usage,
     })
   }
   if (route === '/api/uploads') {

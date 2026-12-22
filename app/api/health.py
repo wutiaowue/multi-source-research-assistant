@@ -1,12 +1,13 @@
 import asyncio
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import monotonic, perf_counter
 
 import mysql.connector
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from httpx import AsyncClient, HTTPError, HTTPStatusError, TimeoutException
 from mysql.connector.errors import ConnectionTimeoutError, ReadTimeoutError, WriteTimeoutError
+from pydantic import AwareDatetime
 
 from ..config import Settings
 from ..services.tasks import TaskService
@@ -104,15 +105,23 @@ def health_router(settings: Settings, task_service: TaskService):
             last_probed = monotonic()
 
     @router.get("/api/health")
-    async def health(request: Request, response: Response, detail: bool = False, probe: bool = False):
+    async def health(request: Request, response: Response, detail: bool = False, probe: bool = False,
+                     usage_start: AwareDatetime | None = None, usage_end: AwareDatetime | None = None):
         response.headers["Cache-Control"] = "no-store"
         if not detail or not getattr(request.state, "workspace_authenticated", False):
             return {"status": "ok"}
+        result = {}
+        if usage_start is not None or usage_end is not None:
+            if (usage_start is None or usage_end is None
+                    or not timedelta(0) < usage_end - usage_start <= timedelta(hours=26)):
+                raise HTTPException(422, "请提供有效的用量统计时间范围")
+            result["usage"] = await asyncio.to_thread(task_service.history.daily_usage, usage_start, usage_end)
         if probe:
             await refresh_sources()
         return {
             "status": "ok", "services": configured, "sources": sources,
             "active_task_count": sum(task.state in {"queued", "running"} for task in task_service.tasks.values()),
+            **result,
         }
 
     return router
