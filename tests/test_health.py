@@ -24,6 +24,7 @@ class SourceHealthTests(TestCase):
         self.headers = {"X-App-Token": "workspace-test"}
 
     def test_only_authenticated_explicit_refresh_probes_configured_sources(self):
+        clock = self.enterContext(patch("app.api.health.monotonic", return_value=10))
         ragflow = httpx.Response(403, text="private provider error")
 
         def provider(request):
@@ -59,6 +60,7 @@ class SourceHealthTests(TestCase):
 
             ragflow = httpx.Response(200, json={"code": 0, "data": {"chats": [], "total": 0}})
             connect.side_effect = OperationalError("private-db failure", errno=2003)
+            clock.return_value += 30
             failure = self.client.get(url + "&probe=1", headers=self.headers)
             self.assertNotIn("private-", failure.text)
             self.assertTrue(failure.json()["sources"]["ragflow"]["ok"])
@@ -70,9 +72,35 @@ class SourceHealthTests(TestCase):
 
             ragflow = httpx.Response(200, json={"code": 0, "data": []})
             connect.side_effect = None
+            clock.return_value += 30
             recovered_sources = self.client.get(url + "&probe=1", headers=self.headers).json()["sources"]
             self.assertTrue(recovered_sources["ragflow"]["ok"])
             recovered = recovered_sources["mysql"]
             self.assertTrue(recovered["ok"])
             self.assertNotIn("error", recovered)
             self.assertEqual(recovered["last_failure_at"], failed["last_failure_at"])
+
+    def test_refreshes_share_one_probe_per_source_until_cache_expires(self):
+        clock = self.enterContext(patch("app.api.health.monotonic", return_value=10))
+        probes = []
+
+        def provider(request):
+            probes.append(request.url.path)
+            payload = {"account": {"plan_usage": 3}} if request.url.path == "/usage" else {"code": 0, "data": []}
+            return httpx.Response(200, json=payload)
+
+        transport = httpx.MockTransport(provider)
+        with patch("mysql.connector.connect") as connect, patch(
+            "app.api.health.AsyncClient", side_effect=lambda **kwargs: httpx.AsyncClient(transport=transport, **kwargs),
+        ):
+            url = "/api/health?detail=1&probe=1"
+            results = [self.client.get(url, headers=self.headers).json()["sources"] for _ in range(5)]
+            connect.assert_called_once()
+            self.assertEqual(sorted(probes), ["/api/v1/chats", "/usage"])
+            self.assertTrue(results[0]["tavily"]["ok"])
+            self.assertTrue(results[0]["tavily"]["last_probed_at"])
+            self.assertTrue(all(item == results[0] for item in results))
+            clock.return_value += 30
+            self.client.get(url, headers=self.headers).raise_for_status()
+            self.assertEqual(connect.call_count, 2)
+            self.assertEqual(len(probes), 4)

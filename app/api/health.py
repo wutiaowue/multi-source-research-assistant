@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from time import perf_counter
+from time import monotonic, perf_counter
 
 import mysql.connector
 from fastapi import APIRouter, Request, Response
@@ -10,6 +10,8 @@ from mysql.connector.errors import ConnectionTimeoutError, ReadTimeoutError, Wri
 
 from ..config import Settings
 from ..services.tasks import TaskService
+
+PROBE_CACHE_SECONDS = 30
 
 
 def probe_mysql(settings: Settings) -> str | None:
@@ -63,16 +65,43 @@ def health_router(settings: Settings, task_service: TaskService):
         "ragflow": {"configured": configured["knowledge"]},
         "mineru": {"configured": bool(settings.mineru_token)},
     }
+    probe_lock = asyncio.Lock()
+    last_probed: float | None = None
 
     async def refresh(name: str, probe: Awaitable[str | None]):
         started = perf_counter()
         error = await probe
-        result = {"configured": True, "ok": error is None, "latency_ms": round((perf_counter() - started) * 1000)}
+        timestamp = datetime.now(UTC).isoformat()
+        result = {
+            "configured": True, "ok": error is None,
+            "latency_ms": round((perf_counter() - started) * 1000), "last_probed_at": timestamp,
+        }
         if error:
-            result.update(error=error, last_failure_at=datetime.now(UTC).isoformat())
+            result.update(error=error, last_failure_at=timestamp)
         elif last_failure_at := sources[name].get("last_failure_at"):
             result["last_failure_at"] = last_failure_at
-        sources[name] = result
+        return name, result
+
+    async def refresh_sources():
+        nonlocal last_probed
+        async with probe_lock:
+            if last_probed is not None and monotonic() - last_probed < PROBE_CACHE_SECONDS:
+                return
+            checks = []
+            if configured["database"]:
+                checks.append(refresh("mysql", asyncio.to_thread(probe_mysql, settings)))
+            if configured["web"]:
+                checks.append(refresh("tavily", probe_provider(
+                    "https://api.tavily.com/usage", settings.tavily_key,
+                    lambda data: any(isinstance(data.get(field), dict) for field in ("key", "account")),
+                )))
+            if configured["knowledge"]:
+                checks.append(refresh("ragflow", probe_provider(
+                    f"{settings.ragflow_url}/api/v1/chats", settings.ragflow_key, valid_ragflow_chats,
+                    {"page": 1, "page_size": 1},
+                )))
+            sources.update(await asyncio.gather(*checks))
+            last_probed = monotonic()
 
     @router.get("/api/health")
     async def health(request: Request, response: Response, detail: bool = False, probe: bool = False):
@@ -80,19 +109,7 @@ def health_router(settings: Settings, task_service: TaskService):
         if not detail or not getattr(request.state, "workspace_authenticated", False):
             return {"status": "ok"}
         if probe:
-            checks = []
-            if configured["database"]:
-                checks.append(refresh("mysql", asyncio.to_thread(probe_mysql, settings)))
-            if configured["web"]:
-                checks.append(refresh("tavily", probe_provider(
-                    "https://api.tavily.com/usage", settings.tavily_key, lambda data: isinstance(data.get("key"), dict),
-                )))
-            if configured["knowledge"]:
-                checks.append(refresh("ragflow", probe_provider(
-                    f"{settings.ragflow_url}/api/v1/chats", settings.ragflow_key, valid_ragflow_chats,
-                    {"page": 1, "page_size": 1},
-                )))
-            await asyncio.gather(*checks)
+            await refresh_sources()
         return {
             "status": "ok", "services": configured, "sources": sources,
             "active_task_count": sum(task.state in {"queued", "running"} for task in task_service.tasks.values()),
