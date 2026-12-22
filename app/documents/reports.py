@@ -18,6 +18,9 @@ _FONT = "ResearchReportCJK"
 def _register_report_font():
     if _FONT in pdfmetrics.getRegisteredFontNames():
         return
+    if font_file := os.getenv("REPORT_FONT"):
+        pdfmetrics.registerFont(TTFont(_FONT, font_file))
+        return
     windows_fonts = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
     for filename in ("msyh.ttc", "Deng.ttf", "simhei.ttf"):
         font_file = windows_fonts / filename
