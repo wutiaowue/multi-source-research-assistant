@@ -6,6 +6,8 @@ from starlette.datastructures import MutableHeaders
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from .origin import same_origin
+
 COOKIE_NAME = "research_session"
 
 
@@ -33,11 +35,7 @@ class WorkspaceAuth:
         connection = HTTPConnection(scope)
         header = connection.headers.get("x-app-token", "")
         cookie = connection.cookies.get(COOKIE_NAME, "")
-        origin = connection.headers.get("origin")
-        scheme = {"ws": "http", "wss": "https"}.get(scope["scheme"], scope["scheme"])
-        same_origin = origin == f"{scheme}://{connection.headers.get('host', '')}"
-        cookie_allowed = (same_origin if kind == "websocket"
-                          else scope["method"] in {"GET", "HEAD"} or same_origin)
+        cookie_allowed = (kind == "http" and scope["method"] in {"GET", "HEAD"}) or same_origin(connection)
         if self.token and (hmac.compare_digest(header.encode(), self.token) or (
             cookie_allowed and hmac.compare_digest(cookie.encode(), self.session_key)
         )):

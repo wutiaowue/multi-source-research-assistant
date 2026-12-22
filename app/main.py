@@ -10,6 +10,7 @@ from .api.daily import daily_router
 from .api.files import file_router
 from .api.health import health_router
 from .api.history import history_router
+from .api.origin import install_origin_policy
 from .api.tasks import task_router
 from .config import ROOT, Settings
 from .daily_news import schedule
@@ -41,6 +42,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
 
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
     install_auth(app, settings.app_token)
+    install_origin_policy(app, settings.allowed_hosts)
     app.add_api_websocket_route("/ws/voice/transcribe", transcribe_voice)
     app.include_router(health_router(settings))
     app.include_router(history_router(service))

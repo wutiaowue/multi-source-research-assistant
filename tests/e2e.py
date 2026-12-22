@@ -138,7 +138,8 @@ AUTH_HEADERS = {"X-App-Token": TEST_TOKEN}
 def make_app(data_dir=TEST_ROOT / "data"):
     TEST_ROOT.mkdir(parents=True, exist_ok=True)
     settings = replace(
-        Settings.load(), app_token=TEST_TOKEN, deepseek_key="fixture", tavily_key="fixture",
+        Settings.load(), app_token=TEST_TOKEN, allowed_hosts=("testserver", "localhost", "127.0.0.1"),
+        deepseek_key="fixture", tavily_key="fixture",
         ragflow_key="fixture", ragflow_url="http://fixture.invalid",
         mineru_token="mineru-fixture",
         mysql_port=int(os.getenv("RESEARCH_TEST_MYSQL_PORT", "3307")),

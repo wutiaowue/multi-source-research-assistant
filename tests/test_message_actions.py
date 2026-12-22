@@ -53,7 +53,7 @@ class MessageActionTests(TestCase):
         self.client = self.enterContext(self.browser())
 
     def browser(self):
-        settings = replace(Settings.load(), app_token=TEST_TOKEN)
+        settings = replace(Settings.load(), app_token=TEST_TOKEN, allowed_hosts=("testserver",))
         app = create_app(data_dir=self.folder, agent_factory=self.factory, settings=settings)
         return TestClient(app, headers=AUTH_HEADERS)
 

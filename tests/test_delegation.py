@@ -19,7 +19,8 @@ from tests.e2e import AUTH_HEADERS, TEST_TOKEN, call
 class DelegationTests(TestCase):
     def setUp(self):
         self.settings = replace(
-            Settings.load(), app_token=TEST_TOKEN, tavily_key="fixture", mysql_password="fixture",
+            Settings.load(), app_token=TEST_TOKEN, allowed_hosts=("testserver",),
+            tavily_key="fixture", mysql_password="fixture",
             ragflow_key="fixture", ragflow_url="http://fixture.invalid",
         )
         self.web = self.enterContext(patch.object(TavilyClient, "search", return_value={"results": [

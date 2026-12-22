@@ -13,7 +13,7 @@ from app.main import create_app
 class AuthTests(TestCase):
     def setUp(self):
         folder = self.enterContext(TemporaryDirectory())
-        with patch.dict(os.environ, {"APP_TOKEN": "test-token"}):
+        with patch.dict(os.environ, {"APP_TOKEN": "test-token", "APP_ALLOWED_HOSTS": "testserver"}):
             app = create_app(data_dir=Path(folder))
         self.client = self.enterContext(TestClient(app))
 
@@ -41,3 +41,13 @@ class AuthTests(TestCase):
                 with self.client.websocket_connect(path):
                     self.fail(f"Accepted a socket without authentication: {path}")
             self.assertEqual(rejected.exception.code, 1008)
+
+    def test_http_boundary_validates_host_and_origin(self):
+        headers = {"X-App-Token": "test-token"}
+        response = self.client.get("/api/history", headers={**headers, "Host": "other.invalid"})
+        self.assertEqual(response.status_code, 400)
+        response = self.client.post("/api/tasks", headers={**headers, "Origin": "https://other.invalid"})
+        self.assertEqual(response.status_code, 403)
+        response = self.client.get("/api/history", headers={**headers, "Origin": str(self.client.base_url)})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")

@@ -22,6 +22,7 @@ class Settings:
     mysql_database: str
     daily_scheduler: bool = False
     app_token: str = ""
+    allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost")
 
     @property
     def services(self) -> dict[str, bool]:
@@ -49,4 +50,6 @@ class Settings:
             mysql_database=os.getenv("MYSQL_DATABASE", "research"),
             daily_scheduler=os.getenv("AI_DAILY_SCHEDULER", "").strip() == "1",
             app_token=os.getenv("APP_TOKEN", "").strip(),
+            allowed_hosts=tuple(host for value in os.getenv("APP_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
+                                if (host := value.strip().lower())),
         )
