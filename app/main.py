@@ -64,7 +64,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
     install_auth(app, settings.app_token)
     install_origin_policy(app, settings.allowed_hosts)
     app.add_api_websocket_route("/ws/voice/transcribe", transcribe_voice)
-    app.include_router(health_router(settings))
+    app.include_router(health_router(settings, service))
     app.include_router(history_router(service))
     app.include_router(daily_router(daily))
     app.include_router(task_router(service))

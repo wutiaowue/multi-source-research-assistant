@@ -7,6 +7,7 @@ export function useHealth() {
   const [status, setStatus] = useState<'checking' | 'online' | 'offline'>(demoMode ? 'online' : 'checking')
   const [availability, setAvailability] = useState<Availability>()
   const [sources, setSources] = useState<Sources>()
+  const [queueSignal, setQueueSignal] = useState<number>()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -15,7 +16,9 @@ export function useHealth() {
     async function check() {
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(4000)])
       try {
-        const result = await request<{ services?: Availability; sources?: Sources }>('/api/health?detail=1', { signal })
+        const result = await request<{ services?: Availability; sources?: Sources; active_task_count?: number }>(
+          '/api/health?detail=1', { signal },
+        )
         if (!result.services && !demoMode) {
           await request('/api/session', { signal })
           throw new Error('健康详情不可用')
@@ -25,6 +28,7 @@ export function useHealth() {
         const { services, sources: details } = result
         setAvailability(services)
         if (details) setSources((current) => current ?? details)
+        setQueueSignal(result.active_task_count ? Date.now() : undefined)
         setStatus('online')
       } catch {
         if (controller.signal.aborted || ++failures < 2) return
@@ -43,5 +47,5 @@ export function useHealth() {
     if (!signal.aborted) setSources(sources)
   }, [])
 
-  return { status, availability, sources, refreshSources }
+  return { status, availability, sources, refreshSources, queueSignal }
 }

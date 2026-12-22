@@ -115,6 +115,7 @@ class TaskCapacityTests(TestCase):
                         self.assertEqual([item["question"] for item in queue], [question[:40] for question in questions])
                         only_waiting = client.get("/api/tasks?state=queued").json()["tasks"]
                         self.assertEqual(len(only_waiting), 8)
+                        self.assertEqual(client.get("/api/health?detail=1").json()["active_task_count"], 10)
                         self.assertEqual(client.get("/api/tasks?state=completed").status_code, 422)
                         self.assertEqual(client.get("/api/tasks?state=queued,unknown").status_code, 422)
                         self.assertEqual(client.get(queue_url, headers={"X-App-Token": ""}).status_code, 401)

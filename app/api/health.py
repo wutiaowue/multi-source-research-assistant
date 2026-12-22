@@ -9,6 +9,7 @@ from httpx import AsyncClient, HTTPError, HTTPStatusError, TimeoutException
 from mysql.connector.errors import ConnectionTimeoutError, ReadTimeoutError, WriteTimeoutError
 
 from ..config import Settings
+from ..services.tasks import TaskService
 
 
 def probe_mysql(settings: Settings) -> str | None:
@@ -53,7 +54,7 @@ def valid_ragflow_chats(payload: dict) -> bool:
     return payload.get("code") == 0 and isinstance(data, list)
 
 
-def health_router(settings: Settings):
+def health_router(settings: Settings, task_service: TaskService):
     router = APIRouter()
     configured = settings.services
     sources: dict[str, dict] = {
@@ -92,6 +93,9 @@ def health_router(settings: Settings):
                     {"page": 1, "page_size": 1},
                 )))
             await asyncio.gather(*checks)
-        return {"status": "ok", "services": configured, "sources": sources}
+        return {
+            "status": "ok", "services": configured, "sources": sources,
+            "active_task_count": sum(task.state in {"queued", "running"} for task in task_service.tasks.values()),
+        }
 
     return router

@@ -22,7 +22,7 @@ const SourceStatusPanel = lazy(() => import('./components/SourceStatusPanel').th
 export function App() {
   const { dark, toggleTheme } = useTheme()
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
-  const { status, availability, sources, refreshSources } = useHealth()
+  const { status, availability, sources, refreshSources, queueSignal } = useHealth()
   const {
     history, historyStatus, storageError, error, turns, task,
     canLoadMore, loadingMore, loadMoreHistory, pendingConversation, detailError,
@@ -34,7 +34,7 @@ export function App() {
   const [dailyOpen, setDailyOpen] = useState(false)
   const [workbenchPanel, setWorkbenchPanel] = useState<'commands' | 'queue' | 'sources'>()
   const activeTasks = history.conversations.flatMap((item) => item.turns.filter((turn) => active(turn.task)).map(({ task }) => task))
-  const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), workbenchPanel === 'queue')
+  const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), workbenchPanel === 'queue', queueSignal)
   const chatPanel = useRef<HTMLElement>(null)
   const reportPanel = useRef<HTMLElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
