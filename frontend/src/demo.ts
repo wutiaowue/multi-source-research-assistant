@@ -7,7 +7,6 @@ const sampleSources: Sources = {
     configured: true, ok: false, latency_ms: 1000, error: 'timeout', last_failure_at: '2026-01-02T08:30:00Z',
   },
   ragflow: { configured: false },
-  mineru: { configured: true },
 }
 
 const dailySamples: Record<string, NonNullable<DailyNewsResponse['issue']>['items']> = {

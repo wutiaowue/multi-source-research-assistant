@@ -1,5 +1,5 @@
 export const sourceNames = {
-  tavily: 'Tavily', mysql: 'MySQL', ragflow: 'RAGFlow', mineru: 'MinerU',
+  tavily: 'Tavily', mysql: 'MySQL', ragflow: 'RAGFlow',
 }
 
 export type SourceStatus = {
