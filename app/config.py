@@ -10,6 +10,19 @@ from .evidence import web_url
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def configured_url(value: str, name: str):
+    if not web_url(value):
+        raise ValueError(f"{name} 必须是有效的 HTTP(S) 地址")
+    url = urlsplit(value)
+    try:
+        port = url.port
+    except ValueError:
+        raise ValueError(f"{name} 的端口无效") from None
+    if port == 0:
+        raise ValueError(f"{name} 的端口无效")
+    return url
+
+
 @dataclass(frozen=True)
 class Settings:
     deepseek_key: str
@@ -29,10 +42,14 @@ class Settings:
     public_base_url: str = ""
 
     def __post_init__(self):
+        if not 1 <= self.mysql_port <= 65535:
+            raise ValueError("MYSQL_PORT 必须是 1 至 65535 的整数")
+        if not self.allowed_hosts:
+            raise ValueError("APP_ALLOWED_HOSTS 至少需要一个主机名")
+        if self.ragflow_url:
+            configured_url(self.ragflow_url, "RAGFLOW_API_URL")
         if self.public_base_url:
-            if not web_url(self.public_base_url):
-                raise ValueError("PUBLIC_BASE_URL 必须是有效的 HTTP(S) 站点地址")
-            url = urlsplit(self.public_base_url)
+            url = configured_url(self.public_base_url, "PUBLIC_BASE_URL")
             if url.path not in ("", "/") or url.query or url.fragment:
                 raise ValueError("PUBLIC_BASE_URL 仅接受站点源地址")
 
@@ -48,15 +65,19 @@ class Settings:
     @classmethod
     def load(cls):
         load_dotenv(ROOT / ".env")
+        try:
+            mysql_port = int(os.getenv("MYSQL_PORT", "3307"))
+        except ValueError:
+            raise ValueError("MYSQL_PORT 必须是 1 至 65535 的整数") from None
         return cls(
             deepseek_key=os.getenv("DEEPSEEK_API_KEY", ""),
             mineru_token=os.getenv("MINERU_API_TOKEN", "").strip(),
             tavily_key=os.getenv("TAVILY_API_KEY", ""),
-            ragflow_url=os.getenv("RAGFLOW_API_URL", "").rstrip("/"),
+            ragflow_url=os.getenv("RAGFLOW_API_URL", "").strip().rstrip("/"),
             ragflow_key=os.getenv("RAGFLOW_API_KEY", ""),
             ragflow_chat_id=os.getenv("RAGFLOW_CHAT_ID", ""),
             mysql_host=os.getenv("MYSQL_HOST", "127.0.0.1"),
-            mysql_port=int(os.getenv("MYSQL_PORT", "3307")),
+            mysql_port=mysql_port,
             mysql_user=os.getenv("MYSQL_USER", "research_reader"),
             mysql_password=os.getenv("MYSQL_PASSWORD", ""),
             mysql_database=os.getenv("MYSQL_DATABASE", "research"),
