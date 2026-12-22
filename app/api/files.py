@@ -3,7 +3,7 @@ from html import escape
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from ..documents.attachments import workbook_rows
 from ..services.state import REPORT_FILES
@@ -30,6 +30,9 @@ def file_router(service: TaskService):
         folder = data_dir / session_id / task_id
         if not all((folder / name).is_file() for name in REPORT_FILES):
             raise HTTPException(404, "报告文件不存在")
+        if filename == "report.md" and task and task.get("markdown"):
+            return Response(task["markdown"], media_type="text/markdown",
+                            headers={"Content-Disposition": 'attachment; filename="report.md"'})
         return FileResponse(folder / filename, filename=filename)
 
     @router.get("/api/evidence/{session_id}/{upload_id}/{filename}")

@@ -11,6 +11,33 @@ from tests.e2e import AUTH_HEADERS, make_app
 
 
 class HistoryPagingTests(TestCase):
+    def test_legacy_attachment_origins_are_replaced_in_loaded_reports(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        store = TaskHistory(folder / "history.sqlite3")
+        store.start()
+        session = "a" * 32
+        task_id = "b" * 32
+        relative = f"/api/evidence/{session}/{task_id}/0.pdf#page=2"
+        legacy = f"http://old-workspace.invalid{relative}"
+        external = "https://example.org/evidence"
+        markdown = f"[证据 1 · PDF 第 2 页](<{legacy}>)\n[证据 2 · 原文](<{external}>)"
+        turn = {"question": "旧报告", "attachments": [], "task": {
+            "id": task_id, "session_id": session, "state": "completed", "markdown": markdown,
+            "evidence": {"E1": {"url": legacy, "label": "PDF 第 2 页"}, "E2": {"url": external, "label": "原文"}},
+        }}
+        store.save(turn)
+        destination = folder / session / task_id
+        destination.mkdir(parents=True)
+        (destination / "report.md").write_text(markdown, encoding="utf-8")
+        (destination / "report.pdf").touch()
+        with TestClient(make_app(folder), headers=AUTH_HEADERS) as client:
+            snapshot = client.get(f"/api/tasks/{task_id}").json()
+            self.assertEqual(snapshot["evidence"]["E1"]["url"], relative)
+            self.assertEqual(snapshot["evidence"]["E2"]["url"], external)
+            self.assertIn(f"(<{relative}>)", snapshot["markdown"])
+            self.assertEqual(client.get(f"/api/tasks/{task_id}/files/report.md").text, snapshot["markdown"])
+        self.assertEqual((destination / "report.md").read_text(encoding="utf-8"), markdown)
+
     def test_history_uses_wal_and_session_index(self):
         folder = Path(self.enterContext(TemporaryDirectory()))
         store = TaskHistory(folder / "history.sqlite3")
