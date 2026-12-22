@@ -1,0 +1,103 @@
+// 由 pnpm gen:types 生成。
+export type paths = Record<string, never>;
+export type webhooks = Record<string, never>;
+export interface components {
+    schemas: {
+        /** ConversationResponse */
+        ConversationResponse: {
+            /** Id */
+            id: string;
+            /** Turns */
+            turns: components["schemas"]["TurnResponse"][];
+            /** Title */
+            title?: string;
+            /** Group */
+            group?: string | null;
+            /** Pinned */
+            pinned?: boolean;
+            /** Archived */
+            archived?: boolean;
+        };
+        /** EvidenceResponse */
+        EvidenceResponse: {
+            /** Url */
+            url: string;
+            /** Label */
+            label: string;
+            /** Excerpt */
+            excerpt?: string;
+        };
+        /** HistoryResponse */
+        HistoryResponse: {
+            /** Conversations */
+            conversations: components["schemas"]["ConversationResponse"][];
+        };
+        /** ResearchTaskResponse */
+        ResearchTaskResponse: {
+            /** Id */
+            id: string;
+            /** Session Id */
+            session_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "queued" | "running" | "completed" | "cancelled" | "failed";
+            /** Events */
+            events: components["schemas"]["TaskEventResponse"][];
+            /** Markdown */
+            markdown: string;
+            /** Files */
+            files: string[];
+            /** Sent At */
+            sent_at?: string;
+            /** Markdown Normalized */
+            markdown_normalized?: boolean;
+            /** Evidence */
+            evidence?: {
+                [key: string]: components["schemas"]["EvidenceResponse"];
+            };
+            usage?: components["schemas"]["TokenUsageResponse"];
+        };
+        /** TaskEventResponse */
+        TaskEventResponse: {
+            /** Kind */
+            kind: string;
+            /** Message */
+            message: string;
+            /** Filename */
+            filename?: string;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase?: "parsing" | "done" | "failed";
+        };
+        /** TokenUsageResponse */
+        TokenUsageResponse: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+        };
+        /** TurnResponse */
+        TurnResponse: {
+            /** Question */
+            question: string;
+            /** Attachments */
+            attachments: string[];
+            task: components["schemas"]["ResearchTaskResponse"];
+            /** Timerange */
+            timeRange?: string;
+            /** Upload Id */
+            upload_id?: string;
+        };
+    };
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
+}
+export type $defs = Record<string, never>;
+export type operations = Record<string, never>;

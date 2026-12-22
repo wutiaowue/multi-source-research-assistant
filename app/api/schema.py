@@ -1,0 +1,53 @@
+from typing import Literal, NotRequired, TypedDict
+
+
+class TaskEventResponse(TypedDict):
+    kind: str
+    message: str
+    filename: NotRequired[str]
+    phase: NotRequired[Literal["parsing", "done", "failed"]]
+
+
+class EvidenceResponse(TypedDict):
+    url: str
+    label: str
+    excerpt: NotRequired[str]
+
+
+class TokenUsageResponse(TypedDict):
+    input_tokens: int
+    output_tokens: int
+
+
+class ResearchTaskResponse(TypedDict):
+    id: str
+    session_id: str
+    state: Literal["queued", "running", "completed", "cancelled", "failed"]
+    events: list[TaskEventResponse]
+    markdown: str
+    files: list[str]
+    sent_at: NotRequired[str]
+    markdown_normalized: NotRequired[bool]
+    evidence: NotRequired[dict[str, EvidenceResponse]]
+    usage: NotRequired[TokenUsageResponse]
+
+
+class TurnResponse(TypedDict):
+    question: str
+    attachments: list[str]
+    task: ResearchTaskResponse
+    timeRange: NotRequired[str]
+    upload_id: NotRequired[str]
+
+
+class ConversationResponse(TypedDict):
+    id: str
+    turns: list[TurnResponse]
+    title: NotRequired[str]
+    group: NotRequired[str | None]
+    pinned: NotRequired[bool]
+    archived: NotRequired[bool]
+
+
+class HistoryResponse(TypedDict):
+    conversations: list[ConversationResponse]

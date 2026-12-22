@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { demoMode, request, RequestError, submitTask } from '../lib/api'
 import { active, loadHistory, mergeHistory, saveHistory } from '../lib/history'
-import type { Availability, Conversation, ConversationSettings, DraftFile, HistoryStatus, ResearchTask, Turn } from '../types'
+import type { Availability, Conversation, ConversationSettings, DraftFile, HistoryResponse, HistoryStatus, ResearchTask, Turn } from '../types'
 
 export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdate: (task: ResearchTask) => void }) {
   const { id } = task
@@ -90,7 +90,7 @@ export function useTasks() {
   useEffect(() => {
     if (demoMode) return
     const controller = new AbortController()
-    request<{ conversations: Conversation[] }>('/api/history', { signal: controller.signal })
+    request<HistoryResponse>('/api/history', { signal: controller.signal })
       .then(({ conversations }) => {
         setHistory((current) => mergeHistory(current, conversations))
         setHistoryStatus('ready')

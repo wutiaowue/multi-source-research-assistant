@@ -15,6 +15,7 @@ from ..services.state import FINAL_STATES, ResearchTask, Session
 from ..services.tasks import TaskService
 from .errors import CodedError
 from .origin import valid_origin
+from .schema import ResearchTaskResponse
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_FILES = 8
@@ -167,7 +168,7 @@ def task_router(service: TaskService):
             session.changing = False
         return {"id": task_id}
 
-    @router.get("/api/tasks/{task_id}")
+    @router.get("/api/tasks/{task_id}", responses={200: {"model": ResearchTaskResponse}})
     def status(task_id: str):
         snapshot = service.snapshot(task_id)
         if snapshot is None:

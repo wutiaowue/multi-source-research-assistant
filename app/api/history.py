@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..services.tasks import TaskService
 from .errors import CodedError
+from .schema import HistoryResponse
 
 
 class HistoryCompression(GZipMiddleware):
@@ -26,7 +27,7 @@ class ConversationChanges(BaseModel):
 def history_router(service: TaskService):
     router = APIRouter(prefix="/api/history")
 
-    @router.get("")
+    @router.get("", responses={200: {"model": HistoryResponse}})
     def list_history(
         limit: int | None = Query(None, ge=1, le=100),
         offset: int = Query(0, ge=0),

@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "vite build",
     "build:demo": "vite build --mode demo --outDir dist-demo",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "gen:types": "node scripts/typegen/generate.mjs"
   },
   "dependencies": {
     "react": "19.3.1",

@@ -126,6 +126,8 @@ pnpm build:demo
 
 在 `frontend` 运行 `pnpm build:demo` 可生成独立的静态演示，输出目录为 `frontend/dist-demo/`。
 
+修改历史和任务接口的响应结构后，在 `frontend` 运行 `pnpm gen:types` 更新类型。该命令通过本地 uv 读取 OpenAPI，无需启动后端服务。
+
 每次推送到 `main` 时，[部署静态演示](https://github.com/wutiaowue/multi-source-research-assistant/actions/workflows/deploy-demo.yml) 会自动执行类型检查和演示构建，成功后将 `frontend/dist-demo/` 发布到 GitHub Pages。也可以在该工作流页面选择 `main` 手动重新部署。无需再向 `gh-pages` 分支提交构建产物。
 
 ## 许可

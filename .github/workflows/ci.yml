@@ -48,6 +48,14 @@ jobs:
           node-version-file: .node-version
       - run: npm install --global "$(node -p 'require("./package.json").packageManager')"
       - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@61cb8a9741eeb8a550a1b8544337180c0fc8476b # v7.2.0
+        with:
+          version: "0.13.13"
+      - run: pnpm gen:types
+      - run: git diff --exit-code -- src/api-schema.d.ts
       - run: pnpm typecheck
       - run: node --test tests/report-fields.test.mjs
       - run: pnpm build
