@@ -24,6 +24,8 @@ class SourceHealthTests(TestCase):
         self.headers = {"X-App-Token": "workspace-test"}
 
     def test_only_authenticated_explicit_refresh_probes_configured_sources(self):
+        ragflow = httpx.Response(403, text="private provider error")
+
         def provider(request):
             if request.url.path == "/usage":
                 self.assertEqual(request.headers["authorization"], "Bearer private-web")
@@ -31,7 +33,7 @@ class SourceHealthTests(TestCase):
             self.assertEqual(request.url.path, "/api/v1/chats")
             self.assertEqual(request.url.params["page_size"], "1")
             self.assertEqual(request.headers["authorization"], "Bearer private-rag")
-            return httpx.Response(403, text="private provider error")
+            return ragflow
 
         transport = httpx.MockTransport(provider)
         with patch("mysql.connector.connect") as connect, patch(
@@ -55,17 +57,22 @@ class SourceHealthTests(TestCase):
             cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
             cursor.execute.assert_called_once_with("SELECT 1")
 
+            ragflow = httpx.Response(200, json={"code": 0, "data": {"chats": [], "total": 0}})
             connect.side_effect = OperationalError("private-db failure", errno=2003)
             failure = self.client.get(url + "&probe=1", headers=self.headers)
             self.assertNotIn("private-", failure.text)
+            self.assertTrue(failure.json()["sources"]["ragflow"]["ok"])
             failed = failure.json()["sources"]["mysql"]
             self.assertFalse(failed["ok"])
             self.assertEqual(failed["error"], "connection")
             self.assertTrue(failed["last_failure_at"])
             self.assertEqual(self.client.get(url, headers=self.headers).json()["sources"]["mysql"], failed)
 
+            ragflow = httpx.Response(200, json={"code": 0, "data": []})
             connect.side_effect = None
-            recovered = self.client.get(url + "&probe=1", headers=self.headers).json()["sources"]["mysql"]
+            recovered_sources = self.client.get(url + "&probe=1", headers=self.headers).json()["sources"]
+            self.assertTrue(recovered_sources["ragflow"]["ok"])
+            recovered = recovered_sources["mysql"]
             self.assertTrue(recovered["ok"])
             self.assertNotIn("error", recovered)
             self.assertEqual(recovered["last_failure_at"], failed["last_failure_at"])

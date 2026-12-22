@@ -46,6 +46,13 @@ async def probe_provider(url: str, key: str, valid: Callable[[dict], bool], para
     return None if isinstance(payload, dict) and valid(payload) else "response"
 
 
+def valid_ragflow_chats(payload: dict) -> bool:
+    data = payload.get("data")
+    if isinstance(data, dict):
+        data = data.get("chats")
+    return payload.get("code") == 0 and isinstance(data, list)
+
+
 def health_router(settings: Settings):
     router = APIRouter()
     configured = settings.services
@@ -81,8 +88,8 @@ def health_router(settings: Settings):
                 )))
             if configured["knowledge"]:
                 checks.append(refresh("ragflow", probe_provider(
-                    f"{settings.ragflow_url}/api/v1/chats", settings.ragflow_key,
-                    lambda data: data.get("code") == 0 and isinstance(data.get("data"), list), {"page": 1, "page_size": 1},
+                    f"{settings.ragflow_url}/api/v1/chats", settings.ragflow_key, valid_ragflow_chats,
+                    {"page": 1, "page_size": 1},
                 )))
             await asyncio.gather(*checks)
         return {"status": "ok", "services": configured, "sources": sources}
