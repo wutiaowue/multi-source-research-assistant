@@ -7,7 +7,6 @@ import json
 import os
 from contextlib import nullcontext
 from dataclasses import replace
-from pathlib import Path
 from uuid import uuid4
 from unittest.mock import patch
 from zipfile import ZipFile

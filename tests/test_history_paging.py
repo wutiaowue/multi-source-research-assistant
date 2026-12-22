@@ -1,3 +1,5 @@
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -40,5 +42,3 @@ class HistoryPagingTests(TestCase):
             self.assertEqual(len(response.json()["conversations"]), 2)
             self.assertEqual(response.headers["Content-Encoding"], "gzip")
             self.assertLess(int(response.headers["Content-Length"]), len(response.content) // 10)
-import sqlite3
-from contextlib import closing

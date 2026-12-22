@@ -41,7 +41,7 @@ function createBrowserVoice(events: VoiceEvents): VoiceSession {
   instance.onstart = events.start
   instance.onresult = ({ results }) => {
     // The browser can revise or remove interim segments in later events.
-    events.result(Array.from(results, (result) => result[0].transcript).join(''))
+    events.result(Array.from(results, (result) => result[0]?.transcript ?? '').join(''))
   }
   instance.onerror = ({ error: code }) => {
     error = speechErrors[code] ?? '语音识别中断，请重试。'
@@ -104,7 +104,7 @@ export function useVoiceInput(updateDraft: (draft: string) => void, maxLength: n
           if (recognition.current !== instance) return
           recognition.current = null
           setPhase('idle')
-          setError(error || (transcript ? '' : speechErrors['no-speech']))
+          setError(error || (transcript ? '' : speechErrors['no-speech'] ?? '没有识别到语音'))
         },
       })
       recognition.current = instance

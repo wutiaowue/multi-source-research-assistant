@@ -107,12 +107,13 @@ export function demoRequest(path: string, options?: RequestInit): Response {
   if (route === '/api/daily') {
     const dates = Object.keys(dailySamples)
     const date = new URLSearchParams(query).get('date') ?? dates[0]
-    if (!Object.hasOwn(dailySamples, date)) return Response.json({ detail: '没有该日期的日报' }, { status: 404 })
+    const items = date && Object.hasOwn(dailySamples, date) ? dailySamples[date] : undefined
+    if (!date || !items) return Response.json({ detail: '没有该日期的日报' }, { status: 404 })
     const daily: DailyNewsResponse = {
       dates, last_success_at: null, fetch_failed: false,
       issue: {
         date, canonical_url: null, attribution: { name: null, url: null },
-        lead_title: null, lead_summary: null, items: dailySamples[date],
+        lead_title: null, lead_summary: null, items,
       },
     }
     return Response.json(daily)
@@ -123,6 +124,7 @@ export function demoRequest(path: string, options?: RequestInit): Response {
   if (path === '/api/tasks' && options?.body instanceof FormData) return startTask(options.body)
 
   const [, , , id, action] = path.split('/')
+  if (!id) return Response.json({ detail: '演示任务已结束' }, { status: 404 })
   if (path.startsWith('/api/history/') && options?.method === 'DELETE') {
     for (const [key, entry] of tasks) {
       if (entry.task.session_id === id) tasks.delete(key)
