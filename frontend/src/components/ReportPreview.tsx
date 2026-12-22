@@ -1,4 +1,4 @@
-import { memo, useId, useRef, useState, type Ref } from 'react'
+import { Fragment, memo, useId, useRef, useState, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkReportFields } from '../lib/report-format'
@@ -35,9 +35,9 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
           <button type="button" onClick={() => window.print()}>另存为 PDF</button>
         </nav>}
       </div>
-      {report ? <>
-        <ReportNavigation key={report.id} body={body} />
-        <div className="markdown" key={report.id} ref={body}>
+      {report ? <Fragment key={report.id}>
+        <ReportNavigation body={body} />
+        <div className="markdown" ref={body}>
           <Markdown remarkPlugins={report.markdown_normalized ? [remarkGfm] : [remarkGfm, remarkReportFields]}
         components={{ a: ({ node, children, ...props }) => {
           const citation = typeof children === 'string' ? /^(证据 (\d+)) · /.exec(children) : null
@@ -45,7 +45,7 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
           return <ReportCitation href={props.href} label={citation.input} name={citation[1]}
             excerpt={report.evidence?.[`E${citation[2]}`]?.excerpt} />
         } }}>{report.markdown}</Markdown></div>
-      </>
+      </Fragment>
         : <div className="empty-report"><span className="document-icon" aria-hidden>▤</span><p>生成的研报会显示在这里</p></div>}
     </aside>
   )
