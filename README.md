@@ -91,6 +91,8 @@ uv sync --locked
 
 数据库专家查询 `monthly_sales`。使用管理员账号执行 [`sql/schema.sql`](sql/schema.sql) 可以建立演示表，再为项目使用的账号授予该表的 `SELECT` 权限。演示数据用于走通流程。
 
+也可以用 Docker Compose 创建本地测试库。在 `.env` 设置单独的 `MYSQL_ROOT_PASSWORD`，运行 `docker compose up -d --wait db`。首次启动会导入示例表。端口只绑定本机，与 `MYSQL_PORT` 一致。通过 `docker compose exec db mysql -u root -p` 进入管理终端，创建研报助手所用的账号并对 `research.monthly_sales` 授予 `SELECT`，然后将这个只读账号的连接信息填入 `.env`。
+
 在两个终端分别启动后端和前端。
 
 ```powershell
@@ -104,6 +106,8 @@ pnpm dev
 ```
 
 打开 `http://127.0.0.1:5173`。
+
+安装 [just](https://just.systems/man/en/) 后，可以用 `just dev-backend`、`just web`、`just test` 和 `just e2e` 执行同样的启动和测试命令。
 
 首次使用本地语音输入前，运行 `uv run --locked python -m app.voice` 下载并校验约 21 MB 的普通话模型。允许浏览器使用麦克风后，音频会在运行项目后端的机器上实时转写，项目不保存录音。静态演示使用浏览器提供的语音识别功能。
 
