@@ -20,6 +20,7 @@ const SourceStatusPanel = lazy(() => import('./components/SourceStatusPanel').th
 
 export function App() {
   const { dark, toggleTheme } = useTheme()
+  const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
   const {
     history, historyStatus, storageError, availability, sources, refreshSources, error, turns, task,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
@@ -96,10 +97,10 @@ export function App() {
           <span className={availability ? 'connected dot' : 'dot'} aria-hidden />
           {demoMode ? '在线演示 · 样例数据' : availability ? '后端已连接' : '等待后端'}
         </span>
-        <button type="button" className="command-entry" aria-label="命令面板" aria-haspopup="dialog"
+        <button type="button" className="command-entry" aria-label={`命令面板 ${commandShortcut}`} aria-haspopup="dialog"
           aria-keyshortcuts="Control+K Meta+K" onClick={() => setWorkbenchPanel('commands')}>
           <HistoryIcon name="search" />
-          <kbd aria-hidden>{navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'}</kbd>
+          <kbd aria-hidden>{commandShortcut}</kbd>
         </button>
         <ThemeToggle ref={themeButton} dark={dark} onClick={toggleTheme} />
       </header>
