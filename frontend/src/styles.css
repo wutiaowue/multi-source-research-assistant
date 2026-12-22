@@ -214,10 +214,11 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 
 @media print {
-  body:has(.demo-workspace:not(.workspace-daily)) { min-width: 0; background: white; }
-  body:has(.demo-workspace:not(.workspace-daily)) .masthead,
-  .demo-workspace:not(.workspace-daily) > :not(.report), .demo-workspace:not(.workspace-daily) .report-header { display: none; }
-  .demo-workspace:not(.workspace-daily) { display: block; height: auto; }
-  .demo-workspace:not(.workspace-daily) .report { display: block; border: 0; background: white; }
-  .demo-workspace:not(.workspace-daily) .markdown { overflow: visible; padding: 0; }
+  body:has(.workspace:not(.workspace-daily) .report .markdown) { min-width: 0; background: white; }
+  body:has(.workspace:not(.workspace-daily) .report .markdown) .masthead,
+  .workspace:not(.workspace-daily):has(.report .markdown) > :not(.report),
+  .workspace:not(.workspace-daily):has(.report .markdown) .report-header { display: none; }
+  .workspace:not(.workspace-daily):has(.report .markdown) { display: block; height: auto; }
+  .workspace:not(.workspace-daily) .report:has(.markdown) { display: block; border: 0; background: white; }
+  .workspace:not(.workspace-daily) .report .markdown { overflow: visible; padding: 0; }
 }

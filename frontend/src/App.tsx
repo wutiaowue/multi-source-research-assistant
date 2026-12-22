@@ -85,7 +85,7 @@ export function App() {
         </span>
         <ThemeToggle dark={dark} onClick={toggleTheme} />
       </header>
-      <main className={['workspace', demoMode && 'demo-workspace', dailyOpen && 'workspace-daily'].filter(Boolean).join(' ')}>
+      <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
           submitting={submitting || cancelling} dailyOpen={dailyOpen}
           onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
