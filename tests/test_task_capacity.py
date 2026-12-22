@@ -41,6 +41,49 @@ class TaskRetentionTests(IsolatedAsyncioTestCase):
 
 
 class TaskCapacityTests(TestCase):
+    def test_upload_quota_applies_across_turns_in_the_same_session(self):
+        settings = replace(Settings.load(), app_token=TEST_TOKEN, allowed_hosts=("testserver",))
+
+        async def complete(service, task, _session):
+            task.settle("completed", "完成")
+            service.history.save(task.turn())
+
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            app = create_app(data_dir=folder, agent_factory=lambda *_: object(), settings=settings)
+            with patch("app.services.tasks.TaskService.execute", complete):
+                with TestClient(app, headers=AUTH_HEADERS) as client, patch("app.api.tasks.MAX_SESSION_UPLOAD_BYTES", 20):
+                    first = client.post("/api/tasks", data={"question": "首次"},
+                                        files={"files": ("first.txt", b"a" * 12)})
+                    self.assertEqual(first.status_code, 202)
+                    task = first.json()
+                    with client.websocket_connect(f"/ws/{task['id']}") as socket:
+                        self.assertEqual(socket.receive_json()["state"], "completed")
+                    second = client.post("/api/tasks", data={"question": "追问", "session_id": task["session_id"]},
+                                         files={"files": ("second.txt", b"b" * 9)})
+                    self.assertEqual(second.status_code, 413)
+                    self.assertEqual([path.read_bytes() for path in folder.rglob("*.txt")], [b"a" * 12])
+
+    def test_upload_rejects_large_requests_and_removes_partial_file(self):
+        settings = replace(Settings.load(), app_token=TEST_TOKEN, allowed_hosts=("testserver",))
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            app = create_app(data_dir=folder, agent_factory=lambda *_: object(), settings=settings)
+            with TestClient(app, headers=AUTH_HEADERS) as client:
+                with patch("app.api.tasks.MAX_REQUEST_BYTES", 32):
+                    response = client.post("/api/tasks", content=b"0" * 33)
+                    self.assertEqual(response.status_code, 413)
+                    multipart = b"\r\n" * 24
+                    response = client.post("/api/tasks", content=iter([multipart]), headers={
+                        "Content-Type": "multipart/form-data; boundary=example",
+                    })
+                    self.assertEqual(response.status_code, 413)
+                with patch("app.api.tasks.MAX_FILE_BYTES", 12):
+                    response = client.post("/api/tasks", data={"question": "已认证"},
+                                           files={"files": ("test.txt", b"0" * 13)})
+                    self.assertEqual(response.status_code, 413)
+                    self.assertEqual(list(folder.rglob("0.txt")), [])
+
     def test_submissions_wait_for_slots_and_excess_is_rejected(self):
         both_running = Event()
         release = Event()

@@ -6,7 +6,9 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.datastructures import Headers
 
 from ..documents.attachments import ATTACHMENT_TYPES
 from ..services.state import FINAL_STATES, ResearchTask, Session
@@ -16,6 +18,43 @@ from .origin import valid_origin
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_FILES = 8
+MAX_REQUEST_BYTES = MAX_FILE_BYTES * MAX_FILES + 1024 * 1024
+MAX_SESSION_UPLOAD_BYTES = 200 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+
+
+class UploadSizeLimit:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != "/api/tasks":
+            await self.app(scope, receive, send)
+            return
+        detail = "任务上传请求超出大小限制"
+        length = Headers(scope=scope).get("content-length", "")
+        if length.isdecimal() and int(length) > MAX_REQUEST_BYTES:
+            await JSONResponse({"detail": detail}, status_code=413)(scope, receive, send)
+            return
+        received = 0
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            received += len(message.get("body", b""))
+            if received > MAX_REQUEST_BYTES:
+                raise HTTPException(413, detail)
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+
+def remaining_upload_space(folder):
+    total = sum(
+        path.stat().st_size for path in folder.glob("*/*")
+        if path.stem.isdecimal() and path.suffix in ATTACHMENT_TYPES and path.is_file()
+    )
+    return MAX_SESSION_UPLOAD_BYTES - total
 
 
 class SessionRequest(BaseModel):
@@ -63,6 +102,7 @@ def task_router(service: TaskService):
         try:
             if len(files) + len(retained_files) > MAX_FILES:
                 raise HTTPException(422, f"每次最多上传 {MAX_FILES} 个附件")
+            remaining = await asyncio.to_thread(remaining_upload_space, folder.parent) if files or retained_files else 0
             if original:
                 task.upload_id = original.get("upload_id", edit_task_id)
                 for index, name in enumerate(original["attachments"]):
@@ -75,6 +115,9 @@ def task_router(service: TaskService):
                 for name in retained_files:
                     if name not in saved or not saved[name].is_file():
                         raise HTTPException(409, "撤回的附件不可用，请重新上传")
+                    remaining -= saved[name].stat().st_size
+                    if remaining < 0:
+                        raise HTTPException(413, "会话附件超过存储配额")
                     folder.mkdir(parents=True, exist_ok=True)
                     path = folder / f"{len(incoming)}{saved[name].suffix}"
                     shutil.copyfile(saved[name], path)
@@ -86,12 +129,18 @@ def task_router(service: TaskService):
                     raise HTTPException(422, "附件名称或文件类型无效")
                 if filename in incoming:
                     raise HTTPException(422, "本次上传包含重名文件")
-                payload = await upload.read(MAX_FILE_BYTES + 1)
-                if len(payload) > MAX_FILE_BYTES:
-                    raise HTTPException(413, "单个附件不得超过 20 MB")
                 folder.mkdir(parents=True, exist_ok=True)
                 path = folder / f"{len(incoming)}{suffix}"
-                path.write_bytes(payload)
+                size = 0
+                with path.open("wb") as output:
+                    while chunk := await upload.read(UPLOAD_CHUNK_BYTES):
+                        size += len(chunk)
+                        remaining -= len(chunk)
+                        if size > MAX_FILE_BYTES:
+                            raise HTTPException(413, "单个附件不得超过 20 MB")
+                        if remaining < 0:
+                            raise HTTPException(413, "会话附件超过存储配额")
+                        output.write(chunk)
                 incoming[filename] = path
             await service.start(task, session, incoming, replacing)
         except (Exception, asyncio.CancelledError):
