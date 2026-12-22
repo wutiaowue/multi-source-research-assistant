@@ -35,6 +35,7 @@
   --selected: #e5eee5;
   --bubble: #ecf4ec;
   --alert: #785123;
+  --masthead-height: 64px;
 }
 
 @media screen {
@@ -76,7 +77,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .masthead {
   display: flex; justify-content: space-between; align-items: center;
-  height: 64px; padding: 0 28px; border-bottom: 1px solid var(--line); background: var(--paper);
+  height: var(--masthead-height); padding: 0 28px; border-bottom: 1px solid var(--line); background: var(--paper);
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 720; font-size: 15px; white-space: nowrap; }
 .mark { display: block; width: 29px; height: auto; aspect-ratio: 1; flex: none; }
@@ -85,7 +86,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 .connected, .busy-dot { background: #348462; }
 .workspace {
   display: grid; grid-template-columns: clamp(204px, 18vw, 272px) minmax(0, 1fr) clamp(305px, 30vw, 515px);
-  height: calc(100dvh - 64px);
+  height: calc(100dvh - var(--masthead-height));
 }
 .workspace-daily > :is(.chat, .report) { display: none; }
 .muted { margin: 0 12px; color: var(--muted); font-size: 13px; }
@@ -191,16 +192,18 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 
 @media (max-width: 900px) {
   .workspace { grid-template-columns: 186px minmax(0, 1fr); height: auto; }
-  .chat { min-height: calc(100dvh - 64px); grid-template-rows: minmax(330px, calc(100dvh - 275px)) auto; }
-  .chat:has(.research-examples) { grid-template-rows: minmax(250px, 1fr) auto; }
+  .chat { height: calc(100dvh - var(--masthead-height)); min-height: min(20rem, 100dvh); }
   .report { min-height: 200px; border-top: 1px solid var(--line); border-left: 0; }
 }
 @media (max-width: 560px) {
-  .masthead { height: 56px; padding-inline: 14px; }
+  :root { --masthead-height: 56px; }
+  .masthead { padding-inline: 14px; }
   .masthead .theme-toggle { width: 66px; }
   .connection { margin-right: 12px; gap: 5px; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
-  .chat { min-height: calc(100dvh - 111px); grid-template-rows: minmax(250px, calc(100dvh - 330px)) auto; }
+  .chat {
+    height: calc(100dvh - var(--masthead-height) - var(--history-action-height) - 2 * var(--history-nav-padding) - 1px);
+  }
   .composer-area { padding: 9px 12px 14px; }
   .research-examples { flex-direction: row; flex-wrap: wrap; margin-bottom: 12px; }
   .composer-actions { gap: 6px; }

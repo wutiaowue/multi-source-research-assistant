@@ -38,13 +38,14 @@
   .history { grid-row: span 2; max-height: 100dvh; position: sticky; top: 0; }
 }
 @media (max-width: 560px) {
-  .history { position: static; grid-row: auto; padding: 6px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .workspace { --history-action-height: 44px; --history-nav-padding: 6px; }
+  .history { position: static; grid-row: auto; padding: var(--history-nav-padding) 12px; border-right: 0; border-bottom: 1px solid var(--line); }
   .history-actions { display: flex; align-items: center; gap: 6px; }
   .history-actions :is(.new-chat, .daily-entry) {
-    width: auto; min-height: 44px; gap: 5px; padding-inline: 8px; font-size: 13px;
+    width: auto; min-height: var(--history-action-height); gap: 5px; padding-inline: 8px; font-size: 13px;
   }
   .history-toggle {
-    display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-left: auto;
+    display: inline-flex; align-items: center; gap: 7px; min-height: var(--history-action-height); margin-left: auto;
     padding: 6px 8px; color: var(--accent); font-size: 13px; white-space: nowrap;
   }
   .history-chevron {
