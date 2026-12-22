@@ -72,3 +72,17 @@ class AuthTests(TestCase):
         )
         self.assertEqual(missing_session.status_code, 404)
         self.assertEqual(missing_session.json()["code"], "SESSION_NOT_FOUND")
+
+    def test_missing_workspace_token_is_reported_at_startup_and_login(self):
+        folder = self.enterContext(TemporaryDirectory())
+        with patch.dict(os.environ, {"APP_TOKEN": "", "APP_ALLOWED_HOSTS": "testserver"}):
+            app = create_app(data_dir=Path(folder))
+        with self.assertLogs("app.main", level="ERROR") as logs:
+            client = self.enterContext(TestClient(app))
+        self.assertTrue(any("APP_TOKEN" in message for message in logs.output))
+        for response in (client.get("/api/session"), client.post("/api/session")):
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.json()["code"], "APP_TOKEN_MISSING")
+            self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(client.get("/api/health").json(), {"status": "ok"})
+        self.assertEqual(client.get("/api/history").status_code, 401)

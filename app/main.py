@@ -21,6 +21,8 @@ from .services.daily import DailyStore
 from .services.tasks import TaskService
 from .voice import transcribe_voice
 
+logger = logging.getLogger(__name__)
+
 
 def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_agent, settings=None,
                enable_daily_schedule: bool = False):
@@ -30,6 +32,8 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
 
     @asynccontextmanager
     async def lifespan(_app):
+        if not settings.app_token:
+            logger.error("工作区不可用：请在后端配置 APP_TOKEN 后重启")
         for name in ("httpx", "httpx2", "httpcore"):
             logging.getLogger(name).setLevel(logging.WARNING)
         service.stopping = False

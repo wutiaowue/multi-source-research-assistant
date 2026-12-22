@@ -10,7 +10,8 @@ export function WorkspaceLogin({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (demoMode) return
     request('/api/session').then(() => setSignedIn(true)).catch((err: unknown) => {
-      if (!(err instanceof RequestError && err.status === 401)) setError('无法连接工作区后端')
+      if (err instanceof RequestError && err.code === 'APP_TOKEN_MISSING') setError(err.message)
+      else if (!(err instanceof RequestError && err.status === 401)) setError('无法连接工作区后端')
     }).finally(() => setChecking(false))
   }, [])
 

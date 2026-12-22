@@ -11,6 +11,13 @@ from .origin import same_origin
 COOKIE_NAME = "research_session"
 
 
+def missing_token_response():
+    return JSONResponse(
+        {"detail": "请在后端配置 APP_TOKEN 后重启", "code": "APP_TOKEN_MISSING"},
+        status_code=503, headers={"Cache-Control": "no-store"},
+    )
+
+
 def browser_key(token: bytes) -> bytes:
     return hmac.digest(token, b"research-browser-session", "sha256").hex().encode("ascii")
 
@@ -46,6 +53,8 @@ class WorkspaceAuth:
             await self.app(scope, receive, send_private if kind == "http" else send)
         elif kind == "http" and path == "/api/health":
             await self.app(scope, receive, send)
+        elif kind == "http" and path == "/api/session" and not self.token:
+            await missing_token_response()(scope, receive, send)
         elif kind == "websocket":
             await send({"type": "websocket.close", "code": 1008})
         else:
@@ -62,7 +71,7 @@ def install_auth(app: FastAPI, token: str):
     @app.post("/api/session")
     def sign_in(request: Request):
         if not token:
-            return JSONResponse({"detail": "请在后端配置 APP_TOKEN 后重启"}, status_code=503)
+            return missing_token_response()
         if not hmac.compare_digest(request.headers.get("x-app-token", "").encode(), token.encode()):
             return JSONResponse({"detail": "访问令牌不正确"}, status_code=401)
         response = JSONResponse({"authenticated": True}, headers={"Cache-Control": "no-store"})
