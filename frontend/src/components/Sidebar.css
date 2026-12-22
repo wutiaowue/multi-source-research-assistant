@@ -3,9 +3,9 @@
   padding: 18px 12px; border-right: 1px solid var(--line); background: var(--side);
 }
 .history-actions { display: grid; align-content: start; gap: 4px; }
-.history-actions :is(.new-chat, .daily-entry) {
-  display: flex; align-items: center; gap: 8px; width: 100%; min-height: 38px;
-  padding: 6px 12px; border-radius: 8px;
+.history-actions > button:not(.history-toggle) {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--history-action-height, 32px);
+  padding: 4px 12px; border-radius: 8px;
   color: var(--ink); font-size: 14px; font-weight: 600; text-align: left; white-space: nowrap;
 }
 .history-actions .new-chat[aria-current="page"] {
@@ -13,8 +13,9 @@
 }
 .history-actions .new-chat:disabled { opacity: .6; }
 .history-actions svg { color: var(--accent); flex: none; }
+.history-actions kbd { margin-left: auto; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-family: inherit; font-size: 11px; font-weight: 400; }
 @media (hover: hover) {
-  .history-actions :is(.new-chat, .daily-entry):hover:not(:disabled, [aria-pressed="true"]) {
+  .history-actions > button:not(.history-toggle):hover:not(:disabled, [aria-pressed="true"]) {
     background: color-mix(in srgb, var(--control) 42%, transparent);
   }
   .history-actions .new-chat[aria-current="page"]:hover:not(:disabled) {
@@ -35,15 +36,18 @@
 }
 .history-list .muted { margin-inline: 8px; }
 @media (max-width: 900px) {
+  .workspace { --history-action-height: 30px; }
   .history { grid-row: span 2; max-height: 100dvh; position: sticky; top: 0; }
 }
 @media (max-width: 560px) {
-  .workspace { --history-action-height: 44px; --history-nav-padding: 6px; }
+  .workspace { --history-action-height: 44px; --history-nav-padding: 6px; --history-action-gap: 4px; }
   .history { position: static; grid-row: auto; padding: var(--history-nav-padding) 12px; border-right: 0; border-bottom: 1px solid var(--line); }
-  .history-actions { display: flex; align-items: center; gap: 6px; }
-  .history-actions :is(.new-chat, .daily-entry) {
-    width: auto; min-height: var(--history-action-height); gap: 5px; padding-inline: 8px; font-size: 13px;
+  .history-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--history-action-gap); }
+  .history-actions > button:not(.history-toggle) {
+    gap: 5px; padding-inline: 8px; font-size: 13px;
   }
+  .history-actions .command-entry { grid-column: 1 / -1; }
+  .history-actions kbd { display: none; }
   .history-toggle {
     display: inline-flex; align-items: center; gap: 7px; min-height: var(--history-action-height); margin-left: auto;
     padding: 6px 8px; color: var(--accent); font-size: 13px; white-space: nowrap;

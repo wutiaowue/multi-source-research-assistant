@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Composer } from './components/Composer'
 import { Conversation } from './components/Conversation'
 import { ReportPreview } from './components/ReportPreview'
@@ -12,6 +12,7 @@ import { active } from './lib/history'
 import type { Draft, DraftFile, ResearchTask, Turn } from './types'
 
 const DailyNews = lazy(() => import('./components/DailyNews').then(({ DailyNews }) => ({ default: DailyNews })))
+const CommandPalette = lazy(() => import('./components/CommandPalette').then(({ CommandPalette }) => ({ default: CommandPalette })))
 
 export function App() {
   const { dark, toggleTheme } = useTheme()
@@ -23,8 +24,11 @@ export function App() {
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
   const [dailyOpen, setDailyOpen] = useState(false)
+  const [commandOpen, setCommandOpen] = useState(false)
   const chatPanel = useRef<HTMLElement>(null)
   const reportPanel = useRef<HTMLElement>(null)
+  const themeButton = useRef<HTMLButtonElement>(null)
+  const currentConversation = history.conversations.find((item) => item.id === history.selected)
   const latest = [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
   const report = selection && selection.latest === latest?.id
     ? turns.find((turn) => turn.task.id === selection.id)?.task ?? latest
@@ -41,6 +45,17 @@ export function App() {
     setDailyOpen(!dailyOpen)
     if (dailyOpen) requestAnimationFrame(() => chatPanel.current?.focus({ preventScroll: true }))
   }
+
+  useEffect(() => {
+    function openCommands(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== 'k' || (!event.ctrlKey && !event.metaKey) || event.altKey || event.shiftKey ||
+        event.isComposing || document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      setCommandOpen(true)
+    }
+    window.addEventListener('keydown', openCommands)
+    return () => window.removeEventListener('keydown', openCommands)
+  }, [])
 
   async function send(question: string, files: DraftFile[], edit?: Turn) {
     const accepted = await submit(question, files, edit)
@@ -77,11 +92,12 @@ export function App() {
           <span className={availability ? 'connected dot' : 'dot'} aria-hidden />
           {demoMode ? '在线演示 · 样例数据' : availability ? '后端已连接' : '等待后端'}
         </span>
-        <ThemeToggle dark={dark} onClick={toggleTheme} />
+        <ThemeToggle ref={themeButton} dark={dark} onClick={toggleTheme} />
       </header>
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
           submitting={submitting || cancelling} dailyOpen={dailyOpen}
+          onOpenCommands={() => setCommandOpen(true)}
           onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
           onToggleDaily={toggleDaily}
           onManage={async (item, changes) => {
@@ -99,6 +115,14 @@ export function App() {
           <DailyNews />
         </Suspense>}
       </main>
+      {commandOpen && <Suspense fallback={null}>
+        <CommandPalette conversations={history.conversations} current={currentConversation} dark={dark}
+          busy={submitting || cancelling} onClose={() => setCommandOpen(false)} onDaily={() => setDailyOpen(true)}
+          onTheme={() => themeButton.current?.click()} onSelect={(id) => {
+            setDailyOpen(false)
+            if (id === null || id !== history.selected) selectConversation(id)
+          }} />
+      </Suspense>}
     </>
   )
 }

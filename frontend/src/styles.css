@@ -223,7 +223,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
   .connection { margin-right: 12px; gap: 5px; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .chat {
-    height: calc(100dvh - var(--masthead-height) - var(--history-action-height) - 2 * var(--history-nav-padding) - 1px);
+    height: calc(100dvh - var(--masthead-height) - 2 * var(--history-action-height) - var(--history-action-gap) - 2 * var(--history-nav-padding) - 1px);
   }
   .composer-area { padding: 9px 12px 14px; }
   .research-examples { flex-direction: row; flex-wrap: wrap; margin-bottom: 12px; }

@@ -1,0 +1,27 @@
+.workbench-dialog {
+  width: min(480px, calc(100% - 24px)); max-height: min(78dvh, 580px); padding: 16px;
+  overflow: auto; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--paper); color: var(--ink); box-shadow: 0 16px 46px #061a1528;
+}
+.workbench-dialog::backdrop { background: #101a1875; }
+.workbench-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.workbench-dialog-header h2 { font-size: 15px; font-weight: 680; }
+.workbench-close { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; color: var(--muted); }
+.workbench-close:hover { background: var(--selected); color: var(--accent); }
+.workbench-message { margin: 12px 4px 4px; color: var(--muted); font-size: 13px; }
+.command-input {
+  display: flex; align-items: center; gap: 9px; padding: 0 10px;
+  border: 1px solid var(--control); border-radius: 8px; color: var(--accent); background: var(--side);
+}
+.command-input:focus-within { border-color: var(--accent); }
+.command-input input { flex: 1; min-width: 0; height: 42px; color: var(--ink); }
+.command-input input:focus-visible { outline: none; }
+.command-options { max-height: min(49dvh, 350px); overflow: auto; margin-top: 8px; }
+.command-options [role=option] {
+  display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 9px;
+  border-radius: 8px; cursor: pointer; font-size: 14px;
+}
+.command-options [role=option]:is(:hover, [aria-selected=true]) { color: var(--accent); background: var(--selected); }
+.command-options svg { flex: none; }
+.command-options span { min-width: 0; overflow-wrap: anywhere; }
+.command-options small { display: block; color: var(--muted); font-size: 11px; }

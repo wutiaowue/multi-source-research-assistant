@@ -1,11 +1,11 @@
-import type { MouseEventHandler } from 'react'
+import type { MouseEventHandler, Ref } from 'react'
 import './ThemeToggle.css'
 
-type Props = { dark: boolean; onClick: MouseEventHandler<HTMLButtonElement> }
+type Props = { dark: boolean; onClick: MouseEventHandler<HTMLButtonElement>; ref?: Ref<HTMLButtonElement> }
 
-export function ThemeToggle({ dark, onClick }: Props) {
+export function ThemeToggle({ dark, onClick, ref }: Props) {
   return (
-    <button type="button" className="theme-toggle" role="switch" aria-checked={dark}
+    <button ref={ref} type="button" className="theme-toggle" role="switch" aria-checked={dark}
       aria-label="深色模式" title={dark ? '切换到浅色模式' : '切换到深色模式'} onClick={onClick}>
       <span className="theme-sky" aria-hidden="true">
         <svg viewBox="0 0 76 32" fill="white">

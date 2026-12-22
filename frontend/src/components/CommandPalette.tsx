@@ -1,0 +1,116 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { exportConversation } from '../lib/export-conversation'
+import { conversationTitle } from '../lib/history'
+import type { Conversation } from '../types'
+import { HistoryIcon } from './ConversationMenu'
+import { searchHistory } from './HistorySearch'
+import './WorkbenchDialog.css'
+
+type Props = {
+  conversations: Conversation[]
+  current?: Conversation
+  busy: boolean
+  dark: boolean
+  onClose: () => void
+  onSelect: (id: string | null) => void
+  onDaily: () => void
+  onTheme: () => void
+}
+
+type Option = {
+  id: string
+  label: string
+  icon: Parameters<typeof HistoryIcon>[0]['name']
+  run: () => void
+  terms?: string
+  detail?: string
+}
+
+export function CommandPalette({ conversations, current, busy, dark, onClose, onSelect, onDaily, onTheme }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const list = useRef<HTMLUListElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const id = useId()
+  const [query, setQuery] = useState('')
+  const [active, setActive] = useState(0)
+  const term = query.trim().toLowerCase()
+
+  const commands: Option[] = [
+    ...(!busy ? [{ id: 'new', label: '新建会话', icon: 'add' as const, run: () => onSelect(null) }] : []),
+    { id: 'daily', label: '打开 AI 日报', icon: 'news', terms: 'daily', run: onDaily },
+    { id: 'theme', label: dark ? '切换到浅色模式' : '切换到深色模式', icon: 'theme', terms: '主题 日间 夜间', run: onTheme },
+    ...(current ? [
+      { id: 'markdown', label: '导出当前会话为 Markdown', icon: 'export' as const, run: () => exportConversation(current, 'md') },
+      { id: 'pdf', label: '打印当前会话或另存为 PDF', icon: 'export' as const, run: () => exportConversation(current, 'pdf') },
+    ] : []),
+  ]
+  const matchingConversations = busy ? [] : term
+    ? searchHistory(conversations, term)
+    : conversations.slice(0, 5).map((item) => ({ item, excerpt: '' }))
+  const options: Option[] = [
+    ...commands.filter((command) => `${command.label} ${command.terms ?? ''}`.toLowerCase().includes(term)),
+    ...matchingConversations.map(({ item, excerpt }): Option => ({
+      id: 'conversation-' + item.id, label: conversationTitle(item), icon: 'message',
+      detail: excerpt || (item.archived ? '已归档' : item.group ?? undefined),
+      run: () => onSelect(item.id),
+    })),
+  ]
+  const index = Math.min(active, options.length - 1)
+
+  useLayoutEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    input.current?.focus()
+    return () => element?.close()
+  }, [])
+
+  useEffect(() => {
+    list.current?.children[index]?.scrollIntoView({ block: 'nearest' })
+  }, [index])
+
+  function close() {
+    dialog.current?.close()
+    onClose()
+  }
+
+  function choose(option?: Option) {
+    if (!option) return
+    close()
+    option.run()
+  }
+
+  return <dialog ref={dialog} className="workbench-dialog command-palette" aria-labelledby={id + '-title'}
+    onCancel={(event) => { event.preventDefault(); close() }}>
+    <header className="workbench-dialog-header">
+      <h2 id={id + '-title'}>命令面板</h2>
+      <button type="button" className="workbench-close" aria-label="关闭命令面板" onClick={close}><HistoryIcon name="close" /></button>
+    </header>
+    <div className="command-input">
+      <HistoryIcon name="search" />
+      <input ref={input} role="combobox" aria-label="查找命令或会话" aria-autocomplete="list"
+        aria-controls={id + '-options'} aria-expanded="true"
+        aria-activedescendant={index >= 0 ? id + '-option-' + index : undefined}
+        value={query} placeholder="查找命令或会话"
+        onChange={(event) => { setQuery(event.target.value); setActive(0) }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            choose(options[index])
+          } else if (options.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+            event.preventDefault()
+            setActive((index + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length)
+          }
+        }} />
+    </div>
+    <ul ref={list} role="listbox" aria-label="命令与会话" id={id + '-options'} className="command-options">
+      {options.map((option, i) => <li key={option.id} id={id + '-option-' + i} role="option"
+        aria-selected={index === i} onPointerDown={(event) => event.preventDefault()}
+        onClick={() => choose(option)}>
+        <HistoryIcon name={option.icon} />
+        <span>{option.label}{option.detail && <small>{option.detail}</small>}</span>
+      </li>)}
+    </ul>
+    {!options.length && <p className="workbench-message" role="status">未找到匹配的命令或会话</p>}
+  </dialog>
+}
