@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 def _length(body: str) -> int:
-    resolved, _ = current_evidence.get().resolve(body, "")
+    resolved, _ = current_evidence.get().resolve(body)
     return visible_length(resolved)
 
 

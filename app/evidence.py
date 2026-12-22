@@ -46,7 +46,7 @@ class Evidence:
             self.excerpts[key] = [excerpt]
         return f"[[{key}]]"
 
-    def resolve(self, markdown: str, base_url: str) -> tuple[str, dict[str, dict[str, str]]]:
+    def resolve(self, markdown: str) -> tuple[str, dict[str, dict[str, str]]]:
         index: dict[str, dict[str, str]] = {}
 
         def replace(match: re.Match) -> str:
@@ -57,8 +57,6 @@ class Evidence:
             if key not in self.entries:
                 return "（证据未核实）"
             url, label = self.entries[key]
-            if url.startswith("/"):
-                url = base_url.rstrip("/") + url
             index[key] = {"url": url, "label": label}
             return f"[证据 {key[1:]} · {label}](<{url}>)"
 

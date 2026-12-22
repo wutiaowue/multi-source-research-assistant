@@ -68,7 +68,7 @@ def format_report_markdown(markdown: str) -> str:
     return "\n".join(lines)
 
 
-def _inline_markup(token, links: set[str]) -> str:
+def _inline_markup(token, links: dict[str, str]) -> str:
     if not token.children:
         return escape(token.content)
     parts = []
@@ -78,7 +78,7 @@ def _inline_markup(token, links: set[str]) -> str:
             href = child.attrGet("href")
             linked = href in links
             if linked:
-                parts.append(f'<a href={quoteattr(href)} color="#174a3c"><u>')
+                parts.append(f'<a href={quoteattr(links[href])} color="#174a3c"><u>')
         elif child.type == "link_close" and linked:
             parts.append("</u></a>")
             linked = False
@@ -110,10 +110,17 @@ class _ReportTable(LongTable):
         return parts
 
 
-def write_report_pdf(markdown_file: Path, pdf_file: Path, links: set[str] | None = None):
+def write_report_pdf(markdown_file: Path, pdf_file: Path, links: set[str] | None = None, *, public_base_url=""):
     _register_report_font()
     content = markdown_file.read_text(encoding="utf-8")
-    allowed_links = {_MARKDOWN.normalizeLink(link) for link in links or ()}
+    allowed_links = {}
+    for link in links or ():
+        normalized = _MARKDOWN.normalizeLink(link)
+        if normalized.startswith("/api/evidence/"):
+            if public_base_url:
+                allowed_links[normalized] = public_base_url.rstrip("/") + normalized
+        else:
+            allowed_links[normalized] = normalized
     document = SimpleDocTemplate(str(pdf_file), title="多源研报", leftMargin=42, rightMargin=42)
     story = []
     table_rows = None

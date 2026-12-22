@@ -38,7 +38,7 @@ class DataScopeTests(TestCase):
         row = {"group": "国内销量", "value": "2,000", "unit": "辆", "period": "2026-10",
                "basis": "国内零售量", "definition": "", "evidence": marker[2:-2]}
         markdown = f"# 月报\n\n```scope-check\n{json.dumps([row], ensure_ascii=False)}\n```"
-        report, index = evidence.resolve(check_report_scope(markdown, evidence), "")
+        report, index = evidence.resolve(check_report_scope(markdown, evidence))
         self.assertNotIn("证据不足", report)
         self.assertIn("业务数据库月度销量", report)
         self.assertEqual(index, {})

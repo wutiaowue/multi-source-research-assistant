@@ -133,12 +133,14 @@ class KnowledgeFixture:
 
 TEST_TOKEN = "workspace-test-token"
 AUTH_HEADERS = {"X-App-Token": TEST_TOKEN}
+TEST_PUBLIC_URL = "https://research.invalid"
 
 
 def make_app(data_dir=TEST_ROOT / "data"):
     TEST_ROOT.mkdir(parents=True, exist_ok=True)
     settings = replace(
         Settings.load(), app_token=TEST_TOKEN, allowed_hosts=("testserver", "localhost", "127.0.0.1"),
+        public_base_url=TEST_PUBLIC_URL,
         deepseek_key="fixture", tavily_key="fixture",
         ragflow_key="fixture", ragflow_url="http://fixture.invalid",
         mineru_token="mineru-fixture",
@@ -256,7 +258,7 @@ def run_api():
         assert "## 数据口径检查" in exported and "统计口径不一致" in exported
         assert "中国境内终端消费者的购车数量" in exported and "不可直接比较" in exported
         assert "```scope-check" not in exported
-        origin = f"http://testserver/api/evidence/{task['session_id']}/{task['id']}"
+        origin = f"/api/evidence/{task['session_id']}/{task['id']}"
         urls = [
             "https://example.org",
             f"{origin}/1.pdf#page=2",
@@ -279,7 +281,7 @@ def run_api():
         assert "联调样例研报" in text and "42" in text
         assert any("数据口径检查" in report_page.extract_text() for report_page in pages)
         links = [ref.get_object()["/A"]["/URI"] for report_page in pages for ref in report_page.get("/Annots", [])]
-        assert set(links) == set(urls)
+        assert set(links) == {urls[0], *(TEST_PUBLIC_URL + url for url in urls[1:])}
         fonts = [ref.get_object() for ref in page["/Resources"]["/Font"].values()]
         embedded_fonts = [
             font for font in fonts

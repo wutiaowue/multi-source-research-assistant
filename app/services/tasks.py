@@ -34,7 +34,7 @@ class TaskService:
             self.agent = self.agent_factory(self.settings, self.checkpointer)
 
     async def start(self, task: ResearchTask, session: Session, incoming: dict[str, Path],
-                    base_url: str, replacing: ResearchTask | None):
+                    replacing: ResearchTask | None):
         # An edit inherits finished operations, but recall rewinds to before the first version.
         task.before = replacing.before if replacing else session
         if replacing:
@@ -49,7 +49,7 @@ class TaskService:
         self.history.save(task.turn(), replaces=replacing.id if replacing else None)
         self.sessions[session.id] = next_session
         self.tasks[task.id] = task
-        task.worker = asyncio.create_task(self.execute(task, next_session, base_url))
+        task.worker = asyncio.create_task(self.execute(task, next_session))
 
     async def recall(self, task: ResearchTask, session: Session):
         before = task.before
@@ -103,7 +103,7 @@ class TaskService:
             task.worker.cancel()
             await asyncio.gather(task.worker, return_exceptions=True)
 
-    async def execute(self, task: ResearchTask, session: Session, base_url: str):
+    async def execute(self, task: ResearchTask, session: Session):
         task.state = "running"
         missing = unavailable_sources(self.settings)
         notice = f"。{missing}不可用，无法补充这些来源的证据。" if missing else ""
@@ -113,7 +113,7 @@ class TaskService:
             async with asyncio.timeout(300):
                 with task_context(task, session):
                     result = await self.research(task, session)
-                await deliver_report(task, result, session.evidence, base_url, self.data_dir)
+                await deliver_report(task, result, session.evidence, self.settings.public_base_url, self.data_dir)
         except asyncio.CancelledError:
             if self.stopping:
                 task.settle("failed", "服务已停止，任务中断。")

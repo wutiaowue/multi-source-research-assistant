@@ -1,8 +1,11 @@
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
+
+from .evidence import web_url
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,6 +26,15 @@ class Settings:
     daily_scheduler: bool = False
     app_token: str = ""
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost")
+    public_base_url: str = ""
+
+    def __post_init__(self):
+        if self.public_base_url:
+            if not web_url(self.public_base_url):
+                raise ValueError("PUBLIC_BASE_URL 必须是有效的 HTTP(S) 站点地址")
+            url = urlsplit(self.public_base_url)
+            if url.path not in ("", "/") or url.query or url.fragment:
+                raise ValueError("PUBLIC_BASE_URL 仅接受站点源地址")
 
     @property
     def services(self) -> dict[str, bool]:
@@ -52,4 +64,5 @@ class Settings:
             app_token=os.getenv("APP_TOKEN", "").strip(),
             allowed_hosts=tuple(host for value in os.getenv("APP_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
                                 if (host := value.strip().lower())),
+            public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip(),
         )

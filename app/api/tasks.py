@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from ..documents.attachments import ATTACHMENT_TYPES
@@ -27,7 +27,6 @@ def task_router(service: TaskService):
 
     @router.post("/api/tasks", status_code=202)
     async def submit(
-        request: Request,
         question: Annotated[str, Form(min_length=1, max_length=6000)],
         session_id: Annotated[str | None, Form()] = None,
         files: Annotated[list[UploadFile], File()] = [],
@@ -93,7 +92,7 @@ def task_router(service: TaskService):
                 path = folder / f"{len(incoming)}{suffix}"
                 path.write_bytes(payload)
                 incoming[filename] = path
-            await service.start(task, session, incoming, str(request.base_url), replacing)
+            await service.start(task, session, incoming, replacing)
         except (Exception, asyncio.CancelledError):
             shutil.rmtree(folder, ignore_errors=True)
             raise
