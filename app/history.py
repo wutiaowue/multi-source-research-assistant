@@ -77,13 +77,21 @@ class TaskHistory:
         turn = self.get_turn(task_id)
         return turn["task"] if turn else None
 
-    def conversations(self) -> list[dict]:
+    def conversations(self, limit: int | None = None, offset: int = 0, *, include_markdown=True) -> list[dict]:
         with closing(sqlite3.connect(self.path)) as db:
             rows = db.execute("""
-                SELECT session_id, turn, settings FROM tasks
+                SELECT session_id,
+                    CASE WHEN :include_markdown THEN turn ELSE json_set(turn, '$.task.markdown', '') END,
+                    settings
+                FROM tasks
                 LEFT JOIN conversation_settings USING (session_id)
+                WHERE :unpaged OR session_id IN (
+                    SELECT session_id FROM tasks GROUP BY session_id
+                    ORDER BY MAX(position) DESC LIMIT :limit OFFSET :offset
+                )
                 ORDER BY position DESC
-            """).fetchall()
+            """, {"unpaged": limit is None and offset == 0, "limit": limit or -1, "offset": offset,
+                  "include_markdown": include_markdown}).fetchall()
         conversations = {}
         for session_id, raw, settings in rows:
             if session_id not in conversations:

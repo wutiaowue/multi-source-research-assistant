@@ -10,7 +10,7 @@ from .api.auth import install_auth
 from .api.daily import daily_router
 from .api.files import file_router
 from .api.health import health_router
-from .api.history import history_router
+from .api.history import HistoryCompression, history_router
 from .api.origin import install_origin_policy
 from .api.tasks import task_router
 from .config import ROOT, Settings
@@ -42,6 +42,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
             await service.stop()
 
     app = FastAPI(title="多源研报助手", lifespan=lifespan)
+    app.add_middleware(HistoryCompression, minimum_size=1024)
 
     @app.middleware("http")
     async def limit_submissions(request: Request, call_next):

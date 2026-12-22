@@ -1,7 +1,16 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from ..services.tasks import TaskService
+
+
+class HistoryCompression(GZipMiddleware):
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] == "GET" and scope["path"] == "/api/history":
+            await super().__call__(scope, receive, send)
+        else:
+            await self.app(scope, receive, send)
 
 
 class ConversationChanges(BaseModel):
@@ -17,8 +26,12 @@ def history_router(service: TaskService):
     router = APIRouter(prefix="/api/history")
 
     @router.get("")
-    def list_history():
-        return {"conversations": service.history.conversations()}
+    def list_history(
+        limit: int | None = Query(None, ge=1, le=100),
+        offset: int = Query(0, ge=0),
+        include_markdown: bool = True,
+    ):
+        return {"conversations": service.history.conversations(limit, offset, include_markdown=include_markdown)}
 
     @router.patch("/{session_id}")
     async def update(session_id: str, changes: ConversationChanges):
