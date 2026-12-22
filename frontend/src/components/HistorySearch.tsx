@@ -1,6 +1,7 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { demoMode, request } from '../lib/api'
 import { conversationTitle } from '../lib/history'
-import type { Conversation } from '../types'
+import type { Conversation, HistoryResponse } from '../types'
 import { HistoryIcon } from './ConversationMenu'
 
 export function searchHistory(conversations: Conversation[], term: string) {
@@ -20,6 +21,35 @@ export function searchHistory(conversations: Conversation[], term: string) {
     const text = source.slice(start, end).replace(/\s+/g, ' ').trim()
     return [{ item, excerpt: `${label} · ${start ? '…' : ''}${text}${end < source.length ? '…' : ''}` }]
   })
+}
+
+export function useHistorySearch(conversations: Conversation[], term: string) {
+  const [remote, setRemote] = useState<{ term: string; matches: ReturnType<typeof searchHistory> }>()
+  useEffect(() => {
+    if (demoMode || !term) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(async () => {
+      try {
+        const { conversations } = await request<HistoryResponse>(
+          `/api/history?limit=20&include_markdown=0&q=${encodeURIComponent(term.slice(0, 200))}`,
+          { signal: controller.signal },
+        )
+        if (!controller.signal.aborted) {
+          setRemote({ term, matches: conversations.map((item) => ({ item, excerpt: item.search_excerpt ?? '' })) })
+        }
+      } catch {
+        if (!controller.signal.aborted) setRemote(undefined)
+      }
+    }, 250)
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [term])
+
+  if (!term) return []
+  const local = searchHistory(conversations, term)
+  if (remote?.term !== term) return local
+  const matches = new Map(remote.matches.map((result) => [result.item.id, result]))
+  for (const result of local) matches.set(result.item.id, result)
+  return [...matches.values()]
 }
 
 export function HistorySearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {

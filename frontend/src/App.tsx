@@ -23,6 +23,7 @@ export function App() {
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
   const {
     history, historyStatus, storageError, availability, sources, refreshSources, error, turns, task,
+    canLoadMore, loadingMore, loadMoreHistory, pendingConversation, detailError,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   } = useTasks()
   const [draftKey, setDraftKey] = useState(0)
@@ -36,7 +37,7 @@ export function App() {
   const reportPanel = useRef<HTMLElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
   const currentConversation = history.conversations.find((item) => item.id === history.selected)
-  const latest = [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
+  const latest = pendingConversation ? undefined : [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
   const report = selection && selection.latest === latest?.id
     ? turns.find((turn) => turn.task.id === selection.id)?.task ?? latest
     : latest
@@ -106,6 +107,7 @@ export function App() {
       </header>
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
+          canLoadMore={canLoadMore} loadingMore={loadingMore} onLoadMore={() => void loadMoreHistory()}
           submitting={submitting || cancelling} dailyOpen={dailyOpen} taskCount={queue.tasks?.length ?? 0} sources={sources}
           onOpenQueue={() => setWorkbenchPanel('queue')}
           onOpenSources={() => setWorkbenchPanel('sources')}
@@ -116,10 +118,11 @@ export function App() {
             if (!changes && item.id === history.selected) selectConversation(null)
           }} />
         <section ref={chatPanel} className="chat" aria-label="研究对话" tabIndex={-1}>
-          <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling}
-            onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />
+          {pendingConversation ? <p className="notice" role="status">{detailError || '正在读取会话…'}</p>
+            : <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling}
+              onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />}
           <Composer key={draftKey} draft={draft} autoFocus={draftKey > 0} task={task} availability={availability}
-            submitting={submitting} cancelling={cancelling} error={error} onSubmit={send} onCancel={cancel} />
+            submitting={submitting || pendingConversation} cancelling={cancelling} error={error} onSubmit={send} onCancel={cancel} />
         </section>
         <ReportPreview ref={reportPanel} report={report} />
         {dailyOpen && <Suspense fallback={<section className="daily-page" role="status">正在加载 AI 日报…</section>}>
@@ -127,7 +130,7 @@ export function App() {
         </Suspense>}
       </main>
       {workbenchPanel === 'commands' && <Suspense fallback={null}>
-        <CommandPalette conversations={history.conversations} current={currentConversation} dark={dark}
+        <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
           busy={submitting || cancelling} onClose={() => setWorkbenchPanel(undefined)} onDaily={() => setDailyOpen(true)}
           onTheme={() => themeButton.current?.click()} onSelect={(id) => {
             setDailyOpen(false)

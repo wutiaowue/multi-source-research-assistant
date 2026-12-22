@@ -3,7 +3,7 @@ import { exportConversation } from '../lib/export-conversation'
 import { conversationTitle } from '../lib/history'
 import type { Conversation } from '../types'
 import { HistoryIcon } from './ConversationMenu'
-import { searchHistory } from './HistorySearch'
+import { useHistorySearch } from './HistorySearch'
 import './WorkbenchDialog.css'
 
 type Props = {
@@ -34,6 +34,7 @@ export function CommandPalette({ conversations, current, busy, dark, onClose, on
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const term = query.trim().toLowerCase()
+  const historyMatches = useHistorySearch(conversations, busy ? '' : term)
 
   const commands: Option[] = [
     ...(!busy ? [{ id: 'new', label: '新建会话', icon: 'add' as const, run: () => onSelect(null) }] : []),
@@ -45,7 +46,7 @@ export function CommandPalette({ conversations, current, busy, dark, onClose, on
     ] : []),
   ]
   const matchingConversations = busy ? [] : term
-    ? searchHistory(conversations, term)
+    ? historyMatches
     : conversations.slice(0, 5).map((item) => ({ item, excerpt: '' }))
   const options: Option[] = [
     ...commands.filter((command) => `${command.label} ${command.terms ?? ''}`.toLowerCase().includes(term)),

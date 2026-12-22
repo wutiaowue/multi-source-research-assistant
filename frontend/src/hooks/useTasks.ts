@@ -59,7 +59,12 @@ export function useTasks() {
   const [error, setError] = useState('')
   const [storageError, setStorageError] = useState(false)
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>(demoMode ? 'ready' : 'loading')
+  const [historyOffset, setHistoryOffset] = useState<number | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [detailError, setDetailError] = useState('')
+  const [detailRevision, setDetailRevision] = useState(0)
   const conversation = history.conversations.find((item) => item.id === history.selected)
+  const pendingConversation = Boolean(!demoMode && history.selected && (!conversation || conversation.summary))
   const turns = conversation?.turns ?? []
   const task = turns.at(-1)?.task
   const updateTask = useRef((next: ResearchTask) => {
@@ -92,9 +97,11 @@ export function useTasks() {
   useEffect(() => {
     if (demoMode) return
     const controller = new AbortController()
-    request<HistoryResponse>('/api/history', { signal: controller.signal })
-      .then(({ conversations }) => {
-        setHistory((current) => mergeHistory(current, conversations))
+    request<HistoryResponse>('/api/history?limit=20&include_markdown=0', { signal: controller.signal })
+      .then(({ conversations, next_offset }) => {
+        if (controller.signal.aborted) return
+        setHistory((current) => mergeHistory(current, conversations, { summary: true }))
+        setHistoryOffset(next_offset ?? null)
         setHistoryStatus('ready')
       })
       .catch(() => {
@@ -102,6 +109,39 @@ export function useTasks() {
       })
     return () => controller.abort()
   }, [])
+
+  async function loadMoreHistory() {
+    if (historyOffset === null || loadingMore) return
+    setLoadingMore(true)
+    setHistoryStatus('ready')
+    try {
+      const { conversations, next_offset } = await request<HistoryResponse>(
+        `/api/history?limit=20&include_markdown=0&offset=${historyOffset}`,
+      )
+      setHistory((current) => mergeHistory(current, conversations, { summary: true, append: true }))
+      setHistoryOffset(next_offset ?? null)
+    } catch {
+      setHistoryStatus('failed')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  const readConversation = useCallback(async (id: string, signal: AbortSignal) => {
+    const item = await request<Conversation>(`/api/history/${encodeURIComponent(id)}`, { signal })
+    if (signal.aborted) return false
+    setHistory((current) => mergeHistory(current, [item], { append: true }))
+    return true
+  }, [])
+
+  useEffect(() => {
+    if (!pendingConversation || !history.selected) return
+    const controller = new AbortController()
+    readConversation(history.selected, controller.signal).catch((reason: unknown) => {
+      if (!controller.signal.aborted) setDetailError(reason instanceof Error ? reason.message : '无法读取会话')
+    })
+    return () => controller.abort()
+  }, [history.selected, pendingConversation, detailRevision, readConversation])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -124,15 +164,14 @@ export function useTasks() {
   function select(id: string | null) {
     setHistory((current) => ({ ...current, selected: id }))
     setError('')
+    setDetailError('')
+    setDetailRevision((value) => value + 1)
   }
 
   async function ensureConversation(id: string, signal: AbortSignal) {
-    if (history.conversations.some((item) => item.id === id)) return true
+    if (history.conversations.some((item) => item.id === id && !item.summary)) return true
     if (demoMode) return false
-    const { conversations } = await request<HistoryResponse>('/api/history', { signal })
-    if (signal.aborted || !conversations.some((item) => item.id === id)) return false
-    setHistory((current) => mergeHistory(current, conversations))
-    return true
+    return readConversation(id, signal)
   }
 
   async function manage(item: Conversation, changes: ConversationSettings | null) {
@@ -156,7 +195,7 @@ export function useTasks() {
   }
 
   async function submit(question: string, files: DraftFile[], edit?: Turn) {
-    if (submitting || cancelling) return false
+    if (pendingConversation || submitting || cancelling) return false
     setSubmitting(true)
     setError('')
     try {
@@ -225,6 +264,7 @@ export function useTasks() {
 
   return {
     history, historyStatus, storageError, availability, sources, refreshSources, error, turns, task,
+    canLoadMore: historyOffset !== null, loadingMore, loadMoreHistory, pendingConversation, detailError,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   }
 }

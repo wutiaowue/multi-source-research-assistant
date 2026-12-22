@@ -323,7 +323,7 @@ def run_api():
     }})
     with TestClient(make_app(data_dir), headers=AUTH_HEADERS) as restarted:
         assert (data_dir / "history.sqlite3").is_file()
-        conversations = restarted.get("/api/history").json()["conversations"]
+        conversations = restarted.get("/api/history?include_markdown=1").json()["conversations"]
         assert [item["id"] for item in conversations] == [interrupted, cancel["session_id"], task["session_id"]]
         assert conversations[0]["turns"][0]["task"]["events"][-1]["message"] == "服务已重启，任务中断。"
         assert conversations[0]["turns"][0]["timeRange"] == "上月"

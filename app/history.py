@@ -34,6 +34,19 @@ def dump_turn(turn: dict) -> str:
     return json.dumps({**turn, "v": SCHEMA_VERSION}, ensure_ascii=False)
 
 
+def search_excerpt(title: str | None, question: str, markdown: str, term: str) -> str | None:
+    if title and term in title.lower():
+        return ""
+    for label, text in (("提问", question), ("研报", markdown)):
+        index = text.lower().find(term)
+        if index >= 0:
+            start = max(0, index - 8)
+            end = index + min(len(term), 36) + 32
+            excerpt = " ".join(text[start:end].split())
+            return f"{label} · {'…' if start else ''}{excerpt}{'…' if end < len(text) else ''}"
+    return None
+
+
 def migrate_schema(db: sqlite3.Connection) -> int:
     version = db.execute("PRAGMA user_version").fetchone()[0]
     if version > SCHEMA_VERSION:
@@ -123,25 +136,43 @@ class TaskHistory:
         turn = self.get_turn(task_id)
         return turn["task"] if turn else None
 
-    def conversations(self, limit: int | None = None, offset: int = 0, *, include_markdown=True) -> list[dict]:
+    def conversations(self, limit: int | None = None, offset: int = 0, *, include_markdown=True,
+                      session_id: str | None = None, query: str = "") -> list[dict]:
         with closing(sqlite3.connect(self.path)) as db:
+            db.create_function("search_excerpt", 4, search_excerpt, deterministic=True)
             rows = db.execute("""
+                WITH matches AS MATERIALIZED (
+                    SELECT session_id, position,
+                        search_excerpt(json_extract(settings, '$.title'), json_extract(turn, '$.question'),
+                            COALESCE(json_extract(turn, '$.task.markdown'), ''), :query) AS excerpt
+                    FROM tasks LEFT JOIN conversation_settings USING (session_id)
+                    WHERE :query <> ''
+                )
                 SELECT session_id,
-                    CASE WHEN :include_markdown THEN turn ELSE json_set(turn, '$.task.markdown', '') END,
-                    settings
+                    CASE WHEN :include_markdown THEN turn ELSE
+                        json_set(turn, '$.task.markdown', '', '$.task.evidence', json('{}'))
+                    END,
+                    settings,
+                    (SELECT excerpt FROM matches WHERE matches.session_id = tasks.session_id AND excerpt IS NOT NULL
+                        ORDER BY position LIMIT 1)
                 FROM tasks
                 LEFT JOIN conversation_settings USING (session_id)
-                WHERE :unpaged OR session_id IN (
-                    SELECT session_id FROM tasks GROUP BY session_id
+                WHERE (:session_id IS NULL OR session_id = :session_id)
+                AND (:unpaged OR session_id IN (
+                    SELECT session_id FROM tasks
+                    WHERE :query = '' OR session_id IN (SELECT session_id FROM matches WHERE excerpt IS NOT NULL)
+                    GROUP BY session_id
                     ORDER BY MAX(position) DESC LIMIT :limit OFFSET :offset
-                )
+                ))
                 ORDER BY position DESC
-            """, {"unpaged": limit is None and offset == 0, "limit": limit or -1, "offset": offset,
-                  "include_markdown": include_markdown}).fetchall()
+            """, {"unpaged": limit is None and offset == 0 and not query, "limit": limit or -1, "offset": offset,
+                  "include_markdown": include_markdown, "session_id": session_id, "query": query.lower()}).fetchall()
         conversations = {}
-        for session_id, raw, settings in rows:
+        for session_id, raw, settings, excerpt in rows:
             if session_id not in conversations:
                 conversations[session_id] = {"id": session_id, "turns": [], **json.loads(settings or "{}")}
+                if excerpt is not None:
+                    conversations[session_id]["search_excerpt"] = excerpt
             conversations[session_id]["turns"].append(load_turn(raw))
         for item in conversations.values():
             item["turns"].reverse()

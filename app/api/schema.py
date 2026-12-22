@@ -59,7 +59,9 @@ class ConversationResponse(TypedDict):
     group: NotRequired[str | None]
     pinned: NotRequired[bool]
     archived: NotRequired[bool]
+    search_excerpt: NotRequired[str]
 
 
 class HistoryResponse(TypedDict):
     conversations: list[ConversationResponse]
+    next_offset: int | None

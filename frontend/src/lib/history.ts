@@ -8,19 +8,24 @@ export const statusText: Record<Status, string> = {
   queued: '等待执行', running: '正在调研', completed: '已完成', cancelled: '已取消', failed: '失败',
 }
 
-export function mergeHistory(current: History, saved: Conversation[]): History {
-  const older = new Map(current.conversations.map((item) => [item.id, item.turns]))
-  const conversations: Conversation[] = saved.map((item) => {
-    const byId = new Map(older.get(item.id)?.map((turn) => [turn.task.id, turn]))
-    older.delete(item.id)
+export function mergeHistory(current: History, saved: Conversation[], { summary = false, append = false } = {}): History {
+  const older = new Map(current.conversations.map((item) => [item.id, item]))
+  const updated = new Map(saved.map((item) => {
+    const previous = older.get(item.id)
+    const byId = new Map(previous?.turns.map((turn) => [turn.task.id, turn]))
+    let incomplete = false
     const turns = item.turns.map((turn) => {
       const cached = byId.get(turn.task.id)
       byId.delete(turn.task.id)
+      if (summary && cached && !previous?.summary && cached.task.state === turn.task.state) return { ...turn, task: cached.task }
+      if (summary) incomplete = true
       return cached && active(turn.task) && cached.task.events.length > turn.task.events.length ? cached : turn
     })
-    return { ...item, fromServer: true, turns: [...turns, ...byId.values()] }
-  })
-  conversations.push(...current.conversations.filter((item) => older.has(item.id)))
+    const next: Conversation = { ...item, fromServer: true, summary: incomplete, turns: [...turns, ...byId.values()] }
+    return [item.id, next]
+  }))
+  const ordered = append ? [...older.keys(), ...updated.keys()] : [...updated.keys(), ...older.keys()]
+  const conversations = [...new Set(ordered)].map((id) => (updated.get(id) ?? older.get(id))!)
   return { ...current, conversations }
 }
 

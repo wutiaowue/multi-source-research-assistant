@@ -33,6 +33,8 @@ export interface components {
             pinned?: boolean;
             /** Archived */
             archived?: boolean;
+            /** Search Excerpt */
+            search_excerpt?: string;
         };
         /** EvidenceResponse */
         EvidenceResponse: {
@@ -47,6 +49,8 @@ export interface components {
         HistoryResponse: {
             /** Conversations */
             conversations: components["schemas"]["ConversationResponse"][];
+            /** Next Offset */
+            next_offset: number | null;
         };
         /** ResearchTaskResponse */
         ResearchTaskResponse: {

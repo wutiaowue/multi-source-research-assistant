@@ -4,7 +4,7 @@ import { sourceKeys, sourceLabel, sourceNames, sourceState, type Sources } from 
 import type { Conversation, ConversationSettings, History, HistoryStatus } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
 import { HistoryDialog } from './HistoryDialog'
-import { HistorySearch, searchHistory } from './HistorySearch'
+import { HistorySearch, useHistorySearch } from './HistorySearch'
 import './Sidebar.css'
 
 type Props = {
@@ -15,6 +15,9 @@ type Props = {
   dailyOpen: boolean
   taskCount: number
   sources?: Sources
+  canLoadMore: boolean
+  loadingMore: boolean
+  onLoadMore: () => void
   onOpenQueue: () => void
   onOpenSources: () => void
   onToggleDaily: () => void
@@ -47,7 +50,7 @@ function HistoryItems({ items, renderItem }: {
 }
 
 export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, taskCount, sources,
-  onOpenQueue, onOpenSources, onToggleDaily, onSelect, onManage }: Props) {
+  canLoadMore, loadingMore, onLoadMore, onOpenQueue, onOpenSources, onToggleDaily, onSelect, onManage }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [menuId, setMenuId] = useState<string>()
   const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
@@ -56,7 +59,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   const { conversations } = history
   const term = query.trim().toLowerCase()
   const searching = term.length > 0
-  const matches = searching ? searchHistory(conversations, term) : []
+  const matches = useHistorySearch(conversations, term)
   const pinned: Conversation[] = []
   const recent: Conversation[] = []
   const archived: Conversation[] = []
@@ -186,6 +189,8 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
             <HistoryItems items={archived} renderItem={renderItem} />
             {historyStatus === 'ready' && !archived.length && <p className="muted">暂无归档会话</p>}
           </details>
+          {canLoadMore && <button type="button" className="history-overflow-toggle" disabled={loadingMore}
+            onClick={onLoadMore}>{loadingMore ? '正在加载…' : '加载更早会话'}</button>}
         </div>
         {storageError && <p className="notice" role="status">浏览器无法保存会话历史。</p>}
         {historyStatus === 'failed' && <p className="notice" role="status">无法读取服务端历史，请刷新重试。</p>}

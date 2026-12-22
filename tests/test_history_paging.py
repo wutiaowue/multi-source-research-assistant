@@ -1,4 +1,6 @@
 import sqlite3
+import random
+import string
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -90,7 +92,37 @@ class HistoryPagingTests(TestCase):
             other = client.get("/api/history", params={"limit": 1, "offset": 1}).json()["conversations"]
             self.assertEqual([item["id"] for item in other], ["b"])
             self.assertEqual(client.get("/api/tasks/three").json()["markdown"], body)
-            response = client.get("/api/history", headers={"Accept-Encoding": "gzip"})
+            response = client.get("/api/history", params={"include_markdown": True}, headers={"Accept-Encoding": "gzip"})
             self.assertEqual(len(response.json()["conversations"]), 2)
             self.assertEqual(response.headers["Content-Encoding"], "gzip")
             self.assertLess(int(response.headers["Content-Length"]), len(response.content) // 10)
+
+    def test_initial_page_stays_small_and_older_reports_are_searchable(self):
+        folder = Path(self.enterContext(TemporaryDirectory()))
+        store = TaskHistory(folder / "history.sqlite3")
+        store.start()
+        rng = random.Random(74)
+        for i in range(100):
+            body = "".join(rng.choices(string.ascii_letters, k=6000))
+            if i == 0:
+                body += "旧档唯一搜索词"
+            store.save({"question": f"会话 {i}", "attachments": [], "task": {
+                "id": f"task-{i}", "session_id": f"session-{i}", "state": "completed",
+                "markdown": body, "files": [], "events": [], "evidence": {"old": {"url": "https://example.org" * 100}},
+            }})
+        with TestClient(make_app(folder), headers=AUTH_HEADERS) as client:
+            first = client.get("/api/history", headers={"Accept-Encoding": "gzip"})
+            page = first.json()
+            self.assertEqual([item["id"] for item in page["conversations"]], [f"session-{i}" for i in range(99, 79, -1)])
+            self.assertEqual(page["next_offset"], 20)
+            self.assertEqual(first.headers["Content-Encoding"], "gzip")
+            self.assertLess(int(first.headers["Content-Length"]), 60_000)
+            self.assertEqual(page["conversations"][0]["turns"][0]["task"]["markdown"], "")
+            second = client.get("/api/history?offset=20").json()
+            self.assertEqual(second["conversations"][0]["id"], "session-79")
+            self.assertIsNone(client.get("/api/history?offset=80").json()["next_offset"])
+            search = client.get("/api/history", params={"q": "旧档唯一搜索词"}).json()
+            self.assertEqual([item["id"] for item in search["conversations"]], ["session-0"])
+            self.assertIn("旧档唯一搜索词", search["conversations"][0]["search_excerpt"])
+            self.assertIn("旧档唯一搜索词", client.get("/api/history/session-0").json()["turns"][0]["task"]["markdown"])
+            self.assertEqual(client.get("/api/history/missing").status_code, 404)
