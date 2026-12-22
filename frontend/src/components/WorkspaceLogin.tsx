@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { demoMode, request, RequestError } from '../lib/api'
+import { demoMode, request, RequestError, workspaceSignedOut } from '../lib/api'
 
 export function WorkspaceLogin({ children }: { children: ReactNode }) {
   const [signedIn, setSignedIn] = useState(demoMode)
@@ -13,6 +13,16 @@ export function WorkspaceLogin({ children }: { children: ReactNode }) {
       if (!(err instanceof RequestError && err.status === 401)) setError('无法连接工作区后端')
     }).finally(() => setChecking(false))
   }, [])
+
+  useEffect(() => {
+    if (!signedIn || demoMode) return
+    function signOut() {
+      setSignedIn(false)
+      setError('请重新登录工作区')
+    }
+    window.addEventListener(workspaceSignedOut, signOut)
+    return () => window.removeEventListener(workspaceSignedOut, signOut)
+  }, [signedIn])
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

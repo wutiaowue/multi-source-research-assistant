@@ -1,6 +1,7 @@
 import type { DraftFile, ResearchTask } from '../types'
 
 export const demoMode = import.meta.env.MODE === 'demo'
+export const workspaceSignedOut = 'workspace-signed-out'
 const send = demoMode
   ? async (path: string, options?: RequestInit) => (await import('../demo')).demoRequest(path, options)
   : fetch
@@ -13,6 +14,9 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   const response = await send(path, options)
   if (!response.ok) {
     const data = await response.json().catch(() => null)
+    if (!demoMode && response.status === 401 && !(path === '/api/session' && options?.method === 'POST')) {
+      window.dispatchEvent(new Event(workspaceSignedOut))
+    }
     throw new RequestError(
       typeof data?.detail === 'string' ? data.detail : `请求失败（${response.status}）`,
       response.status, typeof data?.code === 'string' ? data.code : undefined,

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cancelTask, demoMode, request, RequestError, submitTask } from '../lib/api'
 import { active, loadHistory, mergeHistory, saveHistory } from '../lib/history'
-import type { Sources } from '../lib/source-health'
-import type { Availability, Conversation, ConversationSettings, DraftFile, HistoryResponse, HistoryStatus, ResearchTask, Turn } from '../types'
+import type { Conversation, ConversationSettings, DraftFile, HistoryResponse, HistoryStatus, ResearchTask, Turn } from '../types'
 
 export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdate: (task: ResearchTask) => void }) {
   const { id } = task
@@ -52,8 +51,6 @@ export function TaskConnection({ task, onUpdate }: { task: ResearchTask; onUpdat
 
 export function useTasks() {
   const [history, setHistory] = useState(loadHistory)
-  const [availability, setAvailability] = useState<Availability>()
-  const [sources, setSources] = useState<Sources>()
   const [submitting, setSubmitting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState('')
@@ -142,24 +139,6 @@ export function useTasks() {
     })
     return () => controller.abort()
   }, [history.selected, pendingConversation, detailRevision, readConversation])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    request<{ services: Availability; sources?: Sources }>('/api/health?detail=1', { signal: controller.signal })
-      .then(({ services, sources }) => {
-        setAvailability(services)
-        if (sources) setSources((current) => current ?? sources)
-      })
-      .catch((reason: unknown) => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '无法连接后端')
-      })
-    return () => controller.abort()
-  }, [])
-
-  const refreshSources = useCallback(async (signal: AbortSignal) => {
-    const { sources } = await request<{ sources: Sources }>('/api/health?detail=1&probe=1', { signal })
-    if (!signal.aborted) setSources(sources)
-  }, [])
 
   function select(id: string | null) {
     setHistory((current) => ({ ...current, selected: id }))
@@ -263,7 +242,7 @@ export function useTasks() {
   }
 
   return {
-    history, historyStatus, storageError, availability, sources, refreshSources, error, turns, task,
+    history, historyStatus, storageError, error, turns, task,
     canLoadMore: historyOffset !== null, loadingMore, loadMoreHistory, pendingConversation, detailError,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   }

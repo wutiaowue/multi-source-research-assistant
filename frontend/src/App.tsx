@@ -7,6 +7,7 @@ import { RobotAvatar } from './components/RobotAvatar'
 import { Sidebar } from './components/Sidebar'
 import { ThemeToggle } from './components/ThemeToggle'
 import { useActiveQueue } from './hooks/useActiveQueue'
+import { useHealth } from './hooks/useHealth'
 import { TaskConnection, useTasks } from './hooks/useTasks'
 import { useTheme } from './hooks/useTheme'
 import { cancelTask, demoMode } from './lib/api'
@@ -21,8 +22,9 @@ const SourceStatusPanel = lazy(() => import('./components/SourceStatusPanel').th
 export function App() {
   const { dark, toggleTheme } = useTheme()
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
+  const { status, availability, sources, refreshSources } = useHealth()
   const {
-    history, historyStatus, storageError, availability, sources, refreshSources, error, turns, task,
+    history, historyStatus, storageError, error, turns, task,
     canLoadMore, loadingMore, loadMoreHistory, pendingConversation, detailError,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   } = useTasks()
@@ -94,9 +96,9 @@ export function App() {
       {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={updateTask} />)}
       <header className="masthead">
         <div className="brand"><RobotAvatar /> 多源研报助手</div>
-        <span className="connection" role="status">
-          <span className={availability ? 'connected dot' : 'dot'} aria-hidden />
-          {demoMode ? '在线演示 · 样例数据' : availability ? '后端已连接' : '等待后端'}
+        <span className="connection">
+          <span className={status === 'online' ? 'connected dot' : 'dot'} aria-hidden />
+          {demoMode ? '在线演示 · 样例数据' : status === 'online' ? '后端已连接' : '等待后端'}
         </span>
         <button type="button" className="command-entry" aria-label={`命令面板 ${commandShortcut}`} aria-haspopup="dialog"
           aria-keyshortcuts="Control+K Meta+K" onClick={() => setWorkbenchPanel('commands')}>
@@ -105,6 +107,7 @@ export function App() {
         </button>
         <ThemeToggle ref={themeButton} dark={dark} onClick={toggleTheme} />
       </header>
+      {status === 'offline' && <div className="connection-banner" role="status">与后端连接中断，正在重连…</div>}
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
           canLoadMore={canLoadMore} loadingMore={loadingMore} onLoadMore={() => void loadMoreHistory()}
