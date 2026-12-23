@@ -282,7 +282,7 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
   .command-entry kbd { display: none; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .chat {
-    height: calc(100dvh - var(--masthead-height) - var(--connection-banner-height, 0px) - var(--history-action-height) - 2 * var(--history-nav-padding) - 1px);
+    height: calc(100dvh - var(--masthead-height) - var(--connection-banner-height, 0px) - var(--history-action-height) - 2 * var(--history-nav-padding) - var(--history-footer-height) - 1px);
   }
   .composer-area { padding: 9px 12px 14px; }
   .composer-actions { gap: 6px; }

@@ -36,7 +36,7 @@
 :root[data-theme="dark"] .source-dot[data-state="online"] { background: #67cca3; }
 :root[data-theme="dark"] .source-dot[data-state="offline"] { background: #f27f76; }
 .history-list {
-  min-height: 0; overflow-y: auto; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line);
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line);
   scrollbar-width: thin;
 }
 .history-list h3 {
@@ -44,19 +44,35 @@
 }
 .history-list > h3:first-of-type { margin-top: 0; }
 .history-list .muted { margin-inline: 8px; }
+.history-footer { flex: none; margin-top: auto; padding: 10px 8px 12px; border-top: 1px solid var(--line); }
+.history-settings {
+  display: flex; align-items: center; gap: 8px; width: 100%; min-height: var(--history-action-height, 32px);
+  padding: 4px 8px; border-radius: 8px; color: var(--accent); font-size: 13px;
+}
+.history-settings:hover { background: var(--selected); }
+.history-settings svg { color: var(--accent); flex: none; }
+.history-settings:focus-visible { outline-offset: -2px; }
 @media (max-width: 900px) {
   .workspace { --history-action-height: 30px; }
-  .history { grid-row: span 2; max-height: 100dvh; position: sticky; top: 0; }
+  .history {
+    grid-row: span 2; max-height: calc(100dvh - var(--masthead-height) - var(--connection-banner-height, 0px));
+    position: sticky; top: 0;
+  }
 }
 @media (max-width: 560px) {
-  .workspace { --history-action-height: 44px; --history-nav-padding: 6px; }
-  .history { position: static; grid-row: auto; padding: var(--history-nav-padding) 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .workspace {
+    --history-action-height: 44px; --history-nav-padding: 6px;
+    --history-footer-height: calc(var(--history-action-height) + 15px);
+  }
+  .history { position: static; grid-row: auto; max-height: 100dvh; padding: var(--history-nav-padding) 12px; border-right: 0; border-bottom: 1px solid var(--line); }
   .history-actions { grid-template-columns: repeat(4, minmax(44px, 1fr)) max-content; }
   .history-actions > button:not(.history-toggle) {
     position: relative; justify-content: center; padding: 0;
   }
   .history-action-label { display: none; }
-  .history-actions svg { width: 32px; height: 32px; padding: 7px; }
+  .history-actions svg, .history-settings svg { width: 32px; height: 32px; padding: 7px; }
+  .history-footer { height: var(--history-footer-height); padding: 6px 6px 8px; }
+  .history-settings { justify-content: center; }
   .history-actions .task-queue-count { position: absolute; top: 1px; left: calc(50% + 4px); margin: 0; }
   .source-dots { position: absolute; bottom: 3px; gap: 3px; margin: 0; }
   .source-dots .source-dot { width: 4px; height: 4px; }

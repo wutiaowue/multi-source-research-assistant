@@ -22,6 +22,7 @@ type Props = {
   onLoadMore: () => void
   onOpenQueue: () => void
   onOpenSources: () => void
+  onSettings: () => void
   onToggleDaily: () => void
   onSelect: (id: string | null) => void
   onManage: (item: Conversation, changes: ConversationSettings | null) => Promise<void>
@@ -30,7 +31,7 @@ type Props = {
 }
 
 export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, taskCount, sources,
-  canLoadMore, loadingMore, onLoadMore, onOpenQueue, onOpenSources, onToggleDaily, onSelect, onManage,
+  canLoadMore, loadingMore, onLoadMore, onOpenQueue, onOpenSources, onSettings, onToggleDaily, onSelect, onManage,
   catalogDisabled, onAddUpload }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
   const [catalogOpen, setCatalogOpen] = useState(false)
@@ -132,6 +133,12 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
         {storageError && <p className="notice" role="status">浏览器无法保存会话历史。</p>}
         {historyStatus === 'failed' && <p className="notice" role="status">无法读取服务端历史，请刷新重试。</p>}
       </nav>
+      <div className="history-footer">
+        <button type="button" className="history-settings" aria-label="工作台设置"
+          aria-haspopup="dialog" title="工作台设置" onClick={onSettings}>
+          <HistoryIcon name="settings" /> <span className="history-action-label">设置</span>
+        </button>
+      </div>
       {dialog && <HistoryDialog {...dialog} submitting={submitting} error={error}
         onDismiss={() => { setDialog(undefined); setError('') }}
         onConfirm={(changes) => void manage(dialog.item, changes)} />}

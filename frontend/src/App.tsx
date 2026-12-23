@@ -123,12 +123,14 @@ export function App() {
     catch { /* The current selection still applies when storage is unavailable. */ }
   }
 
+  const openSettings = () => setWorkbenchPanel('settings')
+
   return (
     <>
       <a className="skip-link" href="#question">跳到输入框</a>
       {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={reportTaskUpdate} />)}
       <WorkbenchHeader status={status} usage={usage} dark={dark} toggleTheme={toggleTheme} themeButton={themeButton}
-        onCommands={() => setWorkbenchPanel('commands')} onSettings={() => setWorkbenchPanel('settings')} />
+        onCommands={() => setWorkbenchPanel('commands')} onSettings={openSettings} />
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <ErrorBoundary resetKey={history.selected} fallback={(retry) => <aside className="history" aria-label="工作台侧栏">
@@ -140,6 +142,7 @@ export function App() {
             submitting={submitting || cancelling} dailyOpen={dailyOpen} taskCount={queue.tasks?.length ?? 0} sources={sources}
             onOpenQueue={() => setWorkbenchPanel('queue')}
             onOpenSources={() => setWorkbenchPanel('sources')}
+            onSettings={openSettings}
             onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
             onToggleDaily={toggleDaily}
             catalogDisabled={submitting || cancelling || pendingConversation || active(task)}
