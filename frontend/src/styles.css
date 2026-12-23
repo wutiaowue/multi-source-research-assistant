@@ -118,12 +118,16 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 }
 .scroll-to-latest {
   position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2;
-  display: inline-flex; align-items: center; gap: 5px; height: 36px; padding-inline: 12px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 5px; height: 36px; padding-inline: 9px; border-radius: 999px;
   background: var(--paper); border: 1px solid var(--line); color: var(--accent); box-shadow: 0 4px 16px #152d2020;
   font-size: 13px;
 }
-.scroll-to-latest:hover { background: var(--selected); }
 .scroll-to-latest svg { transform: rotate(90deg); }
+.scroll-to-latest > span { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .scroll-to-latest:hover { padding-inline: 12px; background: var(--selected); }
+  .scroll-to-latest:hover > span { display: inline; }
+}
 @media (pointer: coarse) {
   .scroll-to-latest::before { content: ""; position: absolute; inset: -5px; }
 }

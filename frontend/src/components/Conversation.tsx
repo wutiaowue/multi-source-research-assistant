@@ -193,7 +193,7 @@ export function Conversation({ turns, pending, onPreview, onEdit, onRecall }: Pr
         </div>}
       </div>
       {hasTurns && showJump && <button type="button" className="scroll-to-latest" aria-label="回到底部最新消息"
-        title="回到底部" onClick={jumpToLatest}><HistoryIcon name="chevron" />回到底部</button>}
+        onClick={jumpToLatest}><HistoryIcon name="chevron" /><span>回到底部</span></button>}
     </div>
   )
 }
