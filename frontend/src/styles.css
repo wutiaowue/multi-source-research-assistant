@@ -110,7 +110,26 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .workspace-daily > :is(.chat, .report) { display: none; }
 .muted { margin: 0 12px; color: var(--muted); font-size: 13px; }
 .chat { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--paper); }
+.thread-shell { position: relative; min-height: 0; min-width: 0; display: grid; }
 .thread { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.thread-shell[data-jump="visible"]::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 48px; z-index: 1;
+  background: linear-gradient(transparent, var(--paper)); pointer-events: none;
+}
+.scroll-to-latest {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 2;
+  display: inline-flex; align-items: center; gap: 5px; height: 36px; padding-inline: 12px; border-radius: 999px;
+  background: var(--paper); border: 1px solid var(--line); color: var(--accent); box-shadow: 0 4px 16px #152d2020;
+  font-size: 13px;
+}
+.scroll-to-latest:hover { background: var(--selected); }
+.scroll-to-latest svg { transform: rotate(90deg); }
+@media (pointer: coarse) {
+  .scroll-to-latest::before { content: ""; position: absolute; inset: -5px; }
+}
+@media (max-width: 560px) {
+  .scroll-to-latest { bottom: 8px; }
+}
 .empty-state p { margin: 0; }
 .welcome, .empty-report { display: grid; place-content: center; justify-items: center; text-align: center; }
 .welcome { min-height: 100%; gap: 20px; padding: 40px 22px; }
@@ -275,6 +294,7 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 }
 
 @media print {
+  .scroll-to-latest, .thread-shell[data-jump="visible"]::after { display: none; }
   .skip-link, .report-navigation, .connection-banner { display: none; }
   body:has(.workspace:not(.workspace-daily) .report .markdown) { min-width: 0; background: white; }
   body:has(.workspace:not(.workspace-daily) .report .markdown) .masthead,
