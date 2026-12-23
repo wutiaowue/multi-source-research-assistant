@@ -44,7 +44,7 @@ def complete_streamed_task(client, task):
             frame = ws.receive_json()
     assert frame["state"] == "completed" and "draft" not in frame
     assert frame["chat_reply"] and frame["chat_reply"] not in frame["markdown"]
-    print("PASS: finding/think → draft → completed; fresh socket resumes the same draft")
+    print("PASS: finding/think then draft then completed. A fresh socket resumes the same draft.")
     return frame
 
 
