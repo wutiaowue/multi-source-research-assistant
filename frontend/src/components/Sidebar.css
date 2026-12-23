@@ -138,19 +138,25 @@
 }
 
 .history-menu {
-  position: fixed; inset: auto; margin: 0; width: 188px; padding: 5px;
+  position: fixed; inset: auto; margin: 0; width: 188px; max-width: calc(100dvw - 16px);
+  padding: 0; border: 0; background: transparent; overflow: visible;
+}
+.history-menu-list {
+  padding: 5px;
   border-radius: 14px; border: 1px solid var(--line); background: var(--paper);
   box-shadow: 0 10px 30px #061a151a, 0 2px 5px #061a150c;
   max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain;
 }
+.history-submenu { position: fixed; width: min(188px, calc(100dvw - 16px)); z-index: 1; }
+.history-submenu::before { content: ""; position: absolute; inset-block: 0; right: 100%; width: 6px; }
+.history-submenu[data-side="left"]::before { right: auto; left: 100%; }
 .history-menu .group-name { display: block; max-width: 128px; }
-.history-menu .menu-next { flex: 1; }
-.history-menu .menu-next::after { content: "›"; float: right; color: var(--muted); font-size: 18px; }
+.history-menu .menu-next { display: flex; margin-inline-start: auto; color: var(--muted); }
 .history-menu [role=menuitem] {
   display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
   padding: 7px 10px; min-height: 36px; border-radius: 9px; color: var(--ink); font-size: 14px;
 }
-.history-menu [role=menuitem]:enabled:is(:hover, :focus-visible) { background: var(--selected); }
+.history-menu [role=menuitem]:enabled:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--selected); }
 .history-menu [role=menuitem]:disabled { opacity: .6; }
 .history-menu [role=menuitem] > svg { flex: none; }
 .history-menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
@@ -175,7 +181,7 @@
   .history-more { transition: opacity .15s, background .15s; }
   .history-menu:popover-open { animation: history-pop .17s ease-out; }
 }
-@keyframes history-pop { from { opacity: 0; transform: scale(.96); } }
+@keyframes history-pop { from { opacity: 0; } }
 @media screen {
   .conversation-print { display: none; }
 }
