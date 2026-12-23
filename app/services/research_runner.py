@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 from functools import partial
 from time import monotonic
@@ -10,7 +11,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
 
 from ..agent.main_agent import build_agent
 from ..agent.prompts import turn_message, unavailable_sources
@@ -33,12 +34,57 @@ TOOL_FIELDS = {
 EXPERTS = {"web-research", "database-research", "knowledge-research", "general-purpose"}
 URL = re.compile(r"https?://[^\s<>\]）。，、]+", re.IGNORECASE)
 ABSOLUTE_PATH = re.compile(
-    r"(?<![\w/:])(?:[A-Z]:[\\/]|\\\\|/|file:/+)[^\s<>\"'`）。，、]+", re.IGNORECASE,
+    r"(?<![\w/])(?<!http:)(?<!https:)(?:[A-Z]:[\\/]|\\\\|//|/|file:/+)[^\s<>\"'`）。，、]+",
+    re.IGNORECASE,
 )
 SECRETS = re.compile(
     r"\b(?:[\w-]*(?:token|api[_-]?key|secret|password|passwd)[\w-]*\s*[:=]\s*['\"]?"
-    r"|bearer\s+|(?:sk|tvly|ghp|gho)-)[^\s&;,<>\"'`）。，、]+", re.IGNORECASE,
+    r"|bearer\s+|(?:sk|tvly)[_-]|(?:ghp|gho|github_pat)_)[^\s&;,<>\"'`）。，、]+", re.IGNORECASE,
 )
+DRAFT_SCOPE = re.compile(r"^[ \t]*```[ \t]*scope-check\b", re.IGNORECASE | re.MULTILINE)
+
+
+class DraftStream:
+    def __init__(self, task: ResearchTask):
+        self.task = task
+        self.message_id: str | None = None
+        self.text = ""
+        self.blocked = False
+        self.sent_length = 0
+        self.sent_at = float("-inf")
+
+    def discard(self):
+        self.blocked = True
+        self.text = ""
+        self.sent_length = 0
+        self.sent_at = float("-inf")
+        if self.task.draft:
+            self.task.draft = ""
+            self.task.changed.set()
+
+    def offer(self, chunk: AIMessageChunk):
+        if chunk.id != self.message_id:
+            self.discard()
+            self.message_id = chunk.id
+            self.blocked = False
+        if chunk.tool_calls or chunk.tool_call_chunks:
+            self.discard()
+        if self.blocked or not chunk.text:
+            return
+        self.text += chunk.text
+        if scope := DRAFT_SCOPE.search(self.text):
+            self.blocked = True
+            self.text = self.text[:scope.start()]
+        prefix, newline, tail = self.text.rpartition("\n")
+        visible = prefix + newline if tail.strip() and "```scope-check".startswith(tail.strip().lower()) else self.text
+        if visible == self.task.draft:
+            return
+        self.task.draft = visible
+        now = monotonic()
+        if now - self.sent_at >= 0.1 or len(visible) - self.sent_length >= 120:
+            self.sent_at = now
+            self.sent_length = len(visible)
+            self.task.changed.set()
 
 
 async def execute(service: TaskService, task: ResearchTask, session: Session):
@@ -91,17 +137,27 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
         messages = [*session.legacy_messages, *messages]
     result = ""
     counted_messages: set[str] = set()
+    thought_messages: set[str] = set()
     pending_tools: dict[tuple, tuple[str, str, float]] = {}
     redact = partial(redact_event_text, sensitive=event_secrets(service.settings))
+    draft = DraftStream(task) if os.getenv("STREAM_DRAFT", "1").strip() == "1" else None
+    modes = ["updates", "values", "messages"] if draft else ["updates", "values"]
     async for part in service.agent.astream(
         {"messages": messages},
-        config=config, stream_mode=["updates", "values"], subgraphs=True, version="v2",
+        config=config, stream_mode=modes, subgraphs=True, version="v2",
     ):
-        if part["type"] == "updates":
-            record_updates(task, part["data"], part["ns"], counted_messages, pending_tools, redact)
-        if part["type"] == "values" and not part["ns"]:
+        if part["type"] == "messages" and draft and part["ns"] == ():
+            chunk, metadata = part["data"]
+            if isinstance(chunk, AIMessageChunk) and metadata.get("langgraph_node") == "model":
+                record_think(task, chunk, thought_messages)
+                draft.offer(chunk)
+        elif part["type"] == "updates":
+            record_updates(task, part["data"], part["ns"], counted_messages, thought_messages, pending_tools, redact)
+        elif part["type"] == "values" and not part["ns"]:
             messages = part["data"].get("messages", [])
             if messages and isinstance(messages[-1], AIMessage):
+                if draft and messages[-1].tool_calls:
+                    draft.discard()
                 result = messages[-1].text
     return result
 
@@ -185,8 +241,15 @@ def record_tool_result(task: ResearchTask, item: ToolMessage, namespace: tuple, 
             task.publish("finding", finding, tool=tool)
 
 
+def record_think(task: ResearchTask, item: AIMessage, thought_messages: set[str]):
+    if item.additional_kwargs.get("reasoning_content") and item.id not in thought_messages:
+        if item.id:
+            thought_messages.add(item.id)
+        task.publish("think", "深度思考 · 梳理证据与核对方向")
+
+
 def record_updates(task: ResearchTask, updates: dict, namespace: tuple, counted_messages: set[str],
-                   pending: dict, redact):
+                   thought_messages: set[str], pending: dict, redact):
     for update in updates.values():
         if not isinstance(update, dict):
             continue
@@ -199,6 +262,5 @@ def record_updates(task: ResearchTask, updates: dict, namespace: tuple, counted_
                 task.add_usage(item.usage_metadata)
             if item.id:
                 counted_messages.add(item.id)
-            if item.additional_kwargs.get("reasoning_content"):
-                task.publish("think", "深度思考 · 梳理证据与核对方向")
+            record_think(task, item, thought_messages)
             record_tool_calls(task, item, namespace, pending, redact)

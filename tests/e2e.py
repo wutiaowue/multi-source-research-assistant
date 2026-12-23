@@ -19,6 +19,52 @@ from tests.e2e_fixtures import AUTH_HEADERS, TEST_PUBLIC_URL, TEST_ROOT, Knowled
 from tests.e2e_mineru import mineru_test_transport
 
 
+def receive_until_draft(ws):
+    while True:
+        frame = ws.receive_json()
+        assert frame["state"] in {"queued", "running"}, frame["state"]
+        if frame.get("draft"):
+            return frame
+
+
+def complete_streamed_task(client, task):
+    with client.websocket_connect(f"/ws/{task['id']}") as ws:
+        frame = ws.receive_json()
+        while not any(event["kind"] in {"finding", "think"} for event in frame["events"]):
+            assert frame["state"] in {"queued", "running"} and "draft" not in frame
+            frame = ws.receive_json()
+        assert "draft" not in frame
+        first = receive_until_draft(ws)["draft"]
+    with client.websocket_connect(f"/ws/{task['id']}") as ws:
+        frame = receive_until_draft(ws)
+        assert frame["draft"].startswith(first)
+        assert all("draft" not in event for event in frame["events"])
+        while frame["state"] in {"queued", "running"}:
+            assert "```scope-check" not in frame.get("draft", "") and not frame["markdown"]
+            frame = ws.receive_json()
+    assert frame["state"] == "completed" and "draft" not in frame
+    assert frame["chat_reply"] and frame["chat_reply"] not in frame["markdown"]
+    print("PASS: finding/think → draft → completed; fresh socket resumes the same draft")
+    return frame
+
+
+def verify_draft_edit_and_recall(client):
+    first = client.post("/api/tasks", data={"question": "取消测试：待修改"}).json()
+    with client.websocket_connect(f"/ws/{first['id']}") as ws:
+        receive_until_draft(ws)
+        edited = client.post("/api/tasks", data={
+            "question": "取消测试：编辑重发", "session_id": first["session_id"], "edit_task_id": first["id"],
+        }).json()
+    assert edited["replaced_id"] == first["id"] and "draft" not in edited
+    assert client.get(f"/api/tasks/{first['id']}").status_code == 404
+    with client.websocket_connect(f"/ws/{edited['id']}") as ws:
+        receive_until_draft(ws)
+        assert client.post(f"/api/tasks/{edited['id']}/recall").status_code == 200
+    assert client.get(f"/api/tasks/{edited['id']}").status_code == 404
+    assert client.get(f"/api/history/{first['session_id']}").status_code == 404
+    print("PASS: edit replaces the drafting turn; recall removes the replacement and its draft")
+
+
 def run_api():
     data_dir = TEST_ROOT / f"history-{uuid4().hex}"
     with TestClient(make_app(data_dir), headers=AUTH_HEADERS) as client:
@@ -30,10 +76,7 @@ def run_api():
                    for name in ("样例.docx", "扫描样例.pdf", "销量.xlsx")],
         )
         assert response.status_code == 202, response.text
-        task = response.json()
-        with client.websocket_connect(f"/ws/{task['id']}") as ws:
-            while task["state"] in {"queued", "running"}:
-                task = ws.receive_json()
+        task = complete_streamed_task(client, response.json())
         assert task["state"] == "completed", task
         calls = [event["message"].removeprefix("正在调用 ") for event in task["events"] if event["kind"] == "tool"]
         assert calls == [
@@ -108,8 +151,12 @@ def run_api():
         cancel = client.post("/api/tasks", data={"question": "取消测试"}).json()
         blocked = client.post("/api/tasks", data={"question": "并发追问", "session_id": cancel["session_id"]})
         assert blocked.status_code == 409
-        assert client.post(f"/api/tasks/{cancel['id']}/cancel").json()["state"] == "cancelled"
+        with client.websocket_connect(f"/ws/{cancel['id']}") as ws:
+            assert "取消前的临时草稿" in receive_until_draft(ws)["draft"]
+            cancelled = client.post(f"/api/tasks/{cancel['id']}/cancel").json()
+            assert cancelled["state"] == "cancelled" and "draft" not in cancelled
         assert client.get(f"/api/tasks/{cancel['id']}/files/report.pdf").status_code == 404
+        verify_draft_edit_and_recall(client)
         bad_upload = client.post("/api/tasks", data={"question": "无效附件"}, files={"files": ("bad.exe", b"data")})
         assert bad_upload.status_code == 422
     # Simulate a persisted running snapshot left by an abrupt shutdown.
@@ -136,6 +183,8 @@ def run_api():
         assert persisted == turns[0]["task"] == task
         assert {item["url"] for item in persisted["evidence"].values()} == set(urls)
         assert conversations[1]["turns"][0]["task"]["state"] == "cancelled"
+        assert "draft" not in conversations[1]["turns"][0]["task"]
+        assert not (data_dir / cancel["session_id"] / cancel["id"] / "report.md").exists()
         path = f"/api/tasks/{task['id']}/files"
         for filename in ("report.md", "report.pdf"):
             assert restarted.get(f"{path}/{filename}", params={"session_id": task["session_id"]}).status_code == 200
@@ -143,7 +192,7 @@ def run_api():
             assert restarted.get(f"{path}/{filename}", params={"session_id": cancel["session_id"]}).status_code == 404
         assert restarted.get(f"{path}/0.docx", params={"session_id": task["session_id"]}).status_code == 404
         assert restarted.get(urls[1]).status_code == restarted.get(urls[2]).status_code == 200
-    print("PASS: Specialists, uploads, citations, exports, follow-up, cancellation and SQLite history after restart")
+    print("PASS: Specialists, uploads, citations, exports, follow-up, cancellation and SQLite history without drafts")
 
 
 if __name__ == "__main__":
@@ -157,6 +206,7 @@ if __name__ == "__main__":
     real_database = bool(os.getenv("RESEARCH_TEST_MYSQL_PASSWORD"))
     database = nullcontext() if real_database else patch("app.tools.mysql.MySQLConnectionPool")
     with (
+        patch.dict(os.environ, {"STREAM_DRAFT": "1"}),
         database as connect,
         patch("app.documents.mineru_cloud.AsyncClient", side_effect=lambda **kwargs: async_client(
             transport=mineru_transport, **kwargs

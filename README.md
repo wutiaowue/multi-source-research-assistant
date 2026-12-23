@@ -109,6 +109,8 @@ pnpm dev
 
 安装 [just](https://just.systems/man/en/) 后，可以用 `just dev-backend`、`just web`、`just test` 和 `just e2e` 执行同样的启动和测试命令。
 
+`STREAM_DRAFT=1` 默认开启。研搜期间，对话会显示工具步骤和根智能体正在生成的文本，并标为「草稿 · 口径核对中」。工具调用会清空该轮草稿。完成口径核对后，对话显示收尾短句、摘要和「展开全文」。只有核对后的报告会写入历史和导出文件。需要关闭草稿时，在后端 `.env` 设置 `STREAM_DRAFT=0` 并重启服务。
+
 首次使用本地语音输入前，运行 `uv run --locked python -m app.voice` 下载并校验约 21 MB 的普通话模型。允许浏览器使用麦克风后，音频会在运行项目后端的机器上实时转写，项目不保存录音。静态演示使用浏览器提供的语音识别功能。
 
 如果后端端口被占用，可以用 `--port` 指定其他端口，并在启动 Vite 的终端将 `RESEARCH_BACKEND_PORT` 设置为同一端口。

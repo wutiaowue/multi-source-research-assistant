@@ -145,6 +145,9 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .chat-markdown { margin-top: 6px; color: var(--ink); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
 .chat-markdown p { margin: 0 0 8px; }
 .chat-reply { margin: 6px 0 8px; color: var(--ink); font-size: 14px; line-height: 1.75; }
+.chat-draft { margin: 8px 0; color: var(--ink); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
+.chat-draft small { display: block; color: var(--muted); }
+.chat-draft > div { white-space: pre-wrap; }
 .task-usage { display: block; color: var(--muted); font-size: 11px; }
 .report-link { color: var(--accent); padding: 4px 0; font-size: 13px; font-weight: 650; }
 .report-link:hover, .downloads a:hover, .downloads button:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -154,6 +157,10 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .steps { margin-top: 5px; color: var(--muted); font-size: 12px; }
 .steps summary { cursor: pointer; width: fit-content; }
 .steps summary span { margin-left: 4px; }
+.steps > summary { list-style: none; }
+.steps > summary::-webkit-details-marker { display: none; }
+.steps > summary::after { content: ' ▾'; }
+.steps[open] > summary::after { content: ' ▴'; }
 .steps ol { display: grid; gap: 4px; max-height: 250px; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; }
 .steps li { display: grid; grid-template-columns: 1em minmax(0, 1fr) auto; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
 .steps li > span { text-align: center; color: var(--accent); }

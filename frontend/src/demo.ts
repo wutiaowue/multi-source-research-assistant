@@ -16,15 +16,21 @@ function advanceQueue() {
     if (entry.started === null && slots === 0) continue
     const started = entry.started ??= now
     const elapsed = now - started
-    const count = Math.min(entry.progress.length, Math.floor(elapsed / 600) + 1)
+    const last = entry.progress.length - 1
+    const draftAt = (last - 1) * 600
+    const completedAt = draftAt + 2200
+    const completed = elapsed >= completedAt
+    const count = completed ? entry.progress.length : Math.min(last, Math.floor(elapsed / 600) + 1)
     task.events = [...task.events.slice(0, 1), ...entry.progress.slice(0, count).map((event, index) =>
-      ({ ...event, at: new Date(started + index * 600).toISOString() }))]
-    if (count === entry.progress.length) {
+      ({ ...event, at: new Date(started + (index === last ? completedAt : index * 600)).toISOString() }))]
+    if (completed) {
       task.state = 'completed'
+      delete task.draft
       task.markdown = entry.result
       task.chat_reply = '我把样例研报整理好了。摘要和全文都可以查看。'
     } else {
       task.state = 'running'
+      if (elapsed >= draftAt) task.draft = entry.result.slice(0, Math.ceil((elapsed - draftAt + 1) * entry.result.length / 2200))
       slots--
     }
   }
@@ -132,6 +138,7 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
       progress: tool === 'read_uploaded_file' ? '我在读取附件，稍后整理要点。' : '我在查样例资料，稍后核对口径。' },
     { kind: 'tool_result', tool, duration_ms: 600, message: '已收到样例工具结果', progress: '我找到了样例资料，接下来核对。' },
     { kind: 'finding', message: sample.conclusion, progress: '我在整理样例发现，很快就能查看。' },
+    { kind: 'scope', message: '正在核对样例口径', progress: '我在核对样例口径，稍后显示全文。' },
     { kind: 'completed', message: '样例研报已生成' },
   ]
   tasks.set(task.id, { started: null, question: prompt.trim(), attachments, task, result, progress })
@@ -191,6 +198,7 @@ export function demoRequest(path: string, options?: RequestInit): Response {
   if (task.state === 'cancelled' || task.state === 'completed') return Response.json(task)
   if (action === 'cancel') {
     task.state = 'cancelled'
+    delete task.draft
     task.events.push({ kind: 'cancelled', message: '已取消演示任务' })
     return Response.json(task)
   }

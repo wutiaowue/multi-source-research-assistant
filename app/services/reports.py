@@ -78,6 +78,7 @@ async def deliver_report(task: ResearchTask, result: str, evidence: Evidence, pu
         write_report_pdf, markdown, destination / "report.pdf", {item["url"] for item in index.values()},
         public_base_url=public_base_url,
     )
+    task.draft = ""
     task.markdown = result
     task.chat_reply = chat_reply
     task.markdown_normalized = True

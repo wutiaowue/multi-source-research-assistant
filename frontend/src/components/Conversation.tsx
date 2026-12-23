@@ -1,4 +1,4 @@
-import { memo, useId, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { EmptyState } from './EmptyState'
@@ -19,7 +19,9 @@ function elapsedLabel(duration: number) {
   return `${seconds >= 60 ? `${Math.floor(seconds / 60)}m` : ''}${seconds % 60}s`
 }
 
-function Steps({ events, sentAt, state }: { events: TaskEvent[]; sentAt?: string; state: ResearchTask['state'] }) {
+const Steps = memo(function Steps({ events, sentAt, state }: {
+  events: TaskEvent[]; sentAt?: string; state: ResearchTask['state']
+}) {
   const elapsed = Date.parse(events.at(-1)?.at ?? '') - Date.parse(sentAt ?? '')
   const duration = elapsed > 0 ? elapsed : events.reduce((total, event) => total + (event.duration_ms ?? 0), 0)
   const label = state === 'completed' ? '已完成' : state === 'queued' || state === 'running' ? '执行进度' : '执行记录'
@@ -37,7 +39,11 @@ function Steps({ events, sentAt, state }: { events: TaskEvent[]; sentAt?: string
       {event.duration_ms !== undefined && <time>{elapsedLabel(event.duration_ms)}</time>}
     </li>)}</ol>
   </details>
-}
+}, (before, after) => {
+  const last = after.events.at(-1)
+  return before.state === after.state && before.sentAt === after.sentAt && (before.events === after.events ||
+    (last?.at !== undefined && before.events.length === after.events.length && before.events.at(-1)?.at === last.at))
+})
 
 const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: (task: ResearchTask) => void }) {
   const [expanded, setExpanded] = useState(false)
@@ -73,6 +79,10 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { t
         </> : <p className="notice" role={task.state === 'failed' ? undefined : 'status'}>
           {task.events.at(-1)?.message || statusText[task.state]}
         </p>}
+        {task.state === 'running' && task.draft && <section className="chat-draft" aria-label="研报草稿">
+          <small>草稿 · 口径核对中</small>
+          <div>{task.draft}</div>
+        </section>}
         {task.events.length > 1 && <Steps events={task.events} sentAt={task.sent_at} state={task.state} />}
       </div>
     </div>
@@ -92,11 +102,20 @@ export function Conversation({ turns, pending, onPreview, onEdit, onRecall }: Pr
   const thread = useRef<HTMLDivElement>(null)
   const followsLatest = useRef(true)
   const task = turns.at(-1)?.task
+  const editingTurn = turns.some((turn) => turn.task.id === editing)
 
   useLayoutEffect(() => {
-    if (editing && turns.some((turn) => turn.task.id === editing)) return
+    if (editingTurn) return
     if (followsLatest.current && thread.current) thread.current.scrollTop = thread.current.scrollHeight
-  }, [turns.length, task?.id, task?.state, task?.events.length])
+  }, [turns.length, task?.id, task?.state, task?.events.length, editingTurn])
+
+  useEffect(() => {
+    if (!task?.draft || editingTurn || !followsLatest.current) return
+    const frame = requestAnimationFrame(() => {
+      if (followsLatest.current && thread.current) thread.current.scrollTop = thread.current.scrollHeight
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [task?.draft, editingTurn])
 
   return (
     <div className="thread" ref={thread} onScroll={(event) => {

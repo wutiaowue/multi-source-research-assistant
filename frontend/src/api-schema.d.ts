@@ -69,6 +69,8 @@ export interface components {
             markdown: string;
             /** Chat Reply */
             chat_reply?: string;
+            /** Draft */
+            draft?: string;
             /** Files */
             files: string[];
             /** Sent At */

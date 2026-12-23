@@ -1,5 +1,7 @@
 import asyncio
+import os
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -17,7 +19,7 @@ from app.main import create_app
 from app.services.reports import build_chat_reply
 from app.services.state import ResearchTask
 from app.tools.ragflow import TimedRAGFlow
-from tests.e2e_fixtures import AUTH_HEADERS, TEST_TOKEN, call
+from tests.e2e_fixtures import AUTH_HEADERS, TEST_TOKEN, call, stream_message
 
 
 class DelegationTests(TestCase):
@@ -35,7 +37,7 @@ class DelegationTests(TestCase):
         self.results = []
         self.delegations = []
 
-    def run_task(self, question, responses, *, files=None, **legacy):
+    def run_task(self, question, responses, *, files=None, frames=None, **legacy):
         results = self.results
         delegations = self.delegations
 
@@ -49,8 +51,15 @@ class DelegationTests(TestCase):
                     results.append((messages[-1].name, messages[-1].text))
                 return self._generate(messages, stop, **kwargs)
 
+        class StreamingModel(RecordingModel):
+            async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+                reply = await self._agenerate(messages, stop, run_manager, **kwargs)
+                async for chunk in stream_message(reply.generations[0].message):
+                    yield chunk
+
         def factory(settings, checkpointer):
-            return build_agent(settings, checkpointer, model=RecordingModel(responses=responses))
+            model = StreamingModel if frames is not None else RecordingModel
+            return build_agent(settings, checkpointer, model=model(responses=responses))
 
         with TemporaryDirectory() as directory:
             app = create_app(data_dir=Path(directory), agent_factory=factory, settings=self.settings)
@@ -62,8 +71,37 @@ class DelegationTests(TestCase):
                 with client.websocket_connect(f"/ws/{task['id']}") as ws:
                     while task["state"] in {"queued", "running"}:
                         task = ws.receive_json()
+                        if frames is not None:
+                            frames.append(task)
                 self.assertEqual(task["state"], "completed", task)
                 return task
+
+    def test_streamed_report_only_shows_root_answer_and_replaces_draft(self):
+        tool_call = call("task", "delegate", description="查月报", subagent_type="web-research")
+        tool_call.content = "工具调用中的文本"
+        report = "# 月报\n\n## 结论\n\n公开样例 [[E1]]。" + "这是最终正文。" * 30
+        frames = []
+        with patch.dict(os.environ, {"STREAM_DRAFT": "1"}):
+            task = self.run_task("查公开月报", [
+                tool_call, call("search_web", "web", query="公开月报"),
+                AIMessage(content="专家正文 [[E1]]"), AIMessage(content=report),
+            ], frames=frames)
+        drafts = [frame["draft"] for frame in frames if frame.get("draft")]
+        self.assertGreaterEqual(len(set(drafts)), 2)
+        self.assertTrue(all(current.startswith(previous) for previous, current in pairwise(drafts)))
+        self.assertEqual(drafts[-1], report)
+        self.assertTrue(all(frame["markdown"] == "" for frame in frames if frame.get("draft")))
+        self.assertTrue(all("工具调用中的文本" not in draft and "专家正文" not in draft for draft in drafts))
+        self.assertNotIn("draft", task)
+        self.assertNotIn("[[E1]]", task["markdown"])
+        self.assertIn("https://example.org", task["markdown"])
+
+    def test_draft_stream_can_be_disabled(self):
+        frames = []
+        with patch.dict(os.environ, {"STREAM_DRAFT": "0"}):
+            task = self.run_task("整理报告", [AIMessage(content="# 报告\n\n完成。")], frames=frames)
+        self.assertTrue(all("draft" not in frame for frame in frames))
+        self.assertIn("完成。", task["markdown"])
 
     def test_public_only(self):
         task = self.run_task("只查 2026 年 10 月的公开月报", [

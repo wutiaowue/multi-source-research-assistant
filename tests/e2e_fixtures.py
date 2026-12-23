@@ -9,7 +9,8 @@ import httpx
 import pandas as pd
 from docx import Document
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
+from langchain_core.outputs import ChatGenerationChunk
 from reportlab.pdfgen.canvas import Canvas
 
 from app.agent.main_agent import build_agent
@@ -56,6 +57,29 @@ class Model(FakeMessagesListChatModel):
             if last.tool_call_id == "read-excel":
                 assert "第 3 行 [[E5]]" in last.text, last.text
         return self._generate(messages, stop, **kwargs)
+
+    async def _astream(self, messages, stop=None, run_manager=None, **kwargs):
+        if "取消测试" in messages[-1].text:
+            yield ChatGenerationChunk(message=AIMessageChunk(content="# 取消前的临时草稿"))
+            await asyncio.sleep(8)
+            return
+        result = await self._agenerate(messages, stop, run_manager, **kwargs)
+        message = result.generations[0].message
+        async for chunk in stream_message(message):
+            yield chunk
+
+
+async def stream_message(message):
+    if message.tool_calls:
+        yield ChatGenerationChunk(message=AIMessageChunk(
+            content=message.text, tool_calls=message.tool_calls, additional_kwargs=message.additional_kwargs,
+        ))
+        return
+    text = message.text
+    for start in range(0, len(text), 80):
+        await asyncio.sleep(0.12)
+        yield ChatGenerationChunk(message=AIMessageChunk(content=text[start:start + 80]))
+    yield ChatGenerationChunk(message=AIMessageChunk(content="", usage_metadata=message.usage_metadata))
 
 
 def call(name, call_id, **args):

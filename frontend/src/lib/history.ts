@@ -47,6 +47,7 @@ export function saveHistory(history: History) {
       return turns.length ? [{ ...item, turns }] : []
     }),
   }
-  const encoded = JSON.stringify(browserHistory)
+  const encoded = demoMode ? JSON.stringify(browserHistory, (key, value) => key === 'draft' ? undefined : value)
+    : JSON.stringify(browserHistory)
   if (localStorage.getItem(HISTORY_KEY) !== encoded) localStorage.setItem(HISTORY_KEY, encoded)
 }

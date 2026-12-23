@@ -44,6 +44,7 @@ class ResearchTask:
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     worker: asyncio.Task | None = None
     markdown: str = ""
+    draft: str = ""
     chat_reply: str = ""
     markdown_normalized: bool = False
     question: str = ""
@@ -73,21 +74,23 @@ class ResearchTask:
 
     def settle(self, state: str, message: str):
         if self.state not in FINAL_STATES:
+            self.draft = ""
             self.state = state
             self.publish(state, message)
 
-    def snapshot(self):
+    def snapshot(self, *, include_draft: bool = True):
         return {
             "id": self.id, "session_id": self.session_id, "state": self.state, "events": self.events,
             "markdown": self.markdown, "files": sorted(REPORT_FILES) if self.state == "completed" else [],
             "evidence": self.evidence, "sent_at": self.sent_at,
             **({"usage": self.usage} if self.usage else {}),
             **({"chat_reply": self.chat_reply} if self.chat_reply else {}),
+            **({"draft": self.draft} if include_draft and self.state == "running" and self.draft else {}),
             **({"markdown_normalized": True} if self.markdown_normalized else {}),
         }
 
     def turn(self):
         return {
-            "question": self.question, "attachments": self.attachments, "task": self.snapshot(),
+            "question": self.question, "attachments": self.attachments, "task": self.snapshot(include_draft=False),
             **({"upload_id": self.upload_id} if self.upload_id else {}),
         }

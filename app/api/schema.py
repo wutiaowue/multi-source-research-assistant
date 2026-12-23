@@ -31,6 +31,7 @@ class ResearchTaskResponse(TypedDict):
     events: list[TaskEventResponse]
     markdown: str
     chat_reply: NotRequired[str]
+    draft: NotRequired[str]
     files: list[str]
     sent_at: NotRequired[str]
     markdown_normalized: NotRequired[bool]
