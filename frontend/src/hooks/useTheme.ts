@@ -1,8 +1,9 @@
 import { useRef, useState, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
+import { styleVariableName } from '../lib/style-names'
 
 export function syncThemeColor() {
-  const color = getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()
+  const color = getComputedStyle(document.documentElement).getPropertyValue(styleVariableName('--canvas')).trim()
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
 }
 

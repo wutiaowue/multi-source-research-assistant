@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { contextPercent, stateOf } from '../lib/context-ring'
+import { styleVariable } from '../lib/style-names'
 import type { UsageTotals } from '../lib/usage'
 import type { Model, ResearchTask } from '../types'
 
@@ -19,7 +20,7 @@ const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximum
 
 function ContextRing({ pct, size }: { pct: number; size: number }) {
   return <svg className="model-ring" data-state={stateOf(pct)} width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
-    <circle cx="10" cy="10" r="7" fill="none" stroke="var(--line)" strokeWidth="2.6" />
+    <circle cx="10" cy="10" r="7" fill="none" stroke={styleVariable('--line')} strokeWidth="2.6" />
     {pct > 0 && <circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"
       strokeDasharray={circumference} strokeDashoffset={circumference * (1 - pct / 100)} transform="rotate(-90 10 10)" />}
   </svg>

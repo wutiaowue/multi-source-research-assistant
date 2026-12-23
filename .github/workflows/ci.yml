@@ -60,3 +60,4 @@ jobs:
       - run: node --test tests/*.test.mjs
       - run: pnpm build
       - run: pnpm build:demo
+      - run: node scripts/check-css-budget.mjs dist dist-demo
