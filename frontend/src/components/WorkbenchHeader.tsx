@@ -13,10 +13,9 @@ type Props = {
   themeButton: Ref<HTMLButtonElement>
   toggleTheme: MouseEventHandler<HTMLButtonElement>
   onCommands: () => void
-  onSettings: () => void
 }
 
-export function WorkbenchHeader({ status, usage, dark, toggleTheme, themeButton, onCommands, onSettings }: Props) {
+export function WorkbenchHeader({ status, usage, dark, toggleTheme, themeButton, onCommands }: Props) {
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
   return (
     <header className="masthead">
@@ -31,9 +30,6 @@ export function WorkbenchHeader({ status, usage, dark, toggleTheme, themeButton,
         <kbd aria-hidden>{commandShortcut}</kbd>
       </button>
       <UsageBadge usage={usage} />
-      <button type="button" className="command-entry" aria-label="工作台设置" aria-haspopup="dialog" onClick={() => onSettings()}>
-        <HistoryIcon name="settings" />
-      </button>
       <ThemeToggle ref={themeButton} dark={dark} onClick={toggleTheme} />
     </header>
   )

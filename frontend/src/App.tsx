@@ -130,7 +130,7 @@ export function App() {
       <a className="skip-link" href="#question">跳到输入框</a>
       {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={reportTaskUpdate} />)}
       <WorkbenchHeader status={status} usage={usage} dark={dark} toggleTheme={toggleTheme} themeButton={themeButton}
-        onCommands={() => setWorkbenchPanel('commands')} onSettings={openSettings} />
+        onCommands={() => setWorkbenchPanel('commands')} />
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
         <ErrorBoundary resetKey={history.selected} fallback={(retry) => <aside className="history" aria-label="工作台侧栏">
