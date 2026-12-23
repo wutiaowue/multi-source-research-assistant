@@ -258,13 +258,14 @@ class DelegationTests(TestCase):
 
     def test_chat_reply_rejects_invented_numbers_and_preserves_gap(self):
         task = ResearchTask("task", "session")
+        settings = replace(self.settings, deepseek_key="fixture")
         model = AsyncMock()
         model.ainvoke.side_effect = [AIMessage(content=text) for text in (
             "我核对完了。公开资料仍缺证据。",
-            "我核对了 99 条记录。请耐心等待。",
+            "我核对了 99 条记录。公开资料仍缺证据。",
         )]
         with patch("app.services.reports.create_llm", return_value=model):
-            actual = [asyncio.run(build_chat_reply(task, "# 报告\n公开资料证据不足。", ["原文摘录"], self.settings))
+            actual = [asyncio.run(build_chat_reply(task, "# 报告\n公开资料证据不足。", ["原文摘录"], settings))
                       for _ in range(2)]
         self.assertEqual(actual, [
             "我核对完了。公开资料仍缺证据。",
