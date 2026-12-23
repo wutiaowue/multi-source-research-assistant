@@ -1,14 +1,18 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useId, useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { EmptyState } from './EmptyState'
 import { RobotAvatar } from './RobotAvatar'
 import { UserMessage } from './UserMessage'
 import { active, statusText } from '../lib/history'
-import { reportSummary } from '../lib/report-format'
+import { remarkReportFields, reportSummary } from '../lib/report-format'
 import type { ResearchTask, Turn } from '../types'
 
 const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: (task: ResearchTask) => void }) {
-  const summary = task.state === 'completed' && typeof task.markdown === 'string' ? reportSummary(task.markdown) : ''
+  const [expanded, setExpanded] = useState(false)
+  const fullId = useId()
+  const markdown = task.state === 'completed' && typeof task.markdown === 'string' ? task.markdown : ''
+  const summary = markdown ? reportSummary(markdown).text : ''
   return (
     <div className="message assistant-message">
       <RobotAvatar className="assistant-mark" />
@@ -21,6 +25,15 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { t
           <div className="chat-markdown">
             <Markdown>{summary || '研报已生成。'}</Markdown>
           </div>
+          {markdown && <>
+            <button type="button" className="report-link" aria-expanded={expanded} aria-controls={fullId}
+              onClick={() => setExpanded(!expanded)}>{expanded ? '收起全文' : '展开全文'}</button>{' '}
+            <div id={fullId} className="chat-markdown markdown" hidden={!expanded}>
+              {expanded && <Markdown remarkPlugins={task.markdown_normalized ? [remarkGfm] : [remarkGfm, remarkReportFields]}>
+                {markdown}
+              </Markdown>}
+            </div>
+          </>}
           {task.usage && <small className="task-usage">
             Token · 输入 {task.usage.input_tokens.toLocaleString('zh-CN')}，输出 {task.usage.output_tokens.toLocaleString('zh-CN')}
           </small>}
