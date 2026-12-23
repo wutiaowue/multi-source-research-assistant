@@ -153,8 +153,12 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .steps { margin-top: 5px; color: var(--muted); font-size: 12px; }
 .steps summary { cursor: pointer; width: fit-content; }
 .steps summary span { margin-left: 4px; }
-.steps ol { max-height: 190px; overflow: auto; margin: 8px 0 0 6px; padding: 0 0 0 14px; border-left: 1px solid var(--line); }
-.steps li { margin: 4px 0; }
+.steps ol { display: grid; gap: 4px; max-height: 250px; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: 1em minmax(0, 1fr) auto; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
+.steps li > span { text-align: center; color: var(--accent); }
+.steps time { font-variant-numeric: tabular-nums; }
+.step-args { margin-top: 3px; }
+.step-args summary { color: var(--accent); }
 .composer-area { width: 100%; max-width: 880px; margin-inline: auto; padding: 12px clamp(16px, 3.2vw, 54px) 22px; }
 .composer-templates {
   display: inline-flex; align-items: center; gap: 8px; min-height: 36px;

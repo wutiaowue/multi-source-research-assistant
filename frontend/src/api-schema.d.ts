@@ -92,6 +92,14 @@ export interface components {
              * @enum {string}
              */
             phase?: "parsing" | "done" | "failed";
+            /** Tool */
+            tool?: string;
+            /** Args */
+            args?: string;
+            /** Duration Ms */
+            duration_ms?: number;
+            /** At */
+            at?: string;
         };
         /** TaskQueueResponse */
         TaskQueueResponse: {

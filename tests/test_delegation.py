@@ -9,6 +9,7 @@ from langchain_core.language_models.fake_chat_models import FakeMessagesListChat
 from langchain_core.messages import AIMessage, ToolMessage
 from tavily import TavilyClient
 
+from app.agent.llm import create_llm
 from app.agent.main_agent import build_agent
 from app.config import Settings
 from app.main import create_app
@@ -71,9 +72,44 @@ class DelegationTests(TestCase):
         self.assertEqual([name for name, _ in self.results], ["search_web", "task"])
         self.assertIn("公开样例", self.results[0][1])
         self.assertEqual(task["evidence"]["E1"]["url"], "https://example.org")
+        starts = [event for event in task["events"] if event["kind"] == "tool"]
+        self.assertEqual([event["tool"] for event in starts], ["task", "search_web"])
+        self.assertEqual(starts[1]["args"], "查询：2026 年 10 月月报")
+        finishes = [event for event in task["events"] if event["kind"] == "tool_result" and "tool" in event]
+        self.assertEqual([event["tool"] for event in finishes], ["search_web", "task"])
+        self.assertTrue(all(event["duration_ms"] >= 0 for event in finishes))
+        self.assertTrue(any(event["kind"] == "finding" and "公开样例" in event["message"] for event in task["events"]))
         self.web.assert_called_once_with("2026 年 10 月月报", max_results=6, timeout=25)
         self.database.assert_not_called()
         self.knowledge.assert_not_called()
+
+    def test_tool_progress_redacts_args_and_marks_reasoning(self):
+        query = r"销量 fixture C:\private\config.txt https://example.org/path?token=leak api_key=another " + "数" * 250
+        model_call = call("search_web", "web", query=query)
+        model_call.additional_kwargs["reasoning_content"] = "原始推理内容不应下发"
+        task = self.run_task("查公开月报", [
+            call("task", "delegate", description="查月报", subagent_type="web-research"),
+            model_call,
+            AIMessage(content="找到公开样例 [[E1]]"),
+            AIMessage(content="# 月报\n\n公开样例 [[E1]]"),
+        ])
+        event = next(event for event in task["events"] if event.get("tool") == "search_web" and "args" in event)
+        self.assertLessEqual(len(event["args"]), 200)
+        self.assertIn("https://example.org", event["args"])
+        self.assertIn("[密钥]", event["args"])
+        self.assertIn("[路径]", event["args"])
+        for secret in ("fixture", "private", "leak", "another", "原始推理内容不应下发"):
+            self.assertNotIn(secret, str(task["events"]))
+        self.assertTrue(any(event["kind"] == "think" for event in task["events"]))
+
+    def test_reasoning_round_trips_to_deepseek_with_tool_results(self):
+        model = create_llm(replace(self.settings, deepseek_key="fixture"))
+        message = call("search_web", "web", query="公开月报")
+        message.additional_kwargs["reasoning_content"] = "保留模型推理以继续工具调用"
+        payload = model._get_request_payload([
+            ("user", "查月报"), message, ToolMessage(content="公开月报", tool_call_id="web"),
+        ], tools=[{"type": "function", "function": {"name": "search_web"}}])
+        self.assertEqual(payload["messages"][1]["reasoning_content"], message.additional_kwargs["reasoning_content"])
 
     def test_attachment_only(self):
         self.run_task("只根据附件提炼要点", [

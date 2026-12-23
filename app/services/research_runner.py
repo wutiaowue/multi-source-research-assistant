@@ -2,12 +2,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
+from functools import partial
 from time import monotonic
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
-from langchain_core.messages import AIMessage
+from dotenv import dotenv_values
+from langchain_core.messages import AIMessage, ToolMessage
 
 from ..agent.prompts import turn_message, unavailable_sources
+from ..config import ROOT, Settings
+from ..tools.mysql import MONTH
 from .context import task_context
 from .reports import deliver_report
 from .session_state import session_context
@@ -17,6 +23,20 @@ if TYPE_CHECKING:
     from .tasks import TaskService
 
 logger = logging.getLogger(__name__)
+TOOL_FIELDS = {
+    "search_web": {"query": "查询"}, "search_knowledge": {"question": "查询"},
+    "read_uploaded_file": {"filename": "附件"},
+    "lookup_monthly_sales": {"start_month": "开始月份", "end_month": "结束月份"},
+}
+EXPERTS = {"web-research", "database-research", "knowledge-research", "general-purpose"}
+URL = re.compile(r"https?://[^\s<>\]）。，、]+", re.IGNORECASE)
+ABSOLUTE_PATH = re.compile(
+    r"(?<![\w/:])(?:[A-Z]:[\\/]|\\\\|/|file:/+)[^\s<>\"'`）。，、]+", re.IGNORECASE,
+)
+SECRETS = re.compile(
+    r"\b(?:[\w-]*(?:token|api[_-]?key|secret|password|passwd)[\w-]*\s*[:=]\s*['\"]?"
+    r"|bearer\s+|(?:sk|tvly|ghp|gho)-)[^\s&;,<>\"'`）。，、]+", re.IGNORECASE,
+)
 
 
 async def execute(service: TaskService, task: ResearchTask, session: Session):
@@ -67,12 +87,14 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
         messages = [*session.legacy_messages, *messages]
     result = ""
     counted_messages: set[str] = set()
+    pending_tools: dict[tuple, tuple[str, str, float]] = {}
+    redact = partial(redact_event_text, sensitive=event_secrets(service.settings))
     async for part in service.agent.astream(
         {"messages": messages},
         config=config, stream_mode=["updates", "values"], subgraphs=True, version="v2",
     ):
         if part["type"] == "updates":
-            record_updates(task, part["data"], counted_messages)
+            record_updates(task, part["data"], part["ns"], counted_messages, pending_tools, redact)
         if part["type"] == "values" and not part["ns"]:
             messages = part["data"].get("messages", [])
             if messages and isinstance(messages[-1], AIMessage):
@@ -80,18 +102,83 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
     return result
 
 
-def record_updates(task: ResearchTask, updates: dict, counted_messages: set[str]):
-    for node, update in updates.items():
+def event_secrets(settings: Settings) -> re.Pattern:
+    configured = (settings.app_token, settings.deepseek_key, settings.mineru_token,
+                  settings.tavily_key, settings.ragflow_key, settings.mysql_password)
+    values = {value for value in (*configured, *dotenv_values(ROOT / ".env").values()) if value}
+    return re.compile("|".join(
+        re.escape(value) if len(value) >= 4 else rf"(?<!\w){re.escape(value)}(?!\w)"
+        for value in sorted(values, key=len, reverse=True)
+    ) or r"(?!)")
+
+
+def url_summary(match: re.Match) -> str:
+    try:
+        url = urlsplit(match[0])
+        if url.hostname:
+            return f"{url.scheme}://{url.hostname}"
+    except ValueError:
+        pass
+    return "[链接]"
+
+
+def redact_event_text(text: str, *, sensitive: re.Pattern) -> str:
+    text = URL.sub(url_summary, text)
+    text = SECRETS.sub("[密钥]", sensitive.sub("[密钥]", text))
+    text = ABSOLUTE_PATH.sub("[路径]", text)
+    return " ".join(text.split())
+
+
+def tool_args(name: str, args: dict, redact) -> str:
+    details = ["表：monthly_sales"] if name == "lookup_monthly_sales" else []
+    for key, label in TOOL_FIELDS.get(name, {}).items():
+        value = args.get(key)
+        if isinstance(value, str) and value:
+            safe = "[无效月份]" if key.endswith("_month") and not MONTH.fullmatch(value) else redact(value)
+            details.append(f"{label}：{safe}")
+    if name in TOOL_FIELDS and isinstance(args.get("url"), str) and (url := URL.fullmatch(args["url"])):
+        details.append(f"来源：{redact(url_summary(url))}")
+    return " · ".join(details)[:200]
+
+
+def record_tool_calls(task: ResearchTask, item: AIMessage, namespace: tuple, pending: dict, redact):
+    for call in item.tool_calls:
+        key = (namespace, call["id"])
+        if key in pending:
+            continue
+        name = call["name"]
+        tool = redact(name)[:80]
+        expert = call["args"].get("subagent_type")
+        label = expert if name == "task" and isinstance(expert, str) and expert in EXPERTS else tool
+        pending[key] = (tool, label, monotonic())
+        args = tool_args(name, call["args"], redact)
+        task.publish("tool", f"正在调用 {label}", tool=tool, **({"args": args} if args else {}))
+
+
+def record_tool_result(task: ResearchTask, item: ToolMessage, namespace: tuple, pending: dict, redact):
+    if call := pending.pop((namespace, item.tool_call_id), None):
+        tool, label, started = call
+        duration_ms = round((monotonic() - started) * 1000)
+        task.publish("tool_result", f"已收到 {label} 的结果", tool=tool, duration_ms=duration_ms)
+        if tool == "task" and item.status == "success" and (finding := redact(item.text)[:160]):
+            task.publish("finding", finding, tool=tool)
+
+
+def record_updates(task: ResearchTask, updates: dict, namespace: tuple, counted_messages: set[str],
+                   pending: dict, redact):
+    for update in updates.values():
         if not isinstance(update, dict):
             continue
         for item in update.get("messages", []):
-            if isinstance(item, AIMessage) and item.usage_metadata and item.id not in counted_messages:
-                if item.id:
-                    counted_messages.add(item.id)
+            if isinstance(item, ToolMessage):
+                record_tool_result(task, item, namespace, pending, redact)
+            if not isinstance(item, AIMessage) or item.id in counted_messages:
+                continue
+            if item.usage_metadata:
                 for field in ("input_tokens", "output_tokens"):
                     task.usage[field] = task.usage.get(field, 0) + item.usage_metadata[field]
-            for call in getattr(item, "tool_calls", []):
-                label = call["args"].get("subagent_type") if call["name"] == "task" else call["name"]
-                task.publish("tool", f"正在调用 {label or call['name']}")
-        if node == "tools":
-            task.publish("tool_result", "已收到工具结果")
+            if item.id:
+                counted_messages.add(item.id)
+            if item.additional_kwargs.get("reasoning_content"):
+                task.publish("think", "深度思考 · 梳理证据与核对方向")
+            record_tool_calls(task, item, namespace, pending, redact)

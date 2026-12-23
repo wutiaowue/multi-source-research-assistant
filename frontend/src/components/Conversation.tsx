@@ -6,7 +6,38 @@ import { RobotAvatar } from './RobotAvatar'
 import { UserMessage } from './UserMessage'
 import { active, statusText } from '../lib/history'
 import { remarkReportFields, reportSummary } from '../lib/report-format'
-import type { ResearchTask, Turn } from '../types'
+import type { ResearchTask, TaskEvent, Turn } from '../types'
+
+const stepIcons: Partial<Record<string, string>> = {
+  think: '◈', tool: '›', tool_result: '✓', finding: '✦', file: '▤', scope: '◎', export: '↓',
+  completed: '✓', failed: '!', cancelled: '×',
+}
+
+function elapsedLabel(duration: number) {
+  if (duration < 1000) return `${duration}ms`
+  const seconds = Math.floor(duration / 1000)
+  return `${seconds >= 60 ? `${Math.floor(seconds / 60)}m` : ''}${seconds % 60}s`
+}
+
+function Steps({ events, sentAt, state }: { events: TaskEvent[]; sentAt?: string; state: ResearchTask['state'] }) {
+  const elapsed = Date.parse(events.at(-1)?.at ?? '') - Date.parse(sentAt ?? '')
+  const duration = elapsed > 0 ? elapsed : events.reduce((total, event) => total + (event.duration_ms ?? 0), 0)
+  const label = state === 'completed' ? '已完成' : state === 'queued' || state === 'running' ? '执行进度' : '执行记录'
+  return <details className="steps">
+    <summary>{label}{duration > 0 && <span>{elapsedLabel(duration)}</span>}</summary>
+    <ol>{events.map((event, index) => <li key={index}>
+      <span aria-hidden>{stepIcons[event.kind] ?? '·'}</span>
+      <div>
+        <div>{event.kind === 'finding' && <strong>专家发现 · </strong>}{event.message}</div>
+        {event.args && <details className="step-args">
+          <summary>调用参数</summary>
+          <div>{event.args}</div>
+        </details>}
+      </div>
+      {event.duration_ms !== undefined && <time>{elapsedLabel(event.duration_ms)}</time>}
+    </li>)}</ol>
+  </details>
+}
 
 const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: (task: ResearchTask) => void }) {
   const [expanded, setExpanded] = useState(false)
@@ -41,10 +72,7 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { t
         </> : <p className="notice" role={task.state === 'failed' ? undefined : 'status'}>
           {task.events.at(-1)?.message || statusText[task.state]}
         </p>}
-        {task.events.length > 1 && <details className="steps">
-          <summary>执行进度 <span>{task.events.length} 条</span></summary>
-          <ol>{task.events.map((event, index) => <li key={index}>{event.message}</li>)}</ol>
-        </details>}
+        {task.events.length > 1 && <Steps events={task.events} sentAt={task.sent_at} state={task.state} />}
       </div>
     </div>
   )

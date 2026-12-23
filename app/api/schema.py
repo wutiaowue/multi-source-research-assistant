@@ -6,6 +6,10 @@ class TaskEventResponse(TypedDict):
     message: str
     filename: NotRequired[str]
     phase: NotRequired[Literal["parsing", "done", "failed"]]
+    tool: NotRequired[str]
+    args: NotRequired[str]
+    duration_ms: NotRequired[int]
+    at: NotRequired[str]
 
 
 class EvidenceResponse(TypedDict):

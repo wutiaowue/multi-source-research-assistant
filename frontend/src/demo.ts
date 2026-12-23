@@ -1,9 +1,9 @@
 import { active, loadHistory } from './lib/history'
-import type { ActiveTask, ResearchTask, Upload, UploadCatalogResponse } from './types'
+import type { ActiveTask, ResearchTask, TaskEvent, Upload, UploadCatalogResponse } from './types'
 import { demoStatus, samples } from './demo-data'
 
 const tasks = new Map<string, {
-  started: number | null; question: string; attachments: string[]; task: ResearchTask; result: string; step: string
+  started: number | null; question: string; attachments: string[]; task: ResearchTask; result: string; progress: TaskEvent[]
 }>()
 const deletedSessions = new Set<string>()
 
@@ -14,16 +14,12 @@ function advanceQueue() {
     const { task } = entry
     if (task.state !== 'queued' && task.state !== 'running') continue
     if (entry.started === null && slots === 0) continue
-    entry.started ??= now
-    const elapsed = now - entry.started
-    const progress = [
-      { kind: 'running', message: `模拟研搜 · ${entry.step}` },
-      { kind: 'running', message: '正在生成样例研报' },
-      { kind: 'completed', message: '样例研报已生成' },
-    ]
-    const step = elapsed >= 2400 ? 2 : elapsed >= 1200 ? 1 : 0
-    task.events = [...task.events.slice(0, 1), ...progress.slice(0, step + 1)]
-    if (step === 2) {
+    const started = entry.started ??= now
+    const elapsed = now - started
+    const count = Math.min(entry.progress.length, Math.floor(elapsed / 600) + 1)
+    task.events = [...task.events.slice(0, 1), ...entry.progress.slice(0, count).map((event, index) =>
+      ({ ...event, at: new Date(started + index * 600).toISOString() }))]
+    if (count === entry.progress.length) {
       task.state = 'completed'
       task.markdown = entry.result
     } else {
@@ -124,7 +120,18 @@ ${sample.table}
 
 ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演示，可在对话中切换前后的报告。' : '可以在当前会话继续追问，体验生成下一份报告的流程。'}`
   if (replacing) tasks.delete(original.task.id)
-  tasks.set(task.id, { started: null, question: prompt.trim(), attachments, task, result, step: sample.step })
+  const tool = attachments.length || sample === samples.document ? 'read_uploaded_file'
+    : sample === samples.sales ? 'lookup_monthly_sales' : 'search_web'
+  const args = tool === 'read_uploaded_file' ? `附件：${attachments[0] ?? '样例周报'}`
+    : tool === 'lookup_monthly_sales' ? '表：monthly_sales' : `查询：${sample.title}`
+  const progress = [
+    { kind: 'think', message: '深度思考 · 梳理样例研究方向' },
+    { kind: 'tool', tool, args: args.slice(0, 200), message: `正在调用 ${tool}` },
+    { kind: 'tool_result', tool, duration_ms: 600, message: '已收到样例工具结果' },
+    { kind: 'finding', message: sample.conclusion },
+    { kind: 'completed', message: '样例研报已生成' },
+  ]
+  tasks.set(task.id, { started: null, question: prompt.trim(), attachments, task, result, progress })
   return Response.json({ ...task, replaced_id: replacing ? editId : undefined }, { status: 202 })
 }
 

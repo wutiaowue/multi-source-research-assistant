@@ -42,8 +42,8 @@ class ResearchTask:
     usage: dict[str, int] = field(default_factory=dict)
     web_queries: int = 0
 
-    def publish(self, kind: str, message: str, **details: str):
-        self.events.append({"kind": kind, "message": message, **details})
+    def publish(self, kind: str, message: str, **details: str | int):
+        self.events.append({"kind": kind, "message": message, "at": datetime.now(UTC).isoformat(), **details})
         self.changed.set()
 
     def settle(self, state: str, message: str):
