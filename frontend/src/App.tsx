@@ -154,7 +154,7 @@ export function App() {
     <>
       <a className="skip-link" href="#question">跳到输入框</a>
       {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={reportTaskUpdate} />)}
-      <WorkbenchHeader status={status} usage={usage} dark={dark} toggleTheme={toggleTheme} themeButton={themeButton}
+      <WorkbenchHeader status={status} dark={dark} toggleTheme={toggleTheme} themeButton={themeButton}
         onCommands={() => setWorkbenchPanel('commands')} />
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
       <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
@@ -205,7 +205,7 @@ export function App() {
       </main>
       {workbenchPanel && workbenchPanel !== 'queue' && workbenchPanel !== 'sources' && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
-          initialView={workbenchPanel} configuration={configuration} replyStyle={replyStyle} onReplyStyleChange={changeReplyStyle}
+          initialView={workbenchPanel} configuration={configuration} usage={usage} replyStyle={replyStyle} onReplyStyleChange={changeReplyStyle}
           modelSettings={{ catalog: modelList, error: modelError, onSelect: selectModel,
             onSave: (value) => updateModels('', value), onDelete: (id) => updateModels(`/${encodeURIComponent(id)}`) }}
           canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}

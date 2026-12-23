@@ -1,21 +1,18 @@
 import type { MouseEventHandler, Ref } from 'react'
 import { demoMode } from '../lib/api'
-import type { UsageTotals } from '../lib/usage'
 import { HistoryIcon } from './ConversationMenu'
 import { RobotAvatar } from './RobotAvatar'
 import { ThemeToggle } from './ThemeToggle'
-import { UsageBadge } from './UsageBadge'
 
 type Props = {
   status: 'checking' | 'online' | 'offline'
-  usage?: UsageTotals
   dark: boolean
   themeButton: Ref<HTMLButtonElement>
   toggleTheme: MouseEventHandler<HTMLButtonElement>
   onCommands: () => void
 }
 
-export function WorkbenchHeader({ status, usage, dark, toggleTheme, themeButton, onCommands }: Props) {
+export function WorkbenchHeader({ status, dark, toggleTheme, themeButton, onCommands }: Props) {
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
   return (
     <header className="masthead">
@@ -29,7 +26,6 @@ export function WorkbenchHeader({ status, usage, dark, toggleTheme, themeButton,
         <HistoryIcon name="search" />
         <kbd aria-hidden>{commandShortcut}</kbd>
       </button>
-      <UsageBadge usage={usage} />
       <ThemeToggle ref={themeButton} dark={dark} onClick={toggleTheme} />
     </header>
   )

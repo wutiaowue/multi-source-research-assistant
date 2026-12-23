@@ -94,7 +94,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visib
 }
 .command-entry:hover { background: var(--selected); }
 .command-entry kbd { font-family: inherit; font-size: 11px; white-space: nowrap; }
-.usage-badge { flex: none; margin-inline-end: 8px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.usage-badge { margin-bottom: 12px; color: var(--muted); font-size: 13px; }
 .usage-incomplete { margin-inline-start: 6px; color: var(--alert); }
 .dot, .busy-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #a76b35; flex: none; }
 .connected, .busy-dot { background: #348462; }
@@ -294,11 +294,9 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
   .report { min-height: 200px; border-top: 1px solid var(--line); border-left: 0; }
 }
 @media (max-width: 560px) {
-  :root { --masthead-height: 76px; }
-  .masthead { padding-inline: 14px; flex-wrap: wrap; align-content: center; row-gap: 4px; }
+  .masthead { padding-inline: 14px; }
   .masthead .theme-toggle { width: 66px; }
   .connection { flex: 1 1 0; margin-right: 12px; gap: 5px; }
-  .usage-badge { order: 1; flex-basis: 100%; margin: 0; text-align: end; }
   .command-entry { margin-right: 6px; }
   .command-entry kbd { display: none; }
   .workspace { grid-template-columns: minmax(0, 1fr); }

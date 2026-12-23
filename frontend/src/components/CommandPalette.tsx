@@ -5,10 +5,12 @@ import { researchTemplates } from '../lib/research-templates'
 import type { ReplyStyle } from '../lib/reply-styles'
 import { isHelpShortcut, shortcuts } from '../lib/shortcuts'
 import type { Configuration } from '../lib/source-health'
+import type { UsageTotals } from '../lib/usage'
 import type { Conversation } from '../types'
 import { HistoryIcon } from './ConversationMenu'
 import { useHistorySearch } from './HistorySearch'
 import { Settings } from './Settings'
+import { UsageBadge } from './UsageBadge'
 import type { ModelSettingsProps } from './ModelSettings'
 import './WorkbenchDialog.css'
 
@@ -21,6 +23,7 @@ type Props = {
   dark: boolean
   initialView: PaletteView
   configuration?: Configuration
+  usage?: UsageTotals
   replyStyle: ReplyStyle
   onReplyStyleChange: (style: ReplyStyle) => void
   modelSettings: ModelSettingsProps
@@ -43,7 +46,7 @@ type Option = {
 }
 
 export function CommandPalette({
-  conversations, current, busy, dark, initialView, configuration, replyStyle, onReplyStyleChange, modelSettings,
+  conversations, current, busy, dark, initialView, configuration, usage, replyStyle, onReplyStyleChange, modelSettings,
   canApplyTemplate, onClose, onSelect, onDaily, onTheme, onApplyTemplate,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -140,8 +143,11 @@ export function CommandPalette({
       </button>}
       <button type="button" className="workbench-close" aria-label={`关闭${title}`} onClick={close}><HistoryIcon name="close" /></button>
     </header>
-    {view === 'settings' && <Settings configuration={configuration} replyStyle={replyStyle} onReplyStyleChange={onReplyStyleChange}
-      modelSettings={modelSettings} />}
+    {view === 'settings' && <>
+      <UsageBadge usage={usage} />
+      <Settings configuration={configuration} replyStyle={replyStyle} onReplyStyleChange={onReplyStyleChange}
+        modelSettings={modelSettings} />
+    </>}
     {view === 'help' && <dl className="shortcut-list">
       {shortcuts.map(([keys, action]) => <div key={keys}>
         <dt><kbd>{keys}</kbd></dt><dd>{action}</dd>
