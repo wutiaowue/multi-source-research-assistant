@@ -74,9 +74,9 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { t
               </Markdown>}
             </div>
           </>}
-          {task.usage && <small className="task-usage">
-            Token · 输入 {task.usage.input_tokens.toLocaleString('zh-CN')}，输出 {task.usage.output_tokens.toLocaleString('zh-CN')}
-          </small>}
+          <small className="task-usage">
+            {task.model || '默认模型'}{task.usage && <> · Token · 输入 {task.usage.input_tokens.toLocaleString('zh-CN')}，输出 {task.usage.output_tokens.toLocaleString('zh-CN')}</>}
+          </small>
           <button type="button" className="report-link" onClick={() => onPreview(task)}>查看研报 <span aria-hidden>↗</span></button>
         </> : <p className="notice" role={task.state === 'failed' ? undefined : 'status'}>
           {task.events.at(-1)?.message || statusText[task.state]}

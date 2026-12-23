@@ -5,6 +5,7 @@ import { demoMode } from '../lib/api'
 import { active } from '../lib/history'
 import type { Availability, CatalogAttachment, Draft, DraftFile, HistoricalAttachment, ResearchTask, Turn } from '../types'
 import { HistoryIcon } from './ConversationMenu'
+import { ModelSwitch, type ModelSwitchProps } from './ModelSwitch'
 
 export type ComposerHandle = {
   applyTemplate: (question: string) => boolean
@@ -26,10 +27,12 @@ type Props = {
   onCancel: () => void
   onOpenTemplates: () => void
   attachmentHistory?: Turn[]
+  modelSwitch: ModelSwitchProps
 }
 
 export function Composer({
   ref, task, draft, availability, autoFocus, submitting, cancelling, error, onSubmit, onCancel, onOpenTemplates, attachmentHistory,
+  modelSwitch,
 }: Props) {
   const [question, setQuestion] = useState(draft?.question ?? '')
   const voice = useVoiceInput(setQuestion, QUESTION_MAX_CHARS, demoMode)
@@ -135,9 +138,10 @@ export function Composer({
             }} />
           <button type="button" className="attachment-button" onClick={() => fileInput.current?.click()}
             disabled={busy} title={demoMode ? '演示仅在浏览器中展示文件名' : 'PDF 和 Word 由 MinerU 云端解析'}><span aria-hidden>＋</span> 附件</button>
-          {hasHistoryAttachments && <button type="button" className="attachment-button" aria-haspopup="dialog"
+          {hasHistoryAttachments && <button type="button" className="attachment-button reuse-attachment" aria-haspopup="dialog"
             disabled={busy} onClick={() => setLibraryOpen(true)}>复用附件</button>}
           <div className="send-actions">
+            <ModelSwitch {...modelSwitch} />
             <button className="voice-button" type="button" onClick={() => voice.toggle(question)}
               disabled={busy || (!voice.active && question.length >= QUESTION_MAX_CHARS)}
               aria-pressed={voice.active}
@@ -174,7 +178,7 @@ export function Composer({
         <AttachmentLibrary turns={attachmentHistory ?? []} selected={files} onToggle={toggleHistoryAttachment}
           onClose={() => setLibraryOpen(false)} />
       </Suspense>}
-      {availability && !availability.deepseek && <p className="notice">配置 DeepSeek API 密钥后即可提交任务。</p>}
+      {availability && !availability.deepseek && <p className="notice">请在工作台设置中配置当前模型的 API 密钥。</p>}
       {error && <p className="notice" role="alert">{error}</p>}
     </div>
   )

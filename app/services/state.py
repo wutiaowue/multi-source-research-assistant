@@ -6,6 +6,7 @@ from time import monotonic
 from typing import Literal, get_args
 
 from ..evidence import Evidence
+from ..models import BUILTIN_MODEL, ModelConfig
 
 FINAL_STATES = {"completed", "cancelled", "failed"}
 REPORT_FILES = {"report.md", "report.pdf"}
@@ -51,6 +52,8 @@ class ResearchTask:
     draft: str = ""
     chat_reply: str = ""
     reply_style: str = DEFAULT_REPLY_STYLE
+    model: str = BUILTIN_MODEL
+    model_config: ModelConfig | None = field(default=None, repr=False)
     markdown_normalized: bool = False
     question: str = ""
     attachments: list[str] = field(default_factory=list)
@@ -90,6 +93,7 @@ class ResearchTask:
             "evidence": self.evidence, "sent_at": self.sent_at,
             **({"usage": self.usage} if self.usage else {}),
             "reply_style": self.reply_style,
+            "model": self.model,
             **({"chat_reply": self.chat_reply} if self.chat_reply else {}),
             **({"draft": self.draft} if include_draft and self.state == "running" and self.draft else {}),
             **({"markdown_normalized": True} if self.markdown_normalized else {}),

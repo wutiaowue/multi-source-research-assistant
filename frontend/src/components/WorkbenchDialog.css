@@ -16,6 +16,18 @@
 .settings-list dd { margin: 0; flex: none; }
 .settings-list [data-missing] { color: var(--alert); }
 .settings-note { margin: 10px 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.model-settings { margin-bottom: 12px; }
+.model-settings h3 { font-weight: 680; }
+.model-settings-list > div { align-items: flex-start; }
+.model-settings-list dt { min-width: 0; overflow-wrap: anywhere; }
+.model-settings-list dd { display: flex; gap: 4px; }
+.model-settings button { padding: 4px 6px; min-height: 34px; color: var(--accent); font-size: 12px; border-radius: 6px; }
+.model-settings button:hover:not(:disabled) { background: var(--selected); }
+.model-settings button:disabled { opacity: .64; }
+.model-settings form { display: grid; gap: 8px; padding-block: 10px; }
+.model-settings form label { display: grid; gap: 4px; font-size: 13px; }
+.model-settings input:not([type=checkbox]) { width: 100%; min-height: 34px; padding: 4px 8px; border: 1px solid var(--control); border-radius: 6px; }
+.model-settings form .model-setting-check { display: flex; align-items: center; }
 .shortcut-list > div {
   display: grid; grid-template-columns: minmax(106px, max-content) 1fr; gap: 12px;
   align-items: center; padding: 8px 0; border-block-end: 1px solid var(--line); font-size: 13px;

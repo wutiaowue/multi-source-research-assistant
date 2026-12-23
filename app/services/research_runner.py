@@ -101,7 +101,7 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
             checkpoint_id = await service.latest_checkpoint(session.id)
             chat_settings = service.settings if service.agent_factory is build_agent else None
             await deliver_report(task, result, session.evidence, service.settings.public_base_url, service.data_dir,
-                                 chat_settings, task.reply_style)
+                                 chat_settings, task.reply_style, task.model_config)
             session.checkpoint_id = checkpoint_id
             if checkpoint_id:
                 session.legacy_messages = []
@@ -114,8 +114,8 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
         raise
     except TimeoutError:
         task.settle("failed", "任务超过执行时限")
-    except Exception:
-        logger.exception("Research task %s failed", task.id)
+    except Exception as exc:
+        logger.error("Research task %s failed (%s)", task.id, type(exc).__name__)
         task.settle("failed", "研搜任务失败，请检查模型连接和服务日志")
     finally:
         session.touched_at = monotonic()
@@ -139,10 +139,12 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
     counted_messages: set[str] = set()
     thought_messages: set[str] = set()
     pending_tools: dict[tuple, tuple[str, str, float]] = {}
-    redact = partial(redact_event_text, sensitive=event_secrets(service.settings))
+    redact = partial(redact_event_text, sensitive=event_secrets(
+        service.settings, task.model_config.api_key if task.model_config else "",
+    ))
     draft = DraftStream(task) if os.getenv("STREAM_DRAFT", "1").strip() == "1" else None
     modes = ["updates", "values", "messages"] if draft else ["updates", "values"]
-    async for part in service.agent.astream(
+    async for part in service.agent_for(task.model, task.model_config).astream(
         {"messages": messages},
         config=config, stream_mode=modes, subgraphs=True, version="v2",
     ):
@@ -162,9 +164,9 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
     return result
 
 
-def event_secrets(settings: Settings) -> re.Pattern:
+def event_secrets(settings: Settings, model_key: str = "") -> re.Pattern:
     configured = (settings.app_token, settings.deepseek_key, settings.mineru_token,
-                  settings.tavily_key, settings.ragflow_key, settings.mysql_password)
+                  settings.tavily_key, settings.ragflow_key, settings.mysql_password, model_key)
     values = {value for value in (*configured, *dotenv_values(ROOT / ".env").values()) if value}
     return re.compile("|".join(
         re.escape(value) if len(value) >= 4 else rf"(?<!\w){re.escape(value)}(?!\w)"

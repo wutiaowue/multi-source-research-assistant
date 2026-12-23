@@ -30,7 +30,8 @@ export function cancelTask(id: string) {
   return request<ResearchTask>(`/api/tasks/${encodeURIComponent(id)}/cancel`, { method: 'POST' })
 }
 
-export function submitTask(question: string, files: DraftFile[], sessionId?: string, editId?: string, replyStyle?: ReplyStyle) {
+export function submitTask(question: string, files: DraftFile[], sessionId?: string, editId?: string,
+  replyStyle?: ReplyStyle, model?: string) {
   const body = new FormData()
   const references: { task_id: string; name: string }[] = []
   body.append('question', question)
@@ -47,5 +48,6 @@ export function submitTask(question: string, files: DraftFile[], sessionId?: str
   if (sessionId) body.append('session_id', sessionId)
   if (editId) body.append('edit_task_id', editId)
   if (replyStyle) body.append('reply_style', replyStyle)
+  if (model) body.append('model', model)
   return request<ResearchTask & { replaced_id?: string }>('/api/tasks', { method: 'POST', body })
 }

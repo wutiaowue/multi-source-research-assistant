@@ -17,8 +17,9 @@ import { useToasts } from './hooks/useToasts'
 import { useWorkbenchShortcuts } from './hooks/useWorkbenchShortcuts'
 import { cancelTask, demoMode } from './lib/api'
 import { active } from './lib/history'
+import { changeModel, fetchModels, type ModelInput } from './lib/models'
 import { DEFAULT_REPLY_STYLE, normalizeReplyStyle, type ReplyStyle } from './lib/reply-styles'
-import type { Draft, DraftFile, ResearchTask, Turn } from './types'
+import type { Draft, DraftFile, ModelList, ResearchTask, Turn } from './types'
 
 const disconnectMessage = '与后端连接中断，正在重连…'
 const replyStyleKey = 'research-assistant.reply-style.v1'
@@ -33,6 +34,9 @@ export function App() {
   const { status, availability, sources, configuration, refreshSources, queueSignal, usage } = useHealth()
   const { items: notifications, notify, dismiss } = useToasts()
   const previousStatus = useRef(status)
+  const [modelList, setModelList] = useState<ModelList>()
+  const [modelError, setModelError] = useState('')
+  const model = modelList?.models.find((item) => item.id === modelList.default)
   const [replyStyle, setReplyStyle] = useState(() => {
     try { return normalizeReplyStyle(localStorage.getItem(replyStyleKey)) }
     catch { return DEFAULT_REPLY_STYLE }
@@ -41,7 +45,9 @@ export function App() {
     history, historyStatus, storageError, error, turns, task,
     canLoadMore, loadingMore, loadMoreHistory, pendingConversation, detailError,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
-  } = useTasks(replyStyle)
+  } = useTasks(replyStyle, model?.id)
+  const contextUsage = [...turns].reverse().find(({ task }) => task.state === 'completed' && task.usage)?.task.usage
+    ?? (demoMode ? { input_tokens: 26000, output_tokens: 2160 } : undefined)
   const [draftKey, setDraftKey] = useState(0)
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
@@ -78,6 +84,16 @@ export function App() {
     if (status === 'offline') notify({ key: 'health:offline', message: disconnectMessage, urgent: true })
     if (previous === 'offline' && status === 'online') notify({ key: 'health:online', message: '后端连接已恢复' })
   }, [notify, status])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchModels(controller.signal).then((catalog) => {
+      if (!controller.signal.aborted) setModelList(catalog)
+    }).catch(() => {
+      if (!controller.signal.aborted) setModelError('无法读取模型列表')
+    })
+    return () => controller.abort()
+  }, [])
 
   const reportTaskUpdate = useCallback((next: ResearchTask) => {
     updateTask(next)
@@ -125,6 +141,15 @@ export function App() {
 
   const openSettings = () => setWorkbenchPanel('settings')
 
+  async function updateModels(path: string, payload?: ModelInput | { id: string }) {
+    const updated = await changeModel(path, payload)
+    setModelList(updated)
+    setModelList(await fetchModels().catch(() => updated))
+    setModelError('')
+  }
+
+  const selectModel = (id: string) => updateModels('/default', { id })
+
   return (
     <>
       <a className="skip-link" href="#question">跳到输入框</a>
@@ -160,8 +185,11 @@ export function App() {
           {pendingConversation ? <p className="notice" role="status">{detailError || '正在读取会话…'}</p>
             : <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling}
               onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />}
-          <Composer key={draftKey} ref={composer} draft={draft} autoFocus={draftKey > 0} task={task} availability={availability}
+          <Composer key={draftKey} ref={composer} draft={draft} autoFocus={draftKey > 0} task={task}
+            availability={model && status === 'online' ? { deepseek: model.has_key } : availability}
             submitting={submitting || pendingConversation} cancelling={cancelling} error={error}
+            modelSwitch={{ model, models: modelList?.models, contextUsage, usage, error: modelError,
+              onSelectModel: selectModel, onManageModels: openSettings }}
             onSubmit={send} onCancel={cancel} onOpenTemplates={() => setWorkbenchPanel('templates')}
             attachmentHistory={demoMode || currentConversation?.fromServer ? turns : undefined} />
         </section>
@@ -178,6 +206,8 @@ export function App() {
       {workbenchPanel && workbenchPanel !== 'queue' && workbenchPanel !== 'sources' && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
           initialView={workbenchPanel} configuration={configuration} replyStyle={replyStyle} onReplyStyleChange={changeReplyStyle}
+          modelSettings={{ catalog: modelList, error: modelError, onSelect: selectModel,
+            onSave: (value) => updateModels('', value), onDelete: (id) => updateModels(`/${encodeURIComponent(id)}`) }}
           canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}
           onApplyTemplate={(question) => {
             if (!composer.current?.applyTemplate(question)) return false

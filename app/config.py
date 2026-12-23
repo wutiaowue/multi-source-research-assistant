@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 from .evidence import web_url
+from .models import BUILTIN_MODEL
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,6 +41,7 @@ class Settings:
     app_token: str = ""
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost")
     public_base_url: str = ""
+    default_model: str = BUILTIN_MODEL
 
     def __post_init__(self):
         if not 1 <= self.mysql_port <= 65535:
@@ -86,4 +88,5 @@ class Settings:
             allowed_hosts=tuple(host for value in os.getenv("APP_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
                                 if (host := value.strip().lower())),
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip(),
+            default_model=os.getenv("MODEL_DEFAULT", BUILTIN_MODEL).strip(),
         )

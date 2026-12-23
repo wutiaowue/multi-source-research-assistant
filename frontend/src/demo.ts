@@ -1,7 +1,45 @@
 import { active, loadHistory } from './lib/history'
+import type { ModelInput } from './lib/models'
 import { demoChatReplies, normalizeReplyStyle } from './lib/reply-styles'
-import type { ActiveTask, ResearchTask, TaskEvent, Upload, UploadCatalogResponse } from './types'
+import type { ActiveTask, ModelList, ResearchTask, TaskEvent, Upload, UploadCatalogResponse } from './types'
 import { demoStatus, samples } from './demo-data'
+
+const modelCatalog: ModelList = {
+  default: 'deepseek-flash',
+  models: [
+    { id: 'deepseek-flash', label: 'DeepSeek Flash', model: 'deepseek-flash', context_window: 128000,
+      base_url: '', has_key: true, builtin: true, supports_thinking: true },
+    { id: 'demo-extended', label: '长上下文样例', model: 'demo-extended', context_window: 256000,
+      base_url: '', has_key: true, builtin: false, supports_thinking: false },
+  ],
+}
+
+function demoModels(path: string, options?: RequestInit) {
+  const reject = (detail: string, status = 422) => Response.json({ detail }, { status })
+  if (options?.method === 'DELETE') {
+    const id = decodeURIComponent(path.slice('/api/models/'.length))
+    const model = modelCatalog.models.find((item) => item.id === id)
+    if (!model) return reject('未知模型')
+    if (model.builtin) return reject('不能删除内置模型', 403)
+    if (id === modelCatalog.default) return reject('请先切换默认模型', 409)
+    modelCatalog.models = modelCatalog.models.filter((item) => item.id !== id)
+  } else if (options?.method === 'POST') {
+    const input = JSON.parse(String(options.body)) as ModelInput
+    if (path.endsWith('/default')) {
+      if (!input.id || !modelCatalog.models.some((item) => item.id === input.id)) return reject('未知模型')
+      modelCatalog.default = input.id
+    } else {
+      const { id = `custom-${demoId()}`, label, model, base_url, context_window, supports_thinking } = input
+      const old = modelCatalog.models.find((item) => item.id === id)
+      if (!label || !model || context_window < 1024 || context_window > 10_000_000
+        || (base_url && !base_url.startsWith('https://'))) return reject('模型配置格式无效')
+      if (old?.builtin && (model !== old.model || base_url || input.api_key)) return reject('内置模型配置不可修改')
+      const row = { id, label, model, base_url, context_window, supports_thinking, builtin: old?.builtin ?? false, has_key: true }
+      modelCatalog.models = old ? modelCatalog.models.map((item) => item.id === id ? row : item) : [...modelCatalog.models, row]
+    }
+  }
+  return Response.json(modelCatalog)
+}
 
 const tasks = new Map<string, {
   started: number | null; question: string; attachments: string[]; task: ResearchTask; result: string; progress: TaskEvent[]
@@ -28,6 +66,7 @@ function advanceQueue() {
       task.state = 'completed'
       delete task.draft
       task.markdown = entry.result
+      task.usage = { input_tokens: 14000, output_tokens: 560 }
       task.chat_reply = demoChatReplies[normalizeReplyStyle(task.reply_style)]
     } else {
       task.state = 'running'
@@ -61,6 +100,10 @@ function catalogUploads(): Upload[] {
 
 function startTask(body: FormData) {
   const prompt = String(body.get('question') ?? '')
+  const model = body.get('model') ?? modelCatalog.default
+  if (typeof model !== 'string' || !modelCatalog.models.some((option) => option.id === model)) {
+    return Response.json({ detail: '未知模型' }, { status: 422 })
+  }
   const requestedStyle = body.get('reply_style')
   const replyStyle = normalizeReplyStyle(requestedStyle)
   if (requestedStyle && requestedStyle !== replyStyle) {
@@ -110,6 +153,7 @@ function startTask(body: FormData) {
       : /搜索产品|竞品/.test(prompt) ? samples.competitors : samples.industry
   const task: ResearchTask = {
     id: demoId(),
+    model,
     reply_style: replyStyle,
     sent_at: new Date().toISOString(),
     session_id: typeof previousSession === 'string' ? previousSession : demoId(),
@@ -153,7 +197,8 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
 }
 
 export function demoRequest(path: string, options?: RequestInit): Response {
-  const [route, query] = path.split('?', 2)
+  const [route = '', query] = path.split('?', 2)
+  if (route === '/api/models' || route.startsWith('/api/models/')) return demoModels(route, options)
   if (route === '/api/daily' || route === '/api/health') return demoStatus(route, query)
   if (route === '/api/uploads') {
     const options = new URLSearchParams(query)

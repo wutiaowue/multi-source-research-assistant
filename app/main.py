@@ -13,6 +13,7 @@ from .api.errors import CodedError, coded_error_response
 from .api.files import file_router
 from .api.health import health_router
 from .api.history import HistoryCompression, history_router
+from .api.models import model_router
 from .api.origin import install_origin_policy
 from .api.task_uploads import UploadSizeLimit
 from .api.tasks import task_router
@@ -72,6 +73,7 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
     app.include_router(history_router(service))
     app.include_router(daily_router(daily))
     app.include_router(task_router(service))
+    app.include_router(model_router(service))
     app.include_router(file_router(service))
     return app
 

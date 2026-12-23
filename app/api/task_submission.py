@@ -36,18 +36,13 @@ def submission_session(service: TaskService, session_id: str | None, edit_task_i
     replacing = current if current and current.id == edit_task_id and current.state not in FINAL_STATES else None
     if session.changing or (current and not replacing and current.worker and not current.worker.done()):
         raise HTTPException(409, "当前会话已有任务正在运行")
-    try:
-        service.prepare_agent()
-    except ValueError as exc:
-        raise HTTPException(503, str(exc)) from exc
-
     return session, reopening, replacing
 
 
 async def queue_submission(
     service: TaskService, question: str, session_id: str | None, files: list[UploadFile] | None,
     edit_task_id: str | None, restore_task_id: str | None, retained_files: list[str] | None,
-    reuse_files: str | None, catalog_upload_ids: list[str] | None, reply_style: str,
+    reuse_files: str | None, catalog_upload_ids: list[str] | None, reply_style: str, model_id: str,
 ):
     sessions, history = service.sessions, service.history
     files = files or []
@@ -60,7 +55,12 @@ async def queue_submission(
     original = validate_submission(service, session_id, edit_task_id, file_count)
     reusable = reusable_sources(service, session_id, restore_task_id, retained_files, references, catalog_ids)
     session, reopening, replacing = submission_session(service, session_id, edit_task_id)
-    task = ResearchTask(uuid4().hex, session.id, question=question.strip(), reply_style=reply_style)
+    try:
+        config = service.prepare_agent(model_id)
+    except ValueError:
+        raise HTTPException(503, "模型不可用，请检查工作台设置中的密钥和连接配置") from None
+    task = ResearchTask(uuid4().hex, session.id, question=question.strip(), reply_style=reply_style,
+                        model=config.id, model_config=config)
     folder = service.data_dir / session.id / "uploads" / task.id
     session.changing = True
     if reopening:
@@ -96,11 +96,15 @@ def submission_router(service: TaskService):
         reuse_files: Annotated[str | None, Form(max_length=20_000)] = None,
         catalog_upload_ids: Annotated[list[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]] | None, Form()] = None,
         reply_style: Annotated[str | None, Form()] = None,
+        model: Annotated[str | None, Form()] = None,
     ):
         style = reply_style or DEFAULT_REPLY_STYLE
         if style not in REPLY_STYLES:
             raise HTTPException(422, "不支持的回复风格")
+        model_id = service.models.default if model is None else model
+        if model_id not in service.models.models:
+            raise HTTPException(422, "未知模型")
         return await queue_submission(service, question, session_id, files, edit_task_id, restore_task_id,
-                                      retained_files, reuse_files, catalog_upload_ids, style)
+                                      retained_files, reuse_files, catalog_upload_ids, style, model_id)
 
     return router

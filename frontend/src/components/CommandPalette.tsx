@@ -9,6 +9,7 @@ import type { Conversation } from '../types'
 import { HistoryIcon } from './ConversationMenu'
 import { useHistorySearch } from './HistorySearch'
 import { Settings } from './Settings'
+import type { ModelSettingsProps } from './ModelSettings'
 import './WorkbenchDialog.css'
 
 export type PaletteView = 'commands' | 'templates' | 'settings' | 'help'
@@ -22,6 +23,7 @@ type Props = {
   configuration?: Configuration
   replyStyle: ReplyStyle
   onReplyStyleChange: (style: ReplyStyle) => void
+  modelSettings: ModelSettingsProps
   canApplyTemplate: boolean
   onClose: () => void
   onSelect: (id: string | null) => void
@@ -41,7 +43,7 @@ type Option = {
 }
 
 export function CommandPalette({
-  conversations, current, busy, dark, initialView, configuration, replyStyle, onReplyStyleChange,
+  conversations, current, busy, dark, initialView, configuration, replyStyle, onReplyStyleChange, modelSettings,
   canApplyTemplate, onClose, onSelect, onDaily, onTheme, onApplyTemplate,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -138,7 +140,8 @@ export function CommandPalette({
       </button>}
       <button type="button" className="workbench-close" aria-label={`关闭${title}`} onClick={close}><HistoryIcon name="close" /></button>
     </header>
-    {view === 'settings' && <Settings configuration={configuration} replyStyle={replyStyle} onReplyStyleChange={onReplyStyleChange} />}
+    {view === 'settings' && <Settings configuration={configuration} replyStyle={replyStyle} onReplyStyleChange={onReplyStyleChange}
+      modelSettings={modelSettings} />}
     {view === 'help' && <dl className="shortcut-list">
       {shortcuts.map(([keys, action]) => <div key={keys}>
         <dt><kbd>{keys}</kbd></dt><dd>{action}</dd>

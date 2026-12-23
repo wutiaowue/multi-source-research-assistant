@@ -3,6 +3,7 @@ import { demoMode } from '../lib/api'
 import { copyText } from '../lib/clipboard'
 import { replyStyles, type ReplyStyle } from '../lib/reply-styles'
 import type { Configuration } from '../lib/source-health'
+import { ModelSettings, type ModelSettingsProps } from './ModelSettings'
 
 const settings = [
   ['deepseek', 'DeepSeek', 'DEEPSEEK_API_KEY'],
@@ -12,10 +13,11 @@ const settings = [
   ['mineru', 'MinerU', 'MINERU_API_TOKEN'],
 ] as const
 
-export function Settings({ configuration, replyStyle, onReplyStyleChange }: {
+export function Settings({ configuration, replyStyle, onReplyStyleChange, modelSettings }: {
   configuration?: Configuration
   replyStyle: ReplyStyle
   onReplyStyleChange: (style: ReplyStyle) => void
+  modelSettings: ModelSettingsProps
 }) {
   const [feedback, setFeedback] = useState('')
   const styleId = useId()
@@ -46,6 +48,7 @@ export function Settings({ configuration, replyStyle, onReplyStyleChange }: {
           <small id={`${styleId}-${id}-hint`} style={{ display: 'block', color: 'var(--muted)' }}>{hint}</small></span>
       </label>)}
     </fieldset>
+    <ModelSettings {...modelSettings} />
     {demoMode && <p className="settings-note">演示配置状态</p>}
     <dl className="settings-list">
       {rows.map(({ key, name, env, configured, status }) => <div key={key}>

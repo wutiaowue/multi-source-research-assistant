@@ -52,6 +52,32 @@ export interface components {
             /** Next Offset */
             next_offset: number | null;
         };
+        /** ModelListResponse */
+        ModelListResponse: {
+            /** Default */
+            default: string;
+            /** Models */
+            models: components["schemas"]["ModelResponse"][];
+        };
+        /** ModelResponse */
+        ModelResponse: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Model */
+            model: string;
+            /** Base Url */
+            base_url: string;
+            /** Context Window */
+            context_window: number;
+            /** Supports Thinking */
+            supports_thinking: boolean;
+            /** Builtin */
+            builtin: boolean;
+            /** Has Key */
+            has_key: boolean;
+        };
         /** ResearchTaskResponse */
         ResearchTaskResponse: {
             /** Id */
@@ -74,6 +100,8 @@ export interface components {
              * @enum {string}
              */
             reply_style?: "warm" | "concise" | "professional" | "friendly" | "calm";
+            /** Model */
+            model?: string;
             /** Draft */
             draft?: string;
             /** Files */

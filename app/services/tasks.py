@@ -9,8 +9,11 @@ import aiosqlite
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
+from ..agent.llm import create_llm
+from ..agent.main_agent import build_agent
 from ..config import Settings
 from ..history import TaskHistory
+from ..models import ModelConfig, ModelRegistry
 from .research_runner import execute
 from .session_state import IDLE_SESSION_SECONDS, SESSION_SWEEP_SECONDS, RecalledFiles, restore_session
 from .state import FINAL_STATES, ResearchTask, Session
@@ -25,7 +28,8 @@ class TaskService:
         self.data_dir = data_dir
         self.settings = settings
         self.agent_factory = agent_factory
-        self.agent = None
+        self.models = ModelRegistry(data_dir / "models.json", settings.default_model)
+        self._agents: dict[str, tuple[ModelConfig, object]] = {}
         self.checkpointer: AsyncSqliteSaver
         self.sessions: dict[str, Session] = {}
         self.tasks: dict[str, ResearchTask] = {}
@@ -40,7 +44,8 @@ class TaskService:
     async def lifespan(self):
         self.history.start()
         self.stopping = False
-        self.agent = None
+        self.models.load()
+        self._agents.clear()
         async with aiosqlite.connect(self.data_dir / "checkpoints.sqlite3") as connection:
             self.checkpointer = AsyncSqliteSaver(connection, serde=JsonPlusSerializer(allowed_msgpack_modules=None))
             await self.checkpointer.setup()
@@ -77,9 +82,27 @@ class TaskService:
         checkpoint = await self.checkpointer.aget_tuple({"configurable": {"thread_id": session_id}})
         return checkpoint.config["configurable"]["checkpoint_id"] if checkpoint else None
 
-    def prepare_agent(self):
-        if self.agent is None:
-            self.agent = self.agent_factory(self.settings, self.checkpointer)
+    def prepare_agent(self, model_id: str | None = None) -> ModelConfig:
+        config = self.models.models[model_id or self.models.default]
+        self.agent_for(config.id, config)
+        return config
+
+    def agent_for(self, model_id: str, config: ModelConfig | None = None):
+        config = config or self.models.models[model_id]
+        cached = self._agents.get(model_id)
+        if cached and cached[0] == config:
+            return cached[1]
+        if self.agent_factory is build_agent:
+            agent = build_agent(self.settings, self.checkpointer, model=create_llm(self.settings, model=config))
+        else:
+            agent = self.agent_factory(self.settings, self.checkpointer)
+        if self.models.models.get(model_id) == config:
+            self._agents[model_id] = (config, agent)
+        return agent
+
+    def invalidate_model(self, model_id: str | None):
+        if model_id is not None:
+            self._agents.pop(model_id, None)
 
     def reserve_submission(self) -> bool:
         if self.stopping or self.submissions + len(self.workers) >= MAX_PENDING_TASKS:

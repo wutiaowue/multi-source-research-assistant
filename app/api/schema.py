@@ -34,12 +34,29 @@ class ResearchTaskResponse(TypedDict):
     markdown: str
     chat_reply: NotRequired[str]
     reply_style: NotRequired[ReplyStyle]
+    model: NotRequired[str]
     draft: NotRequired[str]
     files: list[str]
     sent_at: NotRequired[str]
     markdown_normalized: NotRequired[bool]
     evidence: NotRequired[dict[str, EvidenceResponse]]
     usage: NotRequired[TokenUsageResponse]
+
+
+class ModelResponse(TypedDict):
+    id: str
+    label: str
+    model: str
+    base_url: str
+    context_window: int
+    supports_thinking: bool
+    builtin: bool
+    has_key: bool
+
+
+class ModelListResponse(TypedDict):
+    default: str
+    models: list[ModelResponse]
 
 
 class ActiveTaskResponse(TypedDict):

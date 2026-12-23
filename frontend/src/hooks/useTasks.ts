@@ -6,7 +6,7 @@ import type { Conversation, ConversationSettings, DraftFile, HistoryResponse, Hi
 
 import { useHistoryPersistence } from './useHistoryPersistence'
 
-export function useTasks(replyStyle: ReplyStyle) {
+export function useTasks(replyStyle: ReplyStyle, model?: string) {
   const [history, setHistory] = useState(loadHistory)
   const [submitting, setSubmitting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -120,7 +120,7 @@ export function useTasks(replyStyle: ReplyStyle) {
     try {
       const localOnly = edit && !active(edit.task) && !demoMode && edit.task.evidence === undefined
       const { replaced_id, ...result } = await submitTask(question, files,
-        localOnly ? undefined : conversation?.id, localOnly ? undefined : edit?.task.id, replyStyle)
+        localOnly ? undefined : conversation?.id, localOnly ? undefined : edit?.task.id, replyStyle, model)
       const attachments = edit && !localOnly ? edit.attachments : files.map((file) => file.name)
       const turn = { question, attachments, task: result }
       setHistory((current) => {

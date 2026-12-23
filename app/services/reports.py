@@ -8,6 +8,7 @@ from ..config import Settings
 from ..data_scope import check_report_scope
 from ..documents.reports import format_report_markdown, write_report_pdf
 from ..evidence import Evidence
+from ..models import ModelConfig
 from .state import DEFAULT_REPLY_STYLE, ResearchTask
 
 logger = logging.getLogger(__name__)
@@ -40,17 +41,17 @@ INVALID_CHAT = re.compile(
 
 
 async def build_chat_reply(task: ResearchTask, report: str, excerpts: list[str], settings: Settings | None,
-                           style: str = DEFAULT_REPLY_STYLE) -> str:
+                           style: str = DEFAULT_REPLY_STYLE, model: ModelConfig | None = None) -> str:
     gap, conflict = GAP.search(report), CONFLICT.search(report)
     opening, gap_note, conflict_note, closing = STYLE_FALLBACKS.get(style, STYLE_FALLBACKS[DEFAULT_REPLY_STYLE])
     fallback = opening + (gap_note if gap else "") + (conflict_note if conflict else "")
     if not (gap and conflict):
         fallback += closing
-    if settings is None or not settings.deepseek_key:
+    if settings is None or not (settings.deepseek_key or (model and model.api_key)):
         return fallback
     try:
         async with asyncio.timeout(9):
-            reply = await create_llm(settings, thinking=False).ainvoke([
+            reply = await create_llm(settings, thinking=False, model=model).ainvoke([
                 ("system", STYLE_PROMPTS.get(style, STYLE_PROMPTS[DEFAULT_REPLY_STYLE])),
                 ("user", f"已核对研报：\n{report}\n\n证据摘录：\n" + "\n".join(excerpts)),
             ], max_tokens=140)
@@ -73,7 +74,8 @@ def _check_scope(markdown: str, evidence: Evidence) -> str:
 
 
 async def deliver_report(task: ResearchTask, result: str, evidence: Evidence, public_base_url: str, data_dir: Path,
-                         chat_settings: Settings | None = None, reply_style: str = DEFAULT_REPLY_STYLE):
+                         chat_settings: Settings | None = None, reply_style: str = DEFAULT_REPLY_STYLE,
+                         model: ModelConfig | None = None):
     if not result.strip():
         raise ValueError("模型未返回报告正文")
     task.publish("scope", "正在核对关键数字的时间、单位和统计口径")
@@ -81,7 +83,7 @@ async def deliver_report(task: ResearchTask, result: str, evidence: Evidence, pu
     markers = dict.fromkeys(re.findall(r"\[\[([EM]\d+)\]\]", result))
     excerpts = [evidence.excerpts[marker][0][:400] for marker in markers if evidence.excerpts.get(marker)][:5]
     result, index = evidence.resolve(result)
-    chat_reply = await build_chat_reply(task, result, excerpts, chat_settings, reply_style)
+    chat_reply = await build_chat_reply(task, result, excerpts, chat_settings, reply_style, model)
     task.publish("export", "正在生成 Markdown 和 PDF")
     destination = data_dir / task.session_id / task.id
     destination.mkdir(parents=True, exist_ok=True)
