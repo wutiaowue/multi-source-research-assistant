@@ -144,6 +144,7 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .assistant-copy { min-width: 0; width: min(100%, 650px); }
 .chat-markdown { margin-top: 6px; color: var(--ink); font-size: 14px; line-height: 1.75; overflow-wrap: anywhere; }
 .chat-markdown p { margin: 0 0 8px; }
+.chat-reply { margin: 6px 0 8px; color: var(--ink); font-size: 14px; line-height: 1.75; }
 .task-usage { display: block; color: var(--muted); font-size: 11px; }
 .report-link { color: var(--accent); padding: 4px 0; font-size: 13px; font-weight: 650; }
 .report-link:hover, .downloads a:hover, .downloads button:hover { text-decoration: underline; text-underline-offset: 3px; }

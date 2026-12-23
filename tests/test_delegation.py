@@ -1,8 +1,9 @@
+import asyncio
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
@@ -13,6 +14,8 @@ from app.agent.llm import create_llm
 from app.agent.main_agent import build_agent
 from app.config import Settings
 from app.main import create_app
+from app.services.reports import build_chat_reply
+from app.services.state import ResearchTask
 from app.tools.ragflow import TimedRAGFlow
 from tests.e2e_fixtures import AUTH_HEADERS, TEST_TOKEN, call
 
@@ -79,6 +82,11 @@ class DelegationTests(TestCase):
         self.assertEqual([event["tool"] for event in finishes], ["search_web", "task"])
         self.assertTrue(all(event["duration_ms"] >= 0 for event in finishes))
         self.assertTrue(any(event["kind"] == "finding" and "公开样例" in event["message"] for event in task["events"]))
+        self.assertIn("我在查公开资料，稍后核对口径。", [event.get("progress") for event in task["events"]])
+        self.assertIn("我找到 1 条可引用来源。接下来核对口径。", [event.get("progress") for event in task["events"]])
+        self.assertTrue(task["chat_reply"].startswith("我把研报整理好了。"))
+        self.assertIn("摘要和全文都可以查看。", task["chat_reply"])
+        self.assertNotIn(task["chat_reply"], task["markdown"])
         self.web.assert_called_once_with("2026 年 10 月月报", max_results=6, timeout=25)
         self.database.assert_not_called()
         self.knowledge.assert_not_called()
@@ -112,10 +120,11 @@ class DelegationTests(TestCase):
         self.assertEqual(payload["messages"][1]["reasoning_content"], message.additional_kwargs["reasoning_content"])
 
     def test_attachment_only(self):
-        self.run_task("只根据附件提炼要点", [
+        task = self.run_task("只根据附件提炼要点", [
             call("read_uploaded_file", "read", filename="纪要.txt"),
             AIMessage(content="# 纪要\n\n会议定于周三 [[M1]]"),
         ], files={"files": ("纪要.txt", "会议定于周三".encode())})
+        self.assertEqual(task["events"][0]["progress"], "好，我先读你上传的附件。")
         self.assertEqual([name for name, _ in self.results], ["read_uploaded_file"])
         self.assertIn("会议定于周三", self.results[0][1])
         self.web.assert_not_called()
@@ -180,6 +189,7 @@ class DelegationTests(TestCase):
         self.assertIn("web-research", self.delegations[0])
         self.assertNotIn("knowledge-research", self.delegations[0])
         self.assertTrue(any("知识库" in e["message"] and "不可用" in e["message"] for e in task["events"]))
+        self.assertIn("证据缺口", task["chat_reply"])
         self.assertEqual(self.results, [])
         self.knowledge.assert_not_called()
         self.web.assert_not_called()
@@ -207,3 +217,19 @@ class DelegationTests(TestCase):
             AIMessage(content="# 月报\n\n已核实。"),
         ], sources=["database"])
         self.web.assert_called_once()
+
+    def test_chat_reply_rejects_invented_numbers_and_preserves_gap(self):
+        task = ResearchTask("task", "session")
+        model = AsyncMock()
+        model.ainvoke.side_effect = [AIMessage(content=text) for text in (
+            "我核对完了。公开资料仍缺证据。",
+            "我核对了 99 条记录。请耐心等待。",
+        )]
+        with patch("app.services.reports.create_llm", return_value=model):
+            actual = [asyncio.run(build_chat_reply(task, "# 报告\n公开资料证据不足。", ["原文摘录"], self.settings))
+                      for _ in range(2)]
+        self.assertEqual(actual, [
+            "我核对完了。公开资料仍缺证据。",
+            "我把研报整理好了。证据缺口已在报告里标出。摘要和全文都可以查看。",
+        ])
+        self.assertIn("原文摘录", model.ainvoke.call_args.args[0][-1][1])

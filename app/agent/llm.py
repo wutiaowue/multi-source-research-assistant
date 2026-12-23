@@ -15,10 +15,11 @@ class ResearchDeepSeek(ChatDeepSeek):
         return payload
 
 
-def create_llm(settings: Settings) -> ChatDeepSeek:
+def create_llm(settings: Settings, *, thinking: bool = True) -> ChatDeepSeek:
     if not settings.deepseek_key:
         raise ValueError("请在 .env 配置 DEEPSEEK_API_KEY")
     return ResearchDeepSeek(
-        model="deepseek-flash", api_key=settings.deepseek_key, timeout=45, max_retries=1,
-        extra_body={"thinking": {"type": "enabled"}},
+        model="deepseek-flash", api_key=settings.deepseek_key, timeout=45 if thinking else 8,
+        max_retries=1 if thinking else 0, temperature=None if thinking else 0.1,
+        extra_body={"thinking": {"type": "enabled" if thinking else "disabled"}},
     )

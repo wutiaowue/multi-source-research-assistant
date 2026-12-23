@@ -51,8 +51,9 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { t
         <span className="message-name">多源研报助手</span>
         {active(task) ? <div className="progress-box" role="status">
           <div className="progress-label"><span className="busy-dot" aria-hidden />{statusText[task.state]}</div>
-          <p>{task.events.at(-1)?.message || '正在等待任务开始'}</p>
+          <p>{task.events.at(-1)?.progress || task.events.at(-1)?.message || '正在等待任务开始'}</p>
         </div> : task.state === 'completed' ? <>
+          {task.chat_reply && <p className="chat-reply">{task.chat_reply}</p>}
           <div className="chat-markdown">
             <Markdown>{summary || '研报已生成。'}</Markdown>
           </div>

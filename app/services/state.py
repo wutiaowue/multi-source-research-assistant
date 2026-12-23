@@ -8,6 +8,19 @@ from ..evidence import Evidence
 
 FINAL_STATES = {"completed", "cancelled", "failed"}
 REPORT_FILES = {"report.md", "report.pdf"}
+PROGRESS = {
+    "think": "我在梳理证据，接下来核对来源。",
+    "finding": "我已收到专家发现，接下来汇总证据。",
+    "scope": "我在核对数字和口径，很快就开始整理。",
+    "export": "我在整理全文，稍后就能打开研报。",
+}
+TOOL_PROGRESS = {
+    "web-research": "我在查公开资料，稍后核对口径。",
+    "search_web": "我在查公开资料，稍后核对口径。",
+    "lookup_monthly_sales": "我在按月取数，稍后核对统计范围。",
+    "search_knowledge": "我在查找知识库原文，稍后比对口径。",
+    "read_uploaded_file": "我在读取附件，稍后整理要点。",
+}
 
 
 @dataclass
@@ -31,6 +44,7 @@ class ResearchTask:
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     worker: asyncio.Task | None = None
     markdown: str = ""
+    chat_reply: str = ""
     markdown_normalized: bool = False
     question: str = ""
     attachments: list[str] = field(default_factory=list)
@@ -42,7 +56,18 @@ class ResearchTask:
     usage: dict[str, int] = field(default_factory=dict)
     web_queries: int = 0
 
+    def add_usage(self, usage):
+        for key in ("input_tokens", "output_tokens"):
+            self.usage[key] = self.usage.get(key, 0) + usage[key]
+
     def publish(self, kind: str, message: str, **details: str | int):
+        progress = PROGRESS.get(kind)
+        if kind == "queued":
+            progress = "好，我先读你上传的附件。" if self.attachments else "好，我先梳理问题，接下来核对来源。"
+        if kind == "file" and details.get("phase") == "parsing":
+            progress = TOOL_PROGRESS["read_uploaded_file"]
+        if progress:
+            details.setdefault("progress", progress)
         self.events.append({"kind": kind, "message": message, "at": datetime.now(UTC).isoformat(), **details})
         self.changed.set()
 
@@ -57,6 +82,7 @@ class ResearchTask:
             "markdown": self.markdown, "files": sorted(REPORT_FILES) if self.state == "completed" else [],
             "evidence": self.evidence, "sent_at": self.sent_at,
             **({"usage": self.usage} if self.usage else {}),
+            **({"chat_reply": self.chat_reply} if self.chat_reply else {}),
             **({"markdown_normalized": True} if self.markdown_normalized else {}),
         }
 

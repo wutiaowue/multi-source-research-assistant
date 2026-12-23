@@ -67,6 +67,8 @@ export interface components {
             events: components["schemas"]["TaskEventResponse"][];
             /** Markdown */
             markdown: string;
+            /** Chat Reply */
+            chat_reply?: string;
             /** Files */
             files: string[];
             /** Sent At */
@@ -100,6 +102,8 @@ export interface components {
             duration_ms?: number;
             /** At */
             at?: string;
+            /** Progress */
+            progress?: string;
         };
         /** TaskQueueResponse */
         TaskQueueResponse: {

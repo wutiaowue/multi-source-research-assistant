@@ -22,6 +22,7 @@ function advanceQueue() {
     if (count === entry.progress.length) {
       task.state = 'completed'
       task.markdown = entry.result
+      task.chat_reply = '我把样例研报整理好了。摘要和全文都可以查看。'
     } else {
       task.state = 'running'
       slots--
@@ -100,7 +101,8 @@ function startTask(body: FormData) {
     sent_at: new Date().toISOString(),
     session_id: typeof previousSession === 'string' ? previousSession : demoId(),
     state: 'queued',
-    events: [{ kind: 'queued', message: '正在准备演示任务' }],
+    events: [{ kind: 'queued', message: '正在准备演示任务', progress: attachments.length
+      ? '好，我先读你上传的附件。' : '好，我先梳理问题，接下来核对来源。' }],
     markdown: '',
     files: [],
   }
@@ -125,10 +127,11 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
   const args = tool === 'read_uploaded_file' ? `附件：${attachments[0] ?? '样例周报'}`
     : tool === 'lookup_monthly_sales' ? '表：monthly_sales' : `查询：${sample.title}`
   const progress = [
-    { kind: 'think', message: '深度思考 · 梳理样例研究方向' },
-    { kind: 'tool', tool, args: args.slice(0, 200), message: `正在调用 ${tool}` },
-    { kind: 'tool_result', tool, duration_ms: 600, message: '已收到样例工具结果' },
-    { kind: 'finding', message: sample.conclusion },
+    { kind: 'think', message: '深度思考 · 梳理样例研究方向', progress: '我在梳理问题，稍后核对样例资料。' },
+    { kind: 'tool', tool, args: args.slice(0, 200), message: `正在调用 ${tool}`,
+      progress: tool === 'read_uploaded_file' ? '我在读取附件，稍后整理要点。' : '我在查样例资料，稍后核对口径。' },
+    { kind: 'tool_result', tool, duration_ms: 600, message: '已收到样例工具结果', progress: '我找到了样例资料，接下来核对。' },
+    { kind: 'finding', message: sample.conclusion, progress: '我在整理样例发现，很快就能查看。' },
     { kind: 'completed', message: '样例研报已生成' },
   ]
   tasks.set(task.id, { started: null, question: prompt.trim(), attachments, task, result, progress })

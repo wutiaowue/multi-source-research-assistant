@@ -10,6 +10,7 @@ class TaskEventResponse(TypedDict):
     args: NotRequired[str]
     duration_ms: NotRequired[int]
     at: NotRequired[str]
+    progress: NotRequired[str]
 
 
 class EvidenceResponse(TypedDict):
@@ -29,6 +30,7 @@ class ResearchTaskResponse(TypedDict):
     state: Literal["queued", "running", "completed", "cancelled", "failed"]
     events: list[TaskEventResponse]
     markdown: str
+    chat_reply: NotRequired[str]
     files: list[str]
     sent_at: NotRequired[str]
     markdown_normalized: NotRequired[bool]

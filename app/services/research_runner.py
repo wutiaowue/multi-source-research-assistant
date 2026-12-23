@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 from functools import partial
@@ -11,13 +12,14 @@ from urllib.parse import urlsplit
 from dotenv import dotenv_values
 from langchain_core.messages import AIMessage, ToolMessage
 
+from ..agent.main_agent import build_agent
 from ..agent.prompts import turn_message, unavailable_sources
 from ..config import ROOT, Settings
 from ..tools.mysql import MONTH
 from .context import task_context
 from .reports import deliver_report
 from .session_state import session_context
-from .state import ResearchTask, Session
+from .state import TOOL_PROGRESS, ResearchTask, Session
 
 if TYPE_CHECKING:
     from .tasks import TaskService
@@ -51,7 +53,9 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
             with task_context(task, session):
                 result = await research(service, task, session)
             checkpoint_id = await service.latest_checkpoint(session.id)
-            await deliver_report(task, result, session.evidence, service.settings.public_base_url, service.data_dir)
+            chat_settings = service.settings if service.agent_factory is build_agent else None
+            await deliver_report(task, result, session.evidence, service.settings.public_base_url, service.data_dir,
+                                 chat_settings)
             session.checkpoint_id = checkpoint_id
             if checkpoint_id:
                 session.legacy_messages = []
@@ -152,14 +156,31 @@ def record_tool_calls(task: ResearchTask, item: AIMessage, namespace: tuple, pen
         label = expert if name == "task" and isinstance(expert, str) and expert in EXPERTS else tool
         pending[key] = (tool, label, monotonic())
         args = tool_args(name, call["args"], redact)
-        task.publish("tool", f"正在调用 {label}", tool=tool, **({"args": args} if args else {}))
+        progress = TOOL_PROGRESS.get(label)
+        task.publish("tool", f"正在调用 {label}", tool=tool,
+                     **({"args": args} if args else {}), **({"progress": progress} if progress else {}))
+
+
+def web_progress(item: ToolMessage) -> str:
+    try:
+        results = json.loads(item.text)
+    except ValueError:
+        return ""
+    if not isinstance(results, list):
+        return ""
+    sources = {result["citation"] for result in results if isinstance(result, dict) and result.get("citation")}
+    if sources:
+        return f"我找到 {len(sources)} 条可引用来源。接下来核对口径。"
+    return "我还没找到可引用的公开资料。"
 
 
 def record_tool_result(task: ResearchTask, item: ToolMessage, namespace: tuple, pending: dict, redact):
     if call := pending.pop((namespace, item.tool_call_id), None):
         tool, label, started = call
         duration_ms = round((monotonic() - started) * 1000)
-        task.publish("tool_result", f"已收到 {label} 的结果", tool=tool, duration_ms=duration_ms)
+        progress = web_progress(item) if tool == "search_web" else ""
+        task.publish("tool_result", f"已收到 {label} 的结果", tool=tool, duration_ms=duration_ms,
+                     **({"progress": progress} if progress else {}))
         if tool == "task" and item.status == "success" and (finding := redact(item.text)[:160]):
             task.publish("finding", finding, tool=tool)
 
@@ -175,8 +196,7 @@ def record_updates(task: ResearchTask, updates: dict, namespace: tuple, counted_
             if not isinstance(item, AIMessage) or item.id in counted_messages:
                 continue
             if item.usage_metadata:
-                for field in ("input_tokens", "output_tokens"):
-                    task.usage[field] = task.usage.get(field, 0) + item.usage_metadata[field]
+                task.add_usage(item.usage_metadata)
             if item.id:
                 counted_messages.add(item.id)
             if item.additional_kwargs.get("reasoning_content"):
