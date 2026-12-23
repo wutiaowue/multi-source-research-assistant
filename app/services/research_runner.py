@@ -101,7 +101,7 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
             checkpoint_id = await service.latest_checkpoint(session.id)
             chat_settings = service.settings if service.agent_factory is build_agent else None
             await deliver_report(task, result, session.evidence, service.settings.public_base_url, service.data_dir,
-                                 chat_settings)
+                                 chat_settings, task.reply_style)
             session.checkpoint_id = checkpoint_id
             if checkpoint_id:
                 session.legacy_messages = []

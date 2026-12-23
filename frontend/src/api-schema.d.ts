@@ -69,6 +69,11 @@ export interface components {
             markdown: string;
             /** Chat Reply */
             chat_reply?: string;
+            /**
+             * Reply Style
+             * @enum {string}
+             */
+            reply_style?: "warm" | "concise" | "professional" | "friendly" | "calm";
             /** Draft */
             draft?: string;
             /** Files */

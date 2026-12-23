@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { exportConversation } from '../lib/export-conversation'
 import { conversationTitle } from '../lib/history'
 import { researchTemplates } from '../lib/research-templates'
+import type { ReplyStyle } from '../lib/reply-styles'
 import { isHelpShortcut, shortcuts } from '../lib/shortcuts'
 import type { Configuration } from '../lib/source-health'
 import type { Conversation } from '../types'
@@ -19,6 +20,8 @@ type Props = {
   dark: boolean
   initialView: PaletteView
   configuration?: Configuration
+  replyStyle: ReplyStyle
+  onReplyStyleChange: (style: ReplyStyle) => void
   canApplyTemplate: boolean
   onClose: () => void
   onSelect: (id: string | null) => void
@@ -38,7 +41,8 @@ type Option = {
 }
 
 export function CommandPalette({
-  conversations, current, busy, dark, initialView, configuration, canApplyTemplate, onClose, onSelect, onDaily, onTheme, onApplyTemplate,
+  conversations, current, busy, dark, initialView, configuration, replyStyle, onReplyStyleChange,
+  canApplyTemplate, onClose, onSelect, onDaily, onTheme, onApplyTemplate,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -134,7 +138,7 @@ export function CommandPalette({
       </button>}
       <button type="button" className="workbench-close" aria-label={`关闭${title}`} onClick={close}><HistoryIcon name="close" /></button>
     </header>
-    {view === 'settings' && <Settings configuration={configuration} />}
+    {view === 'settings' && <Settings configuration={configuration} replyStyle={replyStyle} onReplyStyleChange={onReplyStyleChange} />}
     {view === 'help' && <dl className="shortcut-list">
       {shortcuts.map(([keys, action]) => <div key={keys}>
         <dt><kbd>{keys}</kbd></dt><dd>{action}</dd>

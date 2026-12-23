@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { cancelTask, demoMode, request, RequestError, submitTask } from '../lib/api'
 import { active, loadHistory, mergeHistory } from '../lib/history'
+import type { ReplyStyle } from '../lib/reply-styles'
 import type { Conversation, ConversationSettings, DraftFile, HistoryResponse, HistoryStatus, ResearchTask, Turn } from '../types'
 
 import { useHistoryPersistence } from './useHistoryPersistence'
 
-export function useTasks() {
+export function useTasks(replyStyle: ReplyStyle) {
   const [history, setHistory] = useState(loadHistory)
   const [submitting, setSubmitting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -119,7 +120,7 @@ export function useTasks() {
     try {
       const localOnly = edit && !active(edit.task) && !demoMode && edit.task.evidence === undefined
       const { replaced_id, ...result } = await submitTask(question, files,
-        localOnly ? undefined : conversation?.id, localOnly ? undefined : edit?.task.id)
+        localOnly ? undefined : conversation?.id, localOnly ? undefined : edit?.task.id, replyStyle)
       const attachments = edit && !localOnly ? edit.attachments : files.map((file) => file.name)
       const turn = { question, attachments, task: result }
       setHistory((current) => {

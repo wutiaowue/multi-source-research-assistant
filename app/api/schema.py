@@ -1,5 +1,7 @@
 from typing import Literal, NotRequired, TypedDict
 
+from ..services.state import ReplyStyle
+
 
 class TaskEventResponse(TypedDict):
     kind: str
@@ -31,6 +33,7 @@ class ResearchTaskResponse(TypedDict):
     events: list[TaskEventResponse]
     markdown: str
     chat_reply: NotRequired[str]
+    reply_style: NotRequired[ReplyStyle]
     draft: NotRequired[str]
     files: list[str]
     sent_at: NotRequired[str]

@@ -3,11 +3,15 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
+from typing import Literal, get_args
 
 from ..evidence import Evidence
 
 FINAL_STATES = {"completed", "cancelled", "failed"}
 REPORT_FILES = {"report.md", "report.pdf"}
+ReplyStyle = Literal["warm", "concise", "professional", "friendly", "calm"]
+DEFAULT_REPLY_STYLE: ReplyStyle = "warm"
+REPLY_STYLES = frozenset(get_args(ReplyStyle))
 PROGRESS = {
     "think": "我在梳理证据，接下来核对来源。",
     "finding": "我已收到专家发现，接下来汇总证据。",
@@ -46,6 +50,7 @@ class ResearchTask:
     markdown: str = ""
     draft: str = ""
     chat_reply: str = ""
+    reply_style: str = DEFAULT_REPLY_STYLE
     markdown_normalized: bool = False
     question: str = ""
     attachments: list[str] = field(default_factory=list)
@@ -84,6 +89,7 @@ class ResearchTask:
             "markdown": self.markdown, "files": sorted(REPORT_FILES) if self.state == "completed" else [],
             "evidence": self.evidence, "sent_at": self.sent_at,
             **({"usage": self.usage} if self.usage else {}),
+            "reply_style": self.reply_style,
             **({"chat_reply": self.chat_reply} if self.chat_reply else {}),
             **({"draft": self.draft} if include_draft and self.state == "running" and self.draft else {}),
             **({"markdown_normalized": True} if self.markdown_normalized else {}),

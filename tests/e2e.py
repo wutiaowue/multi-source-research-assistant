@@ -71,13 +71,14 @@ def run_api():
         assert client.get("/api/health?detail=1").json()["services"]["deepseek"]
         assert client.post("/api/tasks", data={"question": "  "}).status_code == 422
         response = client.post(
-            "/api/tasks", data={"question": "生成 2026 年 10 月国内零售销量持久化测试研报"},
+            "/api/tasks", data={"question": "生成 2026 年 10 月国内零售销量持久化测试研报", "reply_style": "friendly"},
             files=[("files", (name, (TEST_ROOT / name).read_bytes()))
                    for name in ("样例.docx", "扫描样例.pdf", "销量.xlsx")],
         )
         assert response.status_code == 202, response.text
         task = complete_streamed_task(client, response.json())
         assert task["state"] == "completed", task
+        assert task["reply_style"] == "friendly" and task["chat_reply"].startswith("这份我整理好啦。")
         calls = [event["message"].removeprefix("正在调用 ") for event in task["events"] if event["kind"] == "tool"]
         assert calls == [
             "web-research", "search_web", "database-research", "lookup_monthly_sales",
@@ -139,13 +140,17 @@ def run_api():
         assert "口径 173" in json.dumps(json.loads(structure.read_text(encoding="utf-8")), ensure_ascii=False)
         pdf_structure = structure.with_name("1.pdf.structure.json")
         assert json.loads(pdf_structure.read_text(encoding="utf-8"))[0]["page_idx"] == 1
-        follow_up = client.post("/api/tasks", data={"question": "请复核", "session_id": task["session_id"]})
+        follow_up = client.post("/api/tasks", data={
+            "question": "请复核", "session_id": task["session_id"], "reply_style": "professional",
+        })
         assert follow_up.status_code == 202, follow_up.text
         follow_up_task = follow_up.json()
         with client.websocket_connect(f"/ws/{follow_up_task['id']}") as ws:
             while follow_up_task["state"] in {"queued", "running"}:
                 follow_up_task = ws.receive_json()
         assert follow_up_task["state"] == "completed" and "已复核" in follow_up_task["markdown"], follow_up_task
+        assert follow_up_task["reply_style"] == "professional"
+        assert follow_up_task["chat_reply"].startswith("我已完成研报整理。")
         assert urls[1] in follow_up_task["markdown"]
         assert not any(event["kind"] == "tool" for event in follow_up_task["events"])
         cancel = client.post("/api/tasks", data={"question": "取消测试"}).json()
@@ -181,6 +186,7 @@ def run_api():
         assert turns[0]["attachments"] == ["样例.docx", "扫描样例.pdf", "销量.xlsx"]
         persisted = restarted.get(f"/api/tasks/{task['id']}").json()
         assert persisted == turns[0]["task"] == task
+        assert turns[1]["task"]["reply_style"] == "professional"
         assert {item["url"] for item in persisted["evidence"].values()} == set(urls)
         assert conversations[1]["turns"][0]["task"]["state"] == "cancelled"
         assert "draft" not in conversations[1]["turns"][0]["task"]
@@ -193,6 +199,7 @@ def run_api():
         assert restarted.get(f"{path}/0.docx", params={"session_id": task["session_id"]}).status_code == 404
         assert restarted.get(urls[1]).status_code == restarted.get(urls[2]).status_code == 200
     print("PASS: Specialists, uploads, citations, exports, follow-up, cancellation and SQLite history without drafts")
+    print("PASS: Friendly and professional reply styles are saved independently across follow-up and restart")
 
 
 if __name__ == "__main__":

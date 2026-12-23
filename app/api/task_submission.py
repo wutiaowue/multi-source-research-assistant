@@ -7,7 +7,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import Field
 
 from ..limits import QUESTION_MAX_CHARS
-from ..services.state import FINAL_STATES, ResearchTask, Session
+from ..services.state import DEFAULT_REPLY_STYLE, FINAL_STATES, REPLY_STYLES, ResearchTask, Session
 from ..services.tasks import TaskService
 from .errors import CodedError
 from .task_uploads import MAX_FILES, catalog_unavailable, parse_references, reusable_sources, stage_task_files
@@ -47,7 +47,7 @@ def submission_session(service: TaskService, session_id: str | None, edit_task_i
 async def queue_submission(
     service: TaskService, question: str, session_id: str | None, files: list[UploadFile] | None,
     edit_task_id: str | None, restore_task_id: str | None, retained_files: list[str] | None,
-    reuse_files: str | None, catalog_upload_ids: list[str] | None,
+    reuse_files: str | None, catalog_upload_ids: list[str] | None, reply_style: str,
 ):
     sessions, history = service.sessions, service.history
     files = files or []
@@ -60,7 +60,7 @@ async def queue_submission(
     original = validate_submission(service, session_id, edit_task_id, file_count)
     reusable = reusable_sources(service, session_id, restore_task_id, retained_files, references, catalog_ids)
     session, reopening, replacing = submission_session(service, session_id, edit_task_id)
-    task = ResearchTask(uuid4().hex, session.id, question=question.strip())
+    task = ResearchTask(uuid4().hex, session.id, question=question.strip(), reply_style=reply_style)
     folder = service.data_dir / session.id / "uploads" / task.id
     session.changing = True
     if reopening:
@@ -95,8 +95,12 @@ def submission_router(service: TaskService):
         retained_files: Annotated[list[str] | None, Form()] = None,
         reuse_files: Annotated[str | None, Form(max_length=20_000)] = None,
         catalog_upload_ids: Annotated[list[Annotated[str, Field(pattern=r"^[0-9a-f]{32}$")]] | None, Form()] = None,
+        reply_style: Annotated[str | None, Form()] = None,
     ):
+        style = reply_style or DEFAULT_REPLY_STYLE
+        if style not in REPLY_STYLES:
+            raise HTTPException(422, "不支持的回复风格")
         return await queue_submission(service, question, session_id, files, edit_task_id, restore_task_id,
-                                      retained_files, reuse_files, catalog_upload_ids)
+                                      retained_files, reuse_files, catalog_upload_ids, style)
 
     return router

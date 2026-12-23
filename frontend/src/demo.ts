@@ -1,4 +1,5 @@
 import { active, loadHistory } from './lib/history'
+import { demoChatReplies, normalizeReplyStyle } from './lib/reply-styles'
 import type { ActiveTask, ResearchTask, TaskEvent, Upload, UploadCatalogResponse } from './types'
 import { demoStatus, samples } from './demo-data'
 
@@ -27,7 +28,7 @@ function advanceQueue() {
       task.state = 'completed'
       delete task.draft
       task.markdown = entry.result
-      task.chat_reply = '我把样例研报整理好了。摘要和全文都可以查看。'
+      task.chat_reply = demoChatReplies[normalizeReplyStyle(task.reply_style)]
     } else {
       task.state = 'running'
       if (elapsed >= draftAt) task.draft = entry.result.slice(0, Math.ceil((elapsed - draftAt + 1) * entry.result.length / 2200))
@@ -60,6 +61,11 @@ function catalogUploads(): Upload[] {
 
 function startTask(body: FormData) {
   const prompt = String(body.get('question') ?? '')
+  const requestedStyle = body.get('reply_style')
+  const replyStyle = normalizeReplyStyle(requestedStyle)
+  if (requestedStyle && requestedStyle !== replyStyle) {
+    return Response.json({ detail: '不支持的回复风格' }, { status: 422 })
+  }
   const previousSession = body.get('session_id')
   const editId = body.get('edit_task_id')
   const original = typeof editId === 'string' ? tasks.get(editId) : undefined
@@ -104,6 +110,7 @@ function startTask(body: FormData) {
       : /搜索产品|竞品/.test(prompt) ? samples.competitors : samples.industry
   const task: ResearchTask = {
     id: demoId(),
+    reply_style: replyStyle,
     sent_at: new Date().toISOString(),
     session_id: typeof previousSession === 'string' ? previousSession : demoId(),
     state: 'queued',

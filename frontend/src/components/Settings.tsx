@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { demoMode } from '../lib/api'
 import { copyText } from '../lib/clipboard'
+import { replyStyles, type ReplyStyle } from '../lib/reply-styles'
 import type { Configuration } from '../lib/source-health'
 
 const settings = [
@@ -11,8 +12,13 @@ const settings = [
   ['mineru', 'MinerU', 'MINERU_API_TOKEN'],
 ] as const
 
-export function Settings({ configuration }: { configuration?: Configuration }) {
+export function Settings({ configuration, replyStyle, onReplyStyleChange }: {
+  configuration?: Configuration
+  replyStyle: ReplyStyle
+  onReplyStyleChange: (style: ReplyStyle) => void
+}) {
   const [feedback, setFeedback] = useState('')
+  const styleId = useId()
   const rows = settings.map(([key, name, env]) => {
     const configured = configuration?.[key]
     const status = configured === undefined ? '待确认' : configured ? '已配置' : '未配置'
@@ -29,6 +35,17 @@ export function Settings({ configuration }: { configuration?: Configuration }) {
   }
 
   return <>
+    <fieldset className="settings-style" style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
+      <legend>回复风格</legend>
+      {replyStyles.map(({ id, label, hint }) => <label key={id}
+        style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, cursor: 'pointer' }}>
+        <input type="radio" name="reply-style" value={id} checked={replyStyle === id}
+          onChange={() => onReplyStyleChange(id)} aria-labelledby={`${styleId}-${id}`}
+          aria-describedby={`${styleId}-${id}-hint`} style={{ accentColor: 'var(--accent)' }} />
+        <span><strong id={`${styleId}-${id}`}>{label}</strong>
+          <small id={`${styleId}-${id}-hint`} style={{ display: 'block', color: 'var(--muted)' }}>{hint}</small></span>
+      </label>)}
+    </fieldset>
     {demoMode && <p className="settings-note">演示配置状态</p>}
     <dl className="settings-list">
       {rows.map(({ key, name, env, configured, status }) => <div key={key}>

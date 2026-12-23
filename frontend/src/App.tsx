@@ -17,9 +17,11 @@ import { useToasts } from './hooks/useToasts'
 import { useWorkbenchShortcuts } from './hooks/useWorkbenchShortcuts'
 import { cancelTask, demoMode } from './lib/api'
 import { active } from './lib/history'
+import { DEFAULT_REPLY_STYLE, normalizeReplyStyle, type ReplyStyle } from './lib/reply-styles'
 import type { Draft, DraftFile, ResearchTask, Turn } from './types'
 
 const disconnectMessage = '与后端连接中断，正在重连…'
+const replyStyleKey = 'research-assistant.reply-style.v1'
 
 const DailyNews = lazy(() => import('./components/DailyNews').then(({ DailyNews }) => ({ default: DailyNews })))
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(({ CommandPalette }) => ({ default: CommandPalette })))
@@ -31,11 +33,15 @@ export function App() {
   const { status, availability, sources, configuration, refreshSources, queueSignal, usage } = useHealth()
   const { items: notifications, notify, dismiss } = useToasts()
   const previousStatus = useRef(status)
+  const [replyStyle, setReplyStyle] = useState(() => {
+    try { return normalizeReplyStyle(localStorage.getItem(replyStyleKey)) }
+    catch { return DEFAULT_REPLY_STYLE }
+  })
   const {
     history, historyStatus, storageError, error, turns, task,
     canLoadMore, loadingMore, loadMoreHistory, pendingConversation, detailError,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
-  } = useTasks()
+  } = useTasks(replyStyle)
   const [draftKey, setDraftKey] = useState(0)
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
@@ -111,6 +117,12 @@ export function App() {
     }
   }, [latest?.id])
 
+  function changeReplyStyle(style: ReplyStyle) {
+    setReplyStyle(style)
+    try { localStorage.setItem(replyStyleKey, style) }
+    catch { /* The current selection still applies when storage is unavailable. */ }
+  }
+
   return (
     <>
       <a className="skip-link" href="#question">跳到输入框</a>
@@ -162,7 +174,7 @@ export function App() {
       </main>
       {workbenchPanel && workbenchPanel !== 'queue' && workbenchPanel !== 'sources' && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
-          initialView={workbenchPanel} configuration={configuration}
+          initialView={workbenchPanel} configuration={configuration} replyStyle={replyStyle} onReplyStyleChange={changeReplyStyle}
           canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}
           onApplyTemplate={(question) => {
             if (!composer.current?.applyTemplate(question)) return false
