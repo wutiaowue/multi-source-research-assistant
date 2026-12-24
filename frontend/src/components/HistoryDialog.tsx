@@ -5,14 +5,14 @@ import type { DialogAction } from './ConversationMenu'
 
 const titles = { rename: '重命名会话', group: '新建分组', delete: '删除会话' }
 
+export type HistoryDialogTarget = { item: Conversation; action: DialogAction } | { item?: undefined; action: 'group' }
+
 type Props = {
-  item: Conversation
-  action: DialogAction
   submitting: boolean
   error: string
   onDismiss: () => void
   onConfirm: (changes: ConversationSettings | null) => void
-}
+} & HistoryDialogTarget
 
 export function HistoryDialog({ item, action, submitting, error, onDismiss, onConfirm }: Props) {
   const [value, setValue] = useState(() => action === 'rename' ? conversationTitle(item).replace(/\s+/g, ' ').slice(0, 80) : '')
@@ -43,7 +43,11 @@ export function HistoryDialog({ item, action, submitting, error, onDismiss, onCo
         placeholder={grouping ? '输入分组名称' : '输入会话名称'}
         maxLength={grouping ? 40 : 80} value={value} disabled={submitting}
         onChange={(e) => setValue(e.target.value)} onFocus={(e) => e.target.select()}
-        onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && e.keyCode !== 229) confirm() }} />
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing || event.keyCode === 229) return
+          event.preventDefault()
+          confirm()
+        }} />
     )}
     {error && <p className="notice" role="alert">{error}</p>}
     <div className="history-dialog-actions">
@@ -51,7 +55,7 @@ export function HistoryDialog({ item, action, submitting, error, onDismiss, onCo
       {deleting && !item.archived && <button type="button" disabled={submitting}
         onClick={() => onConfirm({ archived: true })}>改为归档</button>}
       <button type="button" onClick={confirm} disabled={!canConfirm} className={deleting ? 'danger' : 'primary'}>
-        {deleting ? '确认删除' : grouping ? '创建并移入' : '保存'}
+        {deleting ? '确认删除' : grouping ? item ? '创建并移入' : '创建分组' : '保存'}
       </button>
     </div>
   </dialog>

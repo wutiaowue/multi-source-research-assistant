@@ -1,14 +1,29 @@
 import { lazy, Suspense, useState, type Ref } from 'react'
+import { demoMode } from '../lib/api'
 import { active, conversationTitle } from '../lib/history'
 import { sourceKeys, sourceLabel, sourceNames, sourceState, type Sources } from '../lib/source-health'
 import { styleVariable } from '../lib/style-names'
 import type { Conversation, ConversationSettings, History, HistoryStatus, Upload } from '../types'
-import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
-import { HistoryDialog } from './HistoryDialog'
-import { HistoryGroups } from './HistoryGroups'
+import { ConversationMenu, HistoryIcon } from './ConversationMenu'
+import { HistoryDialog, type HistoryDialogTarget } from './HistoryDialog'
+import { groupSortOptions, HistoryGroups, type GroupSort } from './HistoryGroups'
 import './Sidebar.css'
 
 const UploadCatalog = lazy(() => import('./UploadCatalog').then(({ UploadCatalog }) => ({ default: UploadCatalog })))
+const groupsKey = demoMode ? 'research-assistant.demo.groups.v1' : 'research-assistant.groups.v1'
+type GroupPreferences = { names: string[]; order: GroupSort }
+
+function savedGroups(): GroupPreferences {
+  try {
+    const saved = JSON.parse(localStorage.getItem(groupsKey) ?? 'null') as Partial<GroupPreferences> | null
+    const names = Array.isArray(saved?.names)
+      ? saved.names.filter((name) => typeof name === 'string' && name.trim() && name.length <= 40) : []
+    const order = groupSortOptions.find(([key]) => key === saved?.order)?.[0] ?? 'recent'
+    return { names, order }
+  } catch {
+    return { names: [], order: 'recent' }
+  }
+}
 
 type Props = {
   history: History
@@ -40,10 +55,31 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   const [catalogOpen, setCatalogOpen] = useState(false)
   const [catalogKey, setCatalogKey] = useState(0)
   const [menuId, setMenuId] = useState<string>()
-  const [dialog, setDialog] = useState<{ item: Conversation; action: DialogAction }>()
+  const [dialog, setDialog] = useState<HistoryDialogTarget>()
   const [error, setError] = useState('')
+  const [groupPreferences, setGroupPreferences] = useState(savedGroups)
   const { conversations } = history
-  const names = [...new Set(conversations.flatMap((item) => item.group ? [item.group] : []))]
+  const names = [...new Set([...conversations.flatMap((item) => item.group ? [item.group] : []), ...groupPreferences.names])]
+
+  function saveGroups(next: GroupPreferences) {
+    setError('')
+    try {
+      localStorage.setItem(groupsKey, JSON.stringify(next))
+      setGroupPreferences(next)
+      return true
+    } catch {
+      setError('浏览器无法保存分组设置，请重试。')
+      return false
+    }
+  }
+
+  function createGroup(name: string) {
+    if (names.includes(name)) {
+      setError('已存在同名分组')
+      return
+    }
+    if (saveGroups({ ...groupPreferences, names: [name, ...groupPreferences.names] })) setDialog(undefined)
+  }
 
   function selectConversation(id: string | null) {
     onSelect(id)
@@ -125,7 +161,9 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
       <nav id="history-list" className={historyOpen ? 'history-list open' : 'history-list'} aria-label="会话历史">
         {historyStatus === 'loading' && <p className="muted" role="status">正在读取会话历史…</p>}
         {error && !dialog && <p className="notice" role="alert">{error}</p>}
-        <HistoryGroups conversations={conversations} ready={historyStatus === 'ready'} renderItem={renderItem} />
+        <HistoryGroups conversations={conversations} ready={historyStatus === 'ready'} localGroups={groupPreferences.names}
+          order={groupPreferences.order} onSort={(order) => saveGroups({ ...groupPreferences, order })}
+          onCreate={() => { setError(''); setDialog({ action: 'group' }) }} renderItem={renderItem} />
         {canLoadMore && <button type="button" className="history-overflow-toggle" disabled={loadingMore}
           onClick={onLoadMore}>{loadingMore ? '正在加载…' : '加载更早会话'}</button>}
         <details className="history-group history-archive" onToggle={(event) => setCatalogOpen(event.currentTarget.open)}>
@@ -146,7 +184,10 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
       </div>
       {dialog && <HistoryDialog {...dialog} submitting={submitting} error={error}
         onDismiss={() => { setDialog(undefined); setError('') }}
-        onConfirm={(changes) => void manage(dialog.item, changes)} />}
+        onConfirm={(changes) => {
+          if (dialog.item) void manage(dialog.item, changes)
+          else if (changes?.group) createGroup(changes.group)
+        }} />}
     </aside>
   )
 }
