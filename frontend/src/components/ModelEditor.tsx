@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { discoverModels, type DiscoveredModel, type ModelConnection, type ModelInput } from '../lib/models'
 import { parseModelValue } from '../lib/model-values'
+import { styleVariable } from '../lib/style-names'
 import type { Model } from '../types'
 
 const tokenFields = [
@@ -132,7 +133,8 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
           setManualModel(!item)
           if (item) pickModel(item)
           else setModel('')
-        }} style={{ width: '100%', minHeight: 34, padding: '4px 8px', border: '1px solid var(--control)', borderRadius: 6 }}>
+        }} style={{ width: '100%', minHeight: 34, padding: '4px 8px',
+          border: `1px solid ${styleVariable('--control')}`, borderRadius: 6 }}>
           {loaded?.map(({ id }) => <option value={id} key={id}>{id}</option>)}
           <option value="">手动输入</option>
         </select></label>
