@@ -24,12 +24,12 @@ export function SettingsPage({ goBack, showModels, usage, ...settings }: Compone
   return <section className="settings-page" aria-labelledby="settings-title" tabIndex={-1}
     style={{ minWidth: 0, minHeight: 0, overflowY: 'auto', background: styleVariable('--paper') }}>
     <header className="settings-page-header" style={{
-      position: 'sticky', top: 0, zIndex: 2, display: 'flex', gap: 12, alignItems: 'center',
+      position: 'sticky', top: 0, zIndex: 2, display: 'flex', alignItems: 'center',
       padding: `12px ${padding}`, background: styleVariable('--paper'), borderBottom: `1px solid ${styleVariable('--line')}`,
     }}>
+      <h1 id="settings-title" ref={title} className="sr-only" tabIndex={-1}>工作台设置</h1>
       <button type="button" className="settings-back" aria-label="返回工作台" onClick={goBack}
         style={{ minHeight: 44, paddingInline: 6, color: styleVariable('--accent') }}>← 返回</button>
-      <h1 id="settings-title" ref={title} tabIndex={0} style={{ fontSize: 20, fontWeight: 680 }}>工作台设置</h1>
     </header>
     <div className="settings-page-body" style={{ maxWidth: 880, marginInline: 'auto', padding: `16px ${padding} 32px` }}>
       <UsageBadge usage={usage} />
