@@ -53,7 +53,6 @@ export function compactStyles(): UserConfig {
   }
 
   return {
-    build: { cssCodeSplit: false },
     css: {
       transformer: 'lightningcss',
       lightningcss: {

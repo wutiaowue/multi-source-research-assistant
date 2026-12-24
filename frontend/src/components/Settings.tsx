@@ -2,9 +2,11 @@ import { useId, useState } from 'react'
 import { demoMode } from '../lib/api'
 import { copyText } from '../lib/clipboard'
 import { replyStyles, type ReplyStyle } from '../lib/reply-styles'
+import type { SettingsSection } from '../lib/route'
 import type { Configuration } from '../lib/source-health'
-import { styleVariable } from '../lib/style-names'
+import type { UsageTotals } from '../lib/usage'
 import { ModelSettings, type ModelSettingsProps } from './ModelSettings'
+import { UsageBadge } from './UsageBadge'
 
 const settings = [
   ['deepseek', 'DeepSeek', 'DEEPSEEK_API_KEY'],
@@ -14,7 +16,9 @@ const settings = [
   ['mineru', 'MinerU', 'MINERU_API_TOKEN'],
 ] as const
 
-export function Settings({ configuration, replyStyle, onReplyStyleChange, modelSettings }: {
+export function Settings({ section, usage, configuration, replyStyle, onReplyStyleChange, modelSettings }: {
+  section: SettingsSection
+  usage?: UsageTotals
   configuration?: Configuration
   replyStyle: ReplyStyle
   onReplyStyleChange: (style: ReplyStyle) => void
@@ -37,35 +41,46 @@ export function Settings({ configuration, replyStyle, onReplyStyleChange, modelS
     }
   }
 
-  return <>
-    <section>
-      <fieldset className="settings-style" style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
-        <legend><h2 style={{ fontWeight: 680 }}>回复风格</h2></legend>
-        {replyStyles.map(({ id, label, hint }) => <label key={id}
-          style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 14, cursor: 'pointer' }}>
+  if (section === 'models') return <ModelSettings {...modelSettings} />
+  if (section === 'general') return <>
+    <section aria-labelledby="setting-reply-style">
+      <h2 className="settings-section-title" id="setting-reply-style" tabIndex={-1}>回复风格</h2>
+      <fieldset className="settings-card settings-style" aria-labelledby="setting-reply-style">
+        {replyStyles.map(({ id, label, hint }) => <label key={id} className="settings-row">
+          <span className="settings-row-text"><strong id={`${styleId}-${id}`}>{label}</strong>
+            <small id={`${styleId}-${id}-hint`}>{hint}</small></span>
           <input type="radio" name="reply-style" value={id} checked={replyStyle === id}
             onChange={() => onReplyStyleChange(id)} aria-labelledby={`${styleId}-${id}`}
-            aria-describedby={`${styleId}-${id}-hint`} style={{ accentColor: styleVariable('--accent') }} />
-          <span><strong id={`${styleId}-${id}`} style={{ fontWeight: 600 }}>{label}</strong>
-            <small id={`${styleId}-${id}-hint`} style={{ display: 'block', fontSize: 13, color: styleVariable('--muted') }}>{hint}</small></span>
+            aria-describedby={`${styleId}-${id}-hint`} className="settings-row-control" />
         </label>)}
       </fieldset>
     </section>
-    <ModelSettings {...modelSettings} />
-    <section>
-      <h2 style={{ fontWeight: 680 }}>配置状态</h2>
-      {demoMode && <p className="settings-note">演示配置状态</p>}
-      <dl className="settings-list">
-        {rows.map(({ key, name, env, configured, status }) => <div key={key}>
-          <dt>{name}<small>{env}</small></dt>
-          <dd data-missing={configured === false || undefined}>{status}</dd>
-        </div>)}
-      </dl>
-      {configuration?.mineru === false && <p className="settings-note">解析 PDF 或 Word 前，请在项目根目录的 .env 配置 MINERU_API_TOKEN 后重启后端。</p>}
-      <div className="source-panel-actions">
-        <p role="status">{feedback}</p>
-        <button type="button" onClick={() => void copy()}>复制配置状态</button>
-      </div>
+    <section aria-labelledby="setting-usage">
+      <h2 className="settings-section-title" id="setting-usage" tabIndex={-1}>关于与用量</h2>
+      <div className="settings-card"><div className="settings-row">
+        <strong className="settings-row-text">今日用量</strong><UsageBadge usage={usage} />
+      </div></div>
     </section>
   </>
+  return <section aria-labelledby="setting-config-status">
+    <h2 className="settings-section-title" id="setting-config-status" tabIndex={-1}>配置状态</h2>
+    <div className="settings-card">
+      <dl>
+        {rows.map(({ key, name, env, configured, status }) => <div className="settings-row" key={key}>
+          <dt className="settings-row-text"><strong>{name}</strong><small>{env}</small></dt>
+          <dd className="settings-row-control" data-missing={configured === false || undefined}>{status}</dd>
+        </div>)}
+      </dl>
+      {(demoMode || configuration?.mineru === false) && <div className="settings-row settings-note">
+        <div>
+          {demoMode && <p>演示配置状态</p>}
+          {configuration?.mineru === false && <p>解析 PDF 或 Word 前，请在项目根目录的 .env 配置 MINERU_API_TOKEN 后重启后端。</p>}
+        </div>
+      </div>}
+      <div className="settings-row source-panel-actions">
+        <p role="status">{feedback}</p>
+        <button id="setting-copy-config" type="button" onClick={() => void copy()}>复制配置状态</button>
+      </div>
+    </div>
+  </section>
 }

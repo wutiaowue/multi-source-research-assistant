@@ -20,7 +20,7 @@ import { active } from './lib/history'
 import { sessionContextTokens } from './lib/context-ring'
 import { changeModel, fetchModels, type ModelInput } from './lib/models'
 import { DEFAULT_REPLY_STYLE, normalizeReplyStyle, type ReplyStyle } from './lib/reply-styles'
-import { parseRoute, SETTINGS_HASH, type AppRoute } from './lib/route'
+import { parseRoute, settingsHash, type AppRoute, type SettingsSection } from './lib/route'
 import type { Draft, DraftFile, ModelList, ResearchTask, Turn } from './types'
 
 const disconnectMessage = '与后端连接中断，正在重连…'
@@ -60,8 +60,7 @@ export function App() {
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
   const [dailyOpen, setDailyOpen] = useState(false)
   const [route, setRoute] = useState<AppRoute>(() => parseRoute(location.hash))
-  const settingsOpen = route === 'settings'
-  const [showModels, setShowModels] = useState(false)
+  const settingsOpen = route.view === 'settings'
   const [workbenchPanel, setWorkbenchPanel] = useState<PaletteView | 'queue' | 'sources'>()
   const activeTasks = history.conversations.flatMap((item) => item.turns.filter((turn) => active(turn.task)).map(({ task }) => task))
   const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), workbenchPanel === 'queue', queueSignal)
@@ -110,18 +109,6 @@ export function App() {
     const title = document.title
     document.title = '工作台设置 · 多源研报助手'
     return () => { document.title = title }
-  }, [settingsOpen])
-
-  useEffect(() => {
-    if (!settingsOpen) return
-    function onEscape(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
-        document.querySelector('dialog[open], :popover-open, .settings-page [aria-expanded="true"]')) return
-      event.preventDefault()
-      returnToWorkspace()
-    }
-    window.addEventListener('keydown', onEscape)
-    return () => window.removeEventListener('keydown', onEscape)
   }, [settingsOpen])
 
   useEffect(() => {
@@ -186,11 +173,19 @@ export function App() {
     catch { /* The current selection still applies when storage is unavailable. */ }
   }
 
-  function openSettings(focusModels = false) {
-    if (parseRoute(location.hash) === 'settings') return
+  function selectSettings(section: SettingsSection) {
+    window.history.replaceState(window.history.state, '', settingsHash(section))
+    setRoute({ view: 'settings', section })
+  }
+
+  function openSettings(section: SettingsSection = 'general') {
+    const current = parseRoute(location.hash)
+    if (current.view === 'settings') {
+      if (current.section !== section) selectSettings(section)
+      return
+    }
     settingsOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setShowModels(focusModels)
-    location.hash = SETTINGS_HASH
+    location.hash = settingsHash(section)
     window.history.replaceState({ ...window.history.state, fromWorkspaceSettings: true }, '')
   }
 
@@ -198,7 +193,7 @@ export function App() {
     if (!settingsOpen) return
     settingsOrigin.current = undefined
     window.history.replaceState(null, '', '#/')
-    setRoute('primary')
+    setRoute({ view: 'primary' })
   }
 
   async function updateModels(path: string, payload?: ModelInput | { id: string }) {
@@ -254,7 +249,7 @@ export function App() {
             availability={model && status === 'online' ? { deepseek: model.has_key } : availability}
             submitting={submitting || pendingConversation} cancelling={cancelling} error={error}
             modelSwitch={{ model, models: modelList?.models, contextTokens, usage, error: modelError,
-              onSelectModel: selectModel, onManageModels: () => openSettings(true) }}
+              onSelectModel: selectModel, onManageModels: () => openSettings('models') }}
             onSubmit={send} onCancel={cancel} onOpenTemplates={() => setWorkbenchPanel('templates')}
             attachmentHistory={demoMode || currentConversation?.fromServer ? turns : undefined} />
         </section>
@@ -267,8 +262,9 @@ export function App() {
         {dailyOpen && <Suspense fallback={<section className="daily-page" role="status">正在加载 AI 日报…</section>}>
           <DailyNews onFetchFailed={reportDailyFailure} />
         </Suspense>}
-        {settingsOpen && <Suspense fallback={<section className="settings-page" role="status">正在打开设置…</section>}>
-          <SettingsPage goBack={returnToWorkspace} showModels={showModels} configuration={configuration} usage={usage}
+        {route.view === 'settings' && <Suspense fallback={<section className="settings-page" role="status">正在打开设置…</section>}>
+          <SettingsPage goBack={returnToWorkspace} section={route.section} onSectionChange={selectSettings}
+            configuration={configuration} usage={usage}
             replyStyle={replyStyle} onReplyStyleChange={changeReplyStyle} modelSettings={{
               catalog: modelList, error: modelError, onSelect: selectModel,
               onSave: (value) => updateModels('', value), onDelete: (id) => updateModels(`/${encodeURIComponent(id)}`),
