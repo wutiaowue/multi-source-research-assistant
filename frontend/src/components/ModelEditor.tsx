@@ -23,19 +23,20 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
   editing: Model | null; pending: boolean; onSave: (value: ModelInput) => void; onCancel: () => void
 }) {
   const thresholdErrorId = useId()
-  const modelLabelId = useId()
+  const modelNameId = useId()
+  const modelListId = useId()
   const request = useRef<AbortController>(null)
+  const modelListButton = useRef<HTMLButtonElement>(null)
   const [provider, setProvider] = useState(editing?.provider ?? 'deepseek')
   const [replaceKey, setReplaceKey] = useState(false)
   const [loaded, setLoaded] = useState<DiscoveredModel[]>()
   const [loading, setLoading] = useState(false)
   const [problem, setProblem] = useState('')
   const [model, setModel] = useState(editing?.model ?? '')
-  const [manualModel, setManualModel] = useState(false)
+  const [modelListOpen, setModelListOpen] = useState(false)
   const [values, setValues] = useState({ context_window: String(editing?.context_window ?? ''),
     max_output: String(editing?.max_output ?? ''), compact_threshold: editing?.compact_threshold ? String(editing.compact_threshold) : '' })
   const ready = editing?.builtin || loaded !== undefined
-  const listedModel = !manualModel && loaded?.some(({ id }) => id === model) ? model : ''
   const busy = loading || pending
   const window = parseModelValue(values.context_window, model)
   const maxOutput = values.max_output.trim() ? parseModelValue(values.max_output, model) : Math.min(8192, window ?? 8192)
@@ -46,6 +47,7 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
 
   function resetDiscovery() {
     setLoaded(undefined)
+    setModelListOpen(false)
     setProblem('')
   }
 
@@ -67,7 +69,7 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
       if (controller.signal.aborted) return
       setLoaded(result.models)
       const first = result.models[0]
-      if (!model && !manualModel && first) pickModel(first)
+      if (!model && first) pickModel(first)
     } catch (reason) {
       if (!controller.signal.aborted) setProblem(reason instanceof Error ? reason.message : '无法加载模型')
     } finally {
@@ -125,23 +127,48 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
     {loaded && <p role="status">模型已加载，可从列表选择或手动填写模型名</p>}
     <fieldset disabled={!ready || busy} style={fieldset}>
       <legend>模型配置</legend>
-      {editing?.builtin ? <label>模型名<input name="model" disabled value={model} /></label> : <>
-        <label><span id={modelLabelId}>模型名</span><select name="model" aria-labelledby={modelLabelId}
-          value={listedModel} onChange={(event) => {
-          const name = event.target.value
-          const item = loaded?.find(({ id }) => id === name)
-          setManualModel(!item)
-          if (item) pickModel(item)
-          else setModel('')
-        }} style={{ width: '100%', minHeight: 34, padding: '4px 8px',
-          border: `1px solid ${styleVariable('--control')}`, borderRadius: 6 }}>
-          {loaded?.map(({ id }) => <option value={id} key={id}>{id}</option>)}
-          <option value="">手动输入</option>
-        </select></label>
-        {loaded && !listedModel && <label>手动输入模型名<input name="manual_model" required maxLength={80} value={model}
-          autoComplete="off" onChange={(event) => { setManualModel(true); setModel(event.target.value) }}
-          placeholder="填写上游模型名" /></label>}
-      </>}
+      <div style={{ display: 'grid', gap: 4, minWidth: 0 }}>
+        <label htmlFor={modelNameId}>模型名</label>
+        <div style={{ position: 'relative' }} onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setModelListOpen(false)
+        }} onKeyDown={(event) => {
+          if (!modelListOpen) return
+          if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            setModelListOpen(false)
+            modelListButton.current?.focus()
+          }
+          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+          const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=group] button'))
+          const index = options.findIndex((option) => option === document.activeElement)
+          const next = event.key === 'ArrowDown' ? index + 1 : index < 0 ? options.length - 1 : index - 1
+          event.preventDefault()
+          options[(next + options.length) % options.length]?.focus()
+        }}>
+          <input id={modelNameId} name="model" value={model} required maxLength={80} autoComplete="off"
+            disabled={editing?.builtin} onChange={(event) => setModel(event.target.value)}
+            onFocus={() => setModelListOpen(false)} placeholder="填写上游模型名"
+            style={editing?.builtin ? undefined : { paddingInlineEnd: 38 }} />
+          {!editing?.builtin && <>
+            <button type="button" ref={modelListButton} aria-label="展开模型列表" aria-expanded={modelListOpen}
+              aria-controls={modelListId} disabled={!loaded?.length} onClick={(event) => {
+                event.currentTarget.focus()
+                setModelListOpen(!modelListOpen)
+              }} style={{ position: 'absolute', insetInlineEnd: 1, insetBlock: 1, width: 34, minHeight: 0 }}>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <div id={modelListId} role="group" aria-label="已加载模型" hidden={!modelListOpen}
+              style={{ position: 'absolute', inset: '100% 0 auto', zIndex: 1, maxHeight: 160, overflowY: 'auto',
+                padding: 4, background: styleVariable('--paper'), border: `1px solid ${styleVariable('--control')}`,
+                borderRadius: 6 }}>
+              {loaded?.map((item) => <button key={item.id} type="button" aria-current={item.id === model || undefined}
+                onClick={() => { pickModel(item); setModelListOpen(false); modelListButton.current?.focus() }}
+                style={{ display: 'block', width: '100%', textAlign: 'start', overflowWrap: 'anywhere' }}>{item.id}</button>)}
+            </div>
+          </>}
+        </div>
+      </div>
       {tokenFields.map(({ key, label, placeholder, options }) => <div key={key}>
         <label>{label}<input name={key} placeholder={placeholder} value={values[key]}
           aria-invalid={key === 'compact_threshold' && thresholdError || undefined}
