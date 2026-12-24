@@ -31,7 +31,10 @@ function demoModels(path: string, options?: RequestInit) {
     if (path.endsWith('/discover')) {
       if (input.provider !== 'deepseek' && !input.base_url) return reject('请填写 Base URL')
       if (input.base_url && !input.base_url.startsWith('https://')) return reject('Base URL 必须使用 HTTPS')
-      return Response.json({ models: [{ id: 'deepseek-flash', context_window: 128000, max_output: 8192 }, { id: 'demo-extended' }] })
+      return Response.json({ models: [
+        { id: 'deepseek-flash', context_window: 128000, max_output: 8192 },
+        { id: 'demo-extended', context_window: 256000, max_output: 8192 },
+      ] })
     }
     if (path.endsWith('/default')) {
       if (!input.id || !modelCatalog.models.some((item) => item.id === input.id)) return reject('未知模型')

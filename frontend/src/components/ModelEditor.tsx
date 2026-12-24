@@ -21,7 +21,8 @@ function connectionFrom(form: FormData): ModelConnection {
 export function ModelEditor({ editing, pending, onSave, onCancel }: {
   editing: Model | null; pending: boolean; onSave: (value: ModelInput) => void; onCancel: () => void
 }) {
-  const optionsId = useId()
+  const thresholdErrorId = useId()
+  const modelLabelId = useId()
   const request = useRef<AbortController>(null)
   const [provider, setProvider] = useState(editing?.provider ?? 'deepseek')
   const [replaceKey, setReplaceKey] = useState(false)
@@ -29,9 +30,11 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
   const [loading, setLoading] = useState(false)
   const [problem, setProblem] = useState('')
   const [model, setModel] = useState(editing?.model ?? '')
+  const [manualModel, setManualModel] = useState(false)
   const [values, setValues] = useState({ context_window: String(editing?.context_window ?? ''),
     max_output: String(editing?.max_output ?? ''), compact_threshold: editing?.compact_threshold ? String(editing.compact_threshold) : '' })
   const ready = editing?.builtin || loaded !== undefined
+  const listedModel = !manualModel && loaded?.some(({ id }) => id === model) ? model : ''
   const busy = loading || pending
   const window = parseModelValue(values.context_window, model)
   const maxOutput = values.max_output.trim() ? parseModelValue(values.max_output, model) : Math.min(8192, window ?? 8192)
@@ -45,10 +48,8 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
     setProblem('')
   }
 
-  function pickModel(name: string, rows: DiscoveredModel[], preserve: boolean) {
-    setModel(name)
-    const item = rows.find(({ id }) => id === name)
-    if (!item || preserve) return
+  function pickModel(item: DiscoveredModel) {
+    setModel(item.id)
     setValues((current) => ({ ...current, context_window: item.context_window ? String(item.context_window) : '',
       max_output: item.max_output ? String(item.max_output) : '' }))
   }
@@ -64,7 +65,8 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
       const result = await discoverModels(connection, controller.signal)
       if (controller.signal.aborted) return
       setLoaded(result.models)
-      pickModel(model || result.models[0]?.id || '', result.models, Boolean(model))
+      const first = result.models[0]
+      if (!model && !manualModel && first) pickModel(first)
     } catch (reason) {
       if (!controller.signal.aborted) setProblem(reason instanceof Error ? reason.message : '无法加载模型')
     } finally {
@@ -122,15 +124,28 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
     {loaded && <p role="status">模型已加载，可从列表选择或手动填写模型名</p>}
     <fieldset disabled={!ready || busy} style={fieldset}>
       <legend>模型配置</legend>
-      <label>模型名<input name="model" required maxLength={80} disabled={editing?.builtin} value={model} list={optionsId}
-        onChange={(event) => pickModel(event.target.value, loaded ?? [], false)} placeholder="选择或填写上游模型名" /></label>
-      <datalist id={optionsId}>{loaded?.map((item) => <option value={item.id} key={item.id} />)}</datalist>
+      {editing?.builtin ? <label>模型名<input name="model" disabled value={model} /></label> : <>
+        <label><span id={modelLabelId}>模型名</span><select name="model" aria-labelledby={modelLabelId}
+          value={listedModel} onChange={(event) => {
+          const name = event.target.value
+          const item = loaded?.find(({ id }) => id === name)
+          setManualModel(!item)
+          if (item) pickModel(item)
+          else setModel('')
+        }} style={{ width: '100%', minHeight: 34, padding: '4px 8px', border: '1px solid var(--control)', borderRadius: 6 }}>
+          {loaded?.map(({ id }) => <option value={id} key={id}>{id}</option>)}
+          <option value="">手动输入</option>
+        </select></label>
+        {loaded && !listedModel && <label>手动输入模型名<input name="manual_model" required maxLength={80} value={model}
+          autoComplete="off" onChange={(event) => { setManualModel(true); setModel(event.target.value) }}
+          placeholder="填写上游模型名" /></label>}
+      </>}
       {tokenFields.map(({ key, label, placeholder, options }) => <div key={key}>
         <label>{label}<input name={key} placeholder={placeholder} value={values[key]}
           aria-invalid={key === 'compact_threshold' && thresholdError || undefined}
-          aria-describedby={key === 'compact_threshold' && thresholdError ? optionsId + '-threshold' : undefined}
+          aria-describedby={key === 'compact_threshold' && thresholdError ? thresholdErrorId : undefined}
           onChange={(event) => setValues({ ...values, [key]: event.target.value })} /></label>
-        {key === 'compact_threshold' && thresholdError && <p id={optionsId + '-threshold'} className="notice" role="alert">
+        {key === 'compact_threshold' && thresholdError && <p id={thresholdErrorId} className="notice" role="alert">
           压缩阈值不能大于上下文窗口</p>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
           {options.map((option) => <button type="button" key={option}
