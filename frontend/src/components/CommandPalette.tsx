@@ -2,19 +2,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { exportConversation } from '../lib/export-conversation'
 import { conversationTitle } from '../lib/history'
 import { researchTemplates } from '../lib/research-templates'
-import type { ReplyStyle } from '../lib/reply-styles'
 import { isHelpShortcut, shortcuts } from '../lib/shortcuts'
-import type { Configuration } from '../lib/source-health'
-import type { UsageTotals } from '../lib/usage'
 import type { Conversation } from '../types'
 import { HistoryIcon } from './ConversationMenu'
 import { useHistorySearch } from './HistorySearch'
-import { Settings } from './Settings'
-import { UsageBadge } from './UsageBadge'
-import type { ModelSettingsProps } from './ModelSettings'
 import './WorkbenchDialog.css'
 
-export type PaletteView = 'commands' | 'templates' | 'settings' | 'help'
+export type PaletteView = 'commands' | 'templates' | 'help'
 
 type Props = {
   conversations: Conversation[]
@@ -22,13 +16,9 @@ type Props = {
   busy: boolean
   dark: boolean
   initialView: PaletteView
-  configuration?: Configuration
-  usage?: UsageTotals
-  replyStyle: ReplyStyle
-  onReplyStyleChange: (style: ReplyStyle) => void
-  modelSettings: ModelSettingsProps
   canApplyTemplate: boolean
   onClose: () => void
+  onOpenSettings: () => void
   onSelect: (id: string | null) => void
   onDaily: () => void
   onTheme: () => void
@@ -46,8 +36,8 @@ type Option = {
 }
 
 export function CommandPalette({
-  conversations, current, busy, dark, initialView, configuration, usage, replyStyle, onReplyStyleChange, modelSettings,
-  canApplyTemplate, onClose, onSelect, onDaily, onTheme, onApplyTemplate,
+  conversations, current, busy, dark, initialView, canApplyTemplate,
+  onClose, onOpenSettings, onSelect, onDaily, onTheme, onApplyTemplate,
 }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -60,7 +50,7 @@ export function CommandPalette({
   const templatesOnly = view === 'templates'
   const term = query.trim().toLowerCase()
   const historyMatches = useHistorySearch(conversations, busy || view !== 'commands' ? '' : term)
-  const title = { commands: '命令面板', templates: '研究模板', settings: '工作台设置', help: '快捷键帮助' }[view]
+  const title = { commands: '命令面板', templates: '研究模板', help: '快捷键帮助' }[view]
 
   function showView(next: PaletteView) {
     setView(next)
@@ -72,7 +62,7 @@ export function CommandPalette({
     ...(!busy ? [{ id: 'new', label: '新建会话', icon: 'add' as const, run: () => onSelect(null) }] : []),
     { id: 'daily', label: '打开 AI 日报', icon: 'news', terms: 'daily', run: onDaily },
     { id: 'theme', label: dark ? '切换到浅色模式' : '切换到深色模式', icon: 'theme', terms: '主题 日间 夜间', run: onTheme },
-    { id: 'settings', label: '工作台设置', icon: 'settings', terms: '配置 settings', keepOpen: true, run: () => showView('settings') },
+    { id: 'settings', label: '工作台设置', icon: 'settings', terms: '配置 settings', run: onOpenSettings },
     { id: 'help', label: '快捷键帮助', icon: 'help', terms: '? 键盘 help', keepOpen: true, run: () => showView('help') },
     ...(canApplyTemplate ? [{ id: 'templates', label: '研究模板', icon: 'news' as const, keepOpen: true, run: () => showView('templates') }] : []),
     ...(current ? [
@@ -128,7 +118,7 @@ export function CommandPalette({
     option.run()
   }
 
-  return <dialog ref={dialog} className={`workbench-dialog command-palette${view === 'settings' ? ' settings-drawer' : ''}`}
+  return <dialog ref={dialog} className="workbench-dialog command-palette"
     aria-labelledby={id + '-title'}
     onKeyDown={(event) => {
       if (!isHelpShortcut(event.nativeEvent)) return
@@ -143,11 +133,6 @@ export function CommandPalette({
       </button>}
       <button type="button" className="workbench-close" aria-label={`关闭${title}`} onClick={close}><HistoryIcon name="close" /></button>
     </header>
-    {view === 'settings' && <>
-      <UsageBadge usage={usage} />
-      <Settings configuration={configuration} replyStyle={replyStyle} onReplyStyleChange={onReplyStyleChange}
-        modelSettings={modelSettings} />
-    </>}
     {view === 'help' && <dl className="shortcut-list">
       {shortcuts.map(([keys, action]) => <div key={keys}>
         <dt><kbd>{keys}</kbd></dt><dd>{action}</dd>

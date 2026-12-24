@@ -1,6 +1,7 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useState, type Ref } from 'react'
 import { active, conversationTitle } from '../lib/history'
 import { sourceKeys, sourceLabel, sourceNames, sourceState, type Sources } from '../lib/source-health'
+import { styleVariable } from '../lib/style-names'
 import type { Conversation, ConversationSettings, History, HistoryStatus, Upload } from '../types'
 import { ConversationMenu, HistoryIcon, type DialogAction } from './ConversationMenu'
 import { HistoryDialog } from './HistoryDialog'
@@ -15,6 +16,8 @@ type Props = {
   storageError: boolean
   submitting: boolean
   dailyOpen: boolean
+  settingsOpen: boolean
+  settingsButton: Ref<HTMLButtonElement>
   taskCount: number
   sources?: Sources
   canLoadMore: boolean
@@ -30,7 +33,7 @@ type Props = {
   onAddUpload: (upload: Upload) => boolean
 }
 
-export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, taskCount, sources,
+export function Sidebar({ history, historyStatus, storageError, submitting, dailyOpen, settingsOpen, settingsButton, taskCount, sources,
   canLoadMore, loadingMore, onLoadMore, onOpenQueue, onOpenSources, onSettings, onToggleDaily, onSelect, onManage,
   catalogDisabled, onAddUpload }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -66,7 +69,7 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
     return (
       <div className="history-row" key={item.id}>
         <button type="button" title={title} className="history-item"
-          aria-current={!dailyOpen && item.id === history.selected ? 'true' : undefined} disabled={submitting}
+          aria-current={!settingsOpen && !dailyOpen && item.id === history.selected ? 'true' : undefined} disabled={submitting}
           onClick={() => selectConversation(item.id)}>
           {item.pinned && <HistoryIcon name="pin" />}
           <span><span className="history-title">{title}</span>
@@ -89,7 +92,8 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
   return (
     <aside className="history" aria-label="工作台侧栏">
       <nav className="history-actions" aria-label="工作台导航">
-        <button type="button" className="new-chat" aria-label="新建会话" aria-current={!dailyOpen && history.selected === null ? 'page' : undefined}
+        <button type="button" className="new-chat" aria-label="新建会话"
+          aria-current={!settingsOpen && !dailyOpen && history.selected === null ? 'page' : undefined}
           onClick={() => selectConversation(null)} disabled={submitting}>
           <HistoryIcon name="message" /> <span className="history-action-label">新建会话</span>
         </button>
@@ -134,8 +138,9 @@ export function Sidebar({ history, historyStatus, storageError, submitting, dail
         {historyStatus === 'failed' && <p className="notice" role="status">无法读取服务端历史，请刷新重试。</p>}
       </nav>
       <div className="history-footer">
-        <button type="button" className="history-settings" aria-label="工作台设置"
-          aria-haspopup="dialog" title="工作台设置" onClick={onSettings}>
+        <button ref={settingsButton} type="button" className="history-settings" aria-label="工作台设置"
+          aria-current={settingsOpen ? 'page' : undefined} title="工作台设置" onClick={onSettings}
+          style={settingsOpen ? { background: styleVariable('--selected') } : undefined}>
           <HistoryIcon name="settings" /> <span className="history-action-label">设置</span>
         </button>
       </div>

@@ -38,29 +38,34 @@ export function Settings({ configuration, replyStyle, onReplyStyleChange, modelS
   }
 
   return <>
-    <fieldset className="settings-style" style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
-      <legend>回复风格</legend>
-      {replyStyles.map(({ id, label, hint }) => <label key={id}
-        style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, cursor: 'pointer' }}>
-        <input type="radio" name="reply-style" value={id} checked={replyStyle === id}
-          onChange={() => onReplyStyleChange(id)} aria-labelledby={`${styleId}-${id}`}
-          aria-describedby={`${styleId}-${id}-hint`} style={{ accentColor: styleVariable('--accent') }} />
-        <span><strong id={`${styleId}-${id}`}>{label}</strong>
-          <small id={`${styleId}-${id}-hint`} style={{ display: 'block', color: styleVariable('--muted') }}>{hint}</small></span>
-      </label>)}
-    </fieldset>
+    <section>
+      <fieldset className="settings-style" style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
+        <legend><h2 style={{ fontWeight: 680 }}>回复风格</h2></legend>
+        {replyStyles.map(({ id, label, hint }) => <label key={id}
+          style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, cursor: 'pointer' }}>
+          <input type="radio" name="reply-style" value={id} checked={replyStyle === id}
+            onChange={() => onReplyStyleChange(id)} aria-labelledby={`${styleId}-${id}`}
+            aria-describedby={`${styleId}-${id}-hint`} style={{ accentColor: styleVariable('--accent') }} />
+          <span><strong id={`${styleId}-${id}`}>{label}</strong>
+            <small id={`${styleId}-${id}-hint`} style={{ display: 'block', color: styleVariable('--muted') }}>{hint}</small></span>
+        </label>)}
+      </fieldset>
+    </section>
     <ModelSettings {...modelSettings} />
-    {demoMode && <p className="settings-note">演示配置状态</p>}
-    <dl className="settings-list">
-      {rows.map(({ key, name, env, configured, status }) => <div key={key}>
-        <dt>{name}<small>{env}</small></dt>
-        <dd data-missing={configured === false || undefined}>{status}</dd>
-      </div>)}
-    </dl>
-    {configuration?.mineru === false && <p className="settings-note">解析 PDF 或 Word 前，请在项目根目录的 .env 配置 MINERU_API_TOKEN 后重启后端。</p>}
-    <div className="source-panel-actions">
-      <p role="status">{feedback}</p>
-      <button type="button" onClick={() => void copy()}>复制配置状态</button>
-    </div>
+    <section>
+      <h2 style={{ fontWeight: 680 }}>配置状态</h2>
+      {demoMode && <p className="settings-note">演示配置状态</p>}
+      <dl className="settings-list">
+        {rows.map(({ key, name, env, configured, status }) => <div key={key}>
+          <dt>{name}<small>{env}</small></dt>
+          <dd data-missing={configured === false || undefined}>{status}</dd>
+        </div>)}
+      </dl>
+      {configuration?.mineru === false && <p className="settings-note">解析 PDF 或 Word 前，请在项目根目录的 .env 配置 MINERU_API_TOKEN 后重启后端。</p>}
+      <div className="source-panel-actions">
+        <p role="status">{feedback}</p>
+        <button type="button" onClick={() => void copy()}>复制配置状态</button>
+      </div>
+    </section>
   </>
 }

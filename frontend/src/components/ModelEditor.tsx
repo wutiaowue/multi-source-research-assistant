@@ -132,7 +132,7 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
         <div style={{ position: 'relative' }} onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) setModelListOpen(false)
         }} onKeyDown={(event) => {
-          if (!modelListOpen) return
+          if (!modelListOpen || event.nativeEvent.isComposing || event.keyCode === 229) return
           if (event.key === 'Escape') {
             event.preventDefault()
             event.stopPropagation()

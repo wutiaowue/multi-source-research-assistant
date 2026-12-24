@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Composer, type ComposerHandle } from './components/Composer'
 import type { PaletteView } from './components/CommandPalette'
 import { Conversation } from './components/Conversation'
@@ -20,6 +20,7 @@ import { active } from './lib/history'
 import { sessionContextTokens } from './lib/context-ring'
 import { changeModel, fetchModels, type ModelInput } from './lib/models'
 import { DEFAULT_REPLY_STYLE, normalizeReplyStyle, type ReplyStyle } from './lib/reply-styles'
+import { parseRoute, SETTINGS_HASH, type AppRoute } from './lib/route'
 import type { Draft, DraftFile, ModelList, ResearchTask, Turn } from './types'
 
 const disconnectMessage = '与后端连接中断，正在重连…'
@@ -27,8 +28,14 @@ const replyStyleKey = 'research-assistant.reply-style.v1'
 
 const DailyNews = lazy(() => import('./components/DailyNews').then(({ DailyNews }) => ({ default: DailyNews })))
 const CommandPalette = lazy(() => import('./components/CommandPalette').then(({ CommandPalette }) => ({ default: CommandPalette })))
+const SettingsPage = lazy(() => import('./components/SettingsPage').then(({ SettingsPage }) => ({ default: SettingsPage })))
 const TaskQueue = lazy(() => import('./components/TaskQueue').then(({ TaskQueue }) => ({ default: TaskQueue })))
 const SourceStatusPanel = lazy(() => import('./components/SourceStatusPanel').then(({ SourceStatusPanel }) => ({ default: SourceStatusPanel })))
+
+function returnToWorkspace() {
+  if (window.history.length > 1 && window.history.state?.fromWorkspaceSettings) window.history.back()
+  else location.replace('#/')
+}
 
 export function App() {
   const { dark, toggleTheme } = useTheme()
@@ -52,12 +59,17 @@ export function App() {
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
   const [dailyOpen, setDailyOpen] = useState(false)
+  const [route, setRoute] = useState<AppRoute>(() => parseRoute(location.hash))
+  const settingsOpen = route === 'settings'
+  const [showModels, setShowModels] = useState(false)
   const [workbenchPanel, setWorkbenchPanel] = useState<PaletteView | 'queue' | 'sources'>()
   const activeTasks = history.conversations.flatMap((item) => item.turns.filter((turn) => active(turn.task)).map(({ task }) => task))
   const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), workbenchPanel === 'queue', queueSignal)
   const chatPanel = useRef<HTMLElement>(null)
   const reportPanel = useRef<HTMLElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const settingsOrigin = useRef<HTMLElement | null | undefined>(undefined)
   const composer = useRef<ComposerHandle>(null)
   const currentConversation = history.conversations.find((item) => item.id === history.selected)
   const latest = pendingConversation ? undefined : [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
@@ -73,9 +85,44 @@ export function App() {
   }
 
   function toggleDaily() {
-    setDailyOpen(!dailyOpen)
-    if (dailyOpen) requestAnimationFrame(() => chatPanel.current?.focus({ preventScroll: true }))
+    leaveSettings()
+    setDailyOpen(settingsOpen || !dailyOpen)
+    if (!settingsOpen && dailyOpen) requestAnimationFrame(() => chatPanel.current?.focus({ preventScroll: true }))
   }
+
+  useEffect(() => {
+    const syncRoute = () => setRoute(parseRoute(location.hash))
+    window.addEventListener('hashchange', syncRoute)
+    syncRoute()
+    return () => window.removeEventListener('hashchange', syncRoute)
+  }, [])
+
+  useLayoutEffect(() => {
+    if (!settingsOpen) {
+      const origin = settingsOrigin.current
+      settingsOrigin.current = undefined
+      if (origin !== undefined) {
+        (origin?.getClientRects().length ? origin : settingsButton.current)?.focus({ preventScroll: true })
+      }
+      return
+    }
+    settingsOrigin.current ??= null
+    const title = document.title
+    document.title = '工作台设置 · 多源研报助手'
+    return () => { document.title = title }
+  }, [settingsOpen])
+
+  useEffect(() => {
+    if (!settingsOpen) return
+    function onEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        document.querySelector('dialog[open], :popover-open, .settings-page [aria-expanded="true"]')) return
+      event.preventDefault()
+      returnToWorkspace()
+    }
+    window.addEventListener('keydown', onEscape)
+    return () => window.removeEventListener('keydown', onEscape)
+  }, [settingsOpen])
 
   useEffect(() => {
     const previous = previousStatus.current
@@ -139,7 +186,20 @@ export function App() {
     catch { /* The current selection still applies when storage is unavailable. */ }
   }
 
-  const openSettings = () => setWorkbenchPanel('settings')
+  function openSettings(focusModels = false) {
+    if (parseRoute(location.hash) === 'settings') return
+    settingsOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setShowModels(focusModels)
+    location.hash = SETTINGS_HASH
+    window.history.replaceState({ ...window.history.state, fromWorkspaceSettings: true }, '')
+  }
+
+  function leaveSettings() {
+    if (!settingsOpen) return
+    settingsOrigin.current = undefined
+    window.history.replaceState(null, '', '#/')
+    setRoute('primary')
+  }
 
   async function updateModels(path: string, payload?: ModelInput | { id: string }) {
     const updated = await changeModel(path, payload)
@@ -152,27 +212,32 @@ export function App() {
 
   return (
     <>
-      <a className="skip-link" href="#question">跳到输入框</a>
+      <a className="skip-link" href={settingsOpen ? '#settings-title' : '#question'} onClick={settingsOpen ? (event) => {
+        event.preventDefault()
+        document.getElementById('settings-title')?.focus()
+      } : undefined}>{settingsOpen ? '跳到工作台设置' : '跳到输入框'}</a>
       {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={reportTaskUpdate} />)}
       <WorkbenchHeader status={status} dark={dark} toggleTheme={toggleTheme} themeButton={themeButton}
         onCommands={() => setWorkbenchPanel('commands')} />
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
-      <main className={dailyOpen ? 'workspace workspace-daily' : 'workspace'}>
+      <main className={settingsOpen ? 'workspace workspace-settings' : dailyOpen ? 'workspace workspace-daily' : 'workspace workspace-primary'}>
         <ErrorBoundary resetKey={history.selected} fallback={(retry) => <aside className="history" aria-label="工作台侧栏">
           <EmptyState className="pane-error" role="alert" description="会话历史暂时无法显示"
             action={{ label: '重试会话历史', run: retry }} />
         </aside>}>
           <Sidebar history={history} historyStatus={historyStatus} storageError={storageError}
             canLoadMore={canLoadMore} loadingMore={loadingMore} onLoadMore={() => void loadMoreHistory()}
-            submitting={submitting || cancelling} dailyOpen={dailyOpen} taskCount={queue.tasks?.length ?? 0} sources={sources}
+            submitting={submitting || cancelling} dailyOpen={dailyOpen && !settingsOpen} settingsOpen={settingsOpen}
+            settingsButton={settingsButton} taskCount={queue.tasks?.length ?? 0} sources={sources}
             onOpenQueue={() => setWorkbenchPanel('queue')}
             onOpenSources={() => setWorkbenchPanel('sources')}
-            onSettings={openSettings}
-            onSelect={(id) => { setDailyOpen(false); selectConversation(id) }}
+            onSettings={() => openSettings()}
+            onSelect={(id) => { leaveSettings(); setDailyOpen(false); selectConversation(id) }}
             onToggleDaily={toggleDaily}
             catalogDisabled={submitting || cancelling || pendingConversation || active(task)}
             onAddUpload={(upload) => {
               if (!composer.current?.attachFromCatalog({ name: upload.name, catalogUploadId: upload.upload_id })) return false
+              leaveSettings()
               setDailyOpen(false)
               return true
             }}
@@ -189,7 +254,7 @@ export function App() {
             availability={model && status === 'online' ? { deepseek: model.has_key } : availability}
             submitting={submitting || pendingConversation} cancelling={cancelling} error={error}
             modelSwitch={{ model, models: modelList?.models, contextTokens, usage, error: modelError,
-              onSelectModel: selectModel, onManageModels: openSettings }}
+              onSelectModel: selectModel, onManageModels: () => openSettings(true) }}
             onSubmit={send} onCancel={cancel} onOpenTemplates={() => setWorkbenchPanel('templates')}
             attachmentHistory={demoMode || currentConversation?.fromServer ? turns : undefined} />
         </section>
@@ -202,20 +267,27 @@ export function App() {
         {dailyOpen && <Suspense fallback={<section className="daily-page" role="status">正在加载 AI 日报…</section>}>
           <DailyNews onFetchFailed={reportDailyFailure} />
         </Suspense>}
+        {settingsOpen && <Suspense fallback={<section className="settings-page" role="status">正在打开设置…</section>}>
+          <SettingsPage goBack={returnToWorkspace} showModels={showModels} configuration={configuration} usage={usage}
+            replyStyle={replyStyle} onReplyStyleChange={changeReplyStyle} modelSettings={{
+              catalog: modelList, error: modelError, onSelect: selectModel,
+              onSave: (value) => updateModels('', value), onDelete: (id) => updateModels(`/${encodeURIComponent(id)}`),
+            }} />
+        </Suspense>}
       </main>
       {workbenchPanel && workbenchPanel !== 'queue' && workbenchPanel !== 'sources' && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
-          initialView={workbenchPanel} configuration={configuration} usage={usage} replyStyle={replyStyle} onReplyStyleChange={changeReplyStyle}
-          modelSettings={{ catalog: modelList, error: modelError, onSelect: selectModel,
-            onSave: (value) => updateModels('', value), onDelete: (id) => updateModels(`/${encodeURIComponent(id)}`) }}
+          initialView={workbenchPanel} onOpenSettings={() => openSettings()}
           canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}
           onApplyTemplate={(question) => {
             if (!composer.current?.applyTemplate(question)) return false
+            leaveSettings()
             setDailyOpen(false)
             return true
           }}
-          busy={submitting || cancelling} onClose={() => setWorkbenchPanel(undefined)} onDaily={() => setDailyOpen(true)}
+          busy={submitting || cancelling} onClose={() => setWorkbenchPanel(undefined)} onDaily={() => { leaveSettings(); setDailyOpen(true) }}
           onTheme={() => themeButton.current?.click()} onSelect={(id) => {
+            leaveSettings()
             setDailyOpen(false)
             if (id === null || id !== history.selected) selectConversation(id)
           }} />
@@ -225,6 +297,7 @@ export function App() {
           onCancelTask={async (id) => { updateTask(await cancelTask(id)); queue.refreshQueue() }}
           onSelect={async (id, signal) => {
             if (!await ensureConversation(id, signal) || signal.aborted) return false
+            leaveSettings()
             setDailyOpen(false)
             if (id !== history.selected) selectConversation(id)
             return true
@@ -234,6 +307,7 @@ export function App() {
         <SourceStatusPanel sources={sources} onRefresh={refreshSources} onClose={() => setWorkbenchPanel(undefined)} />
       </Suspense>}
       <Toast items={notifications} onDismiss={dismiss} onOpenConversation={(id) => {
+        leaveSettings()
         setDailyOpen(false)
         if (id !== history.selected) selectConversation(id)
         requestAnimationFrame(() => chatPanel.current?.focus())

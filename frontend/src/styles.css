@@ -107,7 +107,9 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
   display: grid; grid-template-columns: clamp(204px, 18vw, 272px) minmax(0, 1fr) clamp(305px, 30vw, 515px);
   height: calc(100dvh - var(--masthead-height) - var(--connection-banner-height, 0px));
 }
-.workspace-daily > :is(.chat, .report) { display: none; }
+:is(.workspace-daily, .workspace-settings) > :is(.chat, .report),
+.workspace-settings > .daily-page { display: none; }
+.settings-page { grid-column: 2 / -1; }
 .muted { margin: 0 12px; color: var(--muted); font-size: 13px; }
 .chat { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: var(--paper); }
 .thread-shell { position: relative; min-height: 0; min-width: 0; display: grid; }
@@ -289,7 +291,8 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .markdown pre { overflow: auto; padding: 12px; background: #edf2ec; }
 
 @media (max-width: 900px) {
-  .workspace { grid-template-columns: 186px minmax(0, 1fr); height: auto; }
+  .workspace { grid-template-columns: 186px minmax(0, 1fr); }
+  .workspace:not(.workspace-settings) { height: auto; }
   .chat { height: calc(100dvh - var(--masthead-height) - var(--connection-banner-height, 0px)); min-height: min(20rem, 100dvh); }
   .report { min-height: 200px; border-top: 1px solid var(--line); border-left: 0; }
 }
@@ -300,6 +303,8 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
   .command-entry { margin-right: 6px; }
   .command-entry kbd { display: none; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace-settings { grid-template-rows: auto minmax(0, 1fr); }
+  .settings-page { grid-column: 1; }
   .chat {
     height: calc(100dvh - var(--masthead-height) - var(--connection-banner-height, 0px) - var(--history-action-height) - 2 * var(--history-nav-padding) - var(--history-footer-height) - 1px);
   }
@@ -320,13 +325,11 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 }
 
 @media print {
-  .scroll-to-latest, .thread-shell[data-jump="visible"]::after { display: none; }
-  .skip-link, .report-navigation, .connection-banner { display: none; }
-  body:has(.workspace:not(.workspace-daily) .report .markdown) { min-width: 0; background: white; }
-  body:has(.workspace:not(.workspace-daily) .report .markdown) .masthead,
-  .workspace:not(.workspace-daily):has(.report .markdown) > :not(.report),
-  .workspace:not(.workspace-daily):has(.report .markdown) .report-header { display: none; }
-  .workspace:not(.workspace-daily):has(.report .markdown) { display: block; height: auto; }
-  .workspace:not(.workspace-daily) .report:has(.markdown) { display: block; border: 0; background: white; }
-  .workspace:not(.workspace-daily) .report .markdown { overflow: visible; padding: 0; }
+  body:has(.workspace-primary .report .markdown) { min-width: 0; background: white; }
+  .scroll-to-latest, .thread-shell[data-jump="visible"]::after, .skip-link, .report-navigation, .connection-banner,
+  .workspace-settings > .history, .settings-page button, body:has(.workspace-primary .report .markdown) .masthead,
+  .workspace-primary:has(.report .markdown) :is(.chat, .history, .report-header) { display: none; }
+  .workspace-settings, .workspace-primary:has(.report .markdown) { display: block; height: auto; }
+  .workspace-primary .report:has(.markdown) { display: block; border: 0; background: white; }
+  .workspace-primary .report .markdown { overflow: visible; padding: 0; }
 }

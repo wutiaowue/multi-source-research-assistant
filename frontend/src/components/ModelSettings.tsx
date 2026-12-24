@@ -38,8 +38,8 @@ export function ModelSettings({ catalog, error, onSelect, onSave, onDelete }: Mo
     }
   }
 
-  return <section className="model-settings" aria-label="模型">
-    <h3>模型</h3>
+  return <section className="model-settings" aria-labelledby="settings-models">
+    <h2 id="settings-models" tabIndex={-1} style={{ fontWeight: 680, scrollMarginTop: 80 }}>模型</h2>
     {!catalog && !error && <p role="status">正在读取模型…</p>}
     {catalog && <>
       <dl className="settings-list model-settings-list">
