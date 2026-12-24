@@ -118,7 +118,7 @@ export function CommandPalette({
     option.run()
   }
 
-  return <dialog ref={dialog} className="workbench-dialog command-palette"
+  return <dialog ref={dialog} className="workbench-dialog paper-panel command-palette"
     aria-labelledby={id + '-title'}
     onKeyDown={(event) => {
       if (!isHelpShortcut(event.nativeEvent)) return
@@ -126,7 +126,7 @@ export function CommandPalette({
       showView('help')
     }}
     onCancel={(event) => { event.preventDefault(); close() }}>
-    <header className="workbench-dialog-header">
+    <header className="space-between workbench-dialog-header">
       <h2 ref={heading} tabIndex={-1} id={id + '-title'}>{title}</h2>
       {view !== 'commands' && <button type="button" className="command-back" onClick={() => showView('commands')}>
         <HistoryIcon name="back" /> 返回命令

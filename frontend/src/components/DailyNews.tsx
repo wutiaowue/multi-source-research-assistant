@@ -60,7 +60,7 @@ export function DailyNews({ onFetchFailed }: { onFetchFailed: (message: string) 
         <header className="daily-header">
           <h1 ref={title} id={titleId} tabIndex={-1}>AI 日报</h1>
         </header>
-        <div className="daily-toolbar">
+        <div className="daily-toolbar space-between">
           <div>
             {demoMode ? <p>静态演示 · 样例数据</p> : <p>最近成功抓取 {lastSuccess ? <time dateTime={data?.last_success_at ?? ''}>
               {lastSuccess}（北京时间）

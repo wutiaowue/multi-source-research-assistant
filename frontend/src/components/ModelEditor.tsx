@@ -185,7 +185,7 @@ export function ModelEditor({ editing, pending, onSave, onCancel }: {
         defaultChecked={editing?.supports_thinking ?? true} />允许深度思考</label>
     </fieldset>
     {problem && <p className="notice" role="alert">{problem}</p>}
-    <div className="source-panel-actions"><button type="submit" disabled={!ready || busy || thresholdError}>保存模型</button>
+    <div className="space-between source-panel-actions"><button type="submit" disabled={!ready || busy || thresholdError}>保存模型</button>
       <button type="button" disabled={pending} onClick={onCancel}>取消</button></div>
   </form>
 }

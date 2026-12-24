@@ -111,7 +111,7 @@ export function ModelSwitch({ model, models, contextTokens, usage, error, onSele
       aria-describedby={id + '-usage'} data-dismissed={hideTooltip || undefined} onBlur={() => setHideTooltip(false)}
       onPointerLeave={() => setHideTooltip(false)} onKeyDown={(event) => { if (event.key === 'Escape') setHideTooltip(true) }}>
       <ContextRing size={16} pct={pct} />
-      <div className="model-usage-tooltip" id={id + '-usage'} role="tooltip">
+      <div className="model-usage-tooltip paper-panel floating-panel" id={id + '-usage'} role="tooltip">
         <p style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
           <span>上下文已用 {pct}%{reached && ' · 已达上限'}</span><span>{tokenRatio}</span></p>
         <p>压缩阈值 {compactTokens.format(threshold)}（{Math.round(threshold / windowSize * 100)}%）</p>
@@ -127,7 +127,7 @@ export function ModelSwitch({ model, models, contextTokens, usage, error, onSele
       onClick={() => { if (open) close(); else { setSelectionError(''); setOpen(true) } }}>
       <span className="model-switch-label">{label}</span><span aria-hidden>▾</span>
     </button>
-    <div id={id} ref={panel} popover="auto" role="dialog" tabIndex={-1} aria-label="模型" className="model-menu"
+    <div id={id} ref={panel} popover="auto" role="dialog" tabIndex={-1} aria-label="模型" className="model-menu paper-panel floating-panel"
       onToggle={(event) => {
         if (event.newState === 'closed' && !event.currentTarget.matches(':popover-open')) setOpen(false)
       }} onKeyDown={navigate}>

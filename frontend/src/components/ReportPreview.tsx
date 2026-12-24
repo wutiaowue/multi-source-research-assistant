@@ -28,7 +28,7 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
   const showPrint = demoMode || !report?.files.some((file) => file.endsWith('.pdf'))
   return (
     <aside className="report" aria-labelledby="report-title" ref={ref}>
-      <div className="report-header">
+      <div className="report-header space-between">
         <h2 id="report-title"><span className="report-heading-icon" aria-hidden>▤</span> 研报预览</h2>
         {report && <nav className="downloads" aria-label="下载报告">
           {demoMode ? <a href={`data:text/markdown;charset=utf-8,${encodeURIComponent(report.markdown)}`}

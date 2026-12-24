@@ -32,7 +32,7 @@ export function HistoryDialog({ item, action, submitting, error, onDismiss, onCo
     if (canConfirm) onConfirm(deleting ? null : grouping ? { group: value.trim() } : { title: value.trim() })
   }
 
-  return <dialog ref={dialog} className="history-dialog" aria-labelledby={titleId}
+  return <dialog ref={dialog} className="history-dialog paper-panel" aria-labelledby={titleId}
     onCancel={(event) => { event.preventDefault(); if (!submitting) onDismiss() }}>
     <h2 id={titleId}>{titles[action]}</h2>
     {deleting ? <p className="history-warning">

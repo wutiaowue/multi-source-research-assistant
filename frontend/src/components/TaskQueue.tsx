@@ -67,9 +67,9 @@ export function TaskQueue({ tasks, failed, onClose, onSelect, onCancelTask }: Pr
     }
   }
 
-  return <dialog ref={dialog} className="workbench-dialog" aria-labelledby={id}
+  return <dialog ref={dialog} className="workbench-dialog paper-panel" aria-labelledby={id}
     onCancel={(event) => { event.preventDefault(); close() }}>
-    <header className="workbench-dialog-header">
+    <header className="space-between workbench-dialog-header">
       <h2 id={id}>进行中任务</h2>
       <button ref={closeButton} type="button" className="workbench-close" aria-label="关闭任务队列" onClick={close}><HistoryIcon name="close" /></button>
     </header>

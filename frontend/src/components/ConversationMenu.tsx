@@ -272,13 +272,13 @@ export function ConversationMenu({ item, groups, disabled, open, onOpen, onChang
         onKeyDown={navigate} onToggle={(event) => {
           if (!event.currentTarget.matches(':popover-open')) onOpen(false)
         }}>
-        <div ref={primary} id={menuId} className="history-menu-list" role="menu" aria-label="会话操作">
+        <div ref={primary} id={menuId} className="history-menu-list paper-panel floating-panel" role="menu" aria-label="会话操作">
           {renderEntries(items)}
         </div>
         {main.map((entry) => entry?.children && <div key={entry.key} className="history-submenu"
           ref={flyout?.key === entry.key ? panel : undefined} hidden={flyout?.key !== entry.key}
           onPointerEnter={() => window.clearTimeout(intent.current)} onPointerLeave={leaveSubmenu}>
-          <div id={`${menuId}-${entry.key}`} className="history-menu-list" role="menu" aria-label={`${entry.label}子菜单`}>
+          <div id={`${menuId}-${entry.key}`} className="history-menu-list paper-panel floating-panel" role="menu" aria-label={`${entry.label}子菜单`}>
             {flyout?.key === entry.key && renderEntries(entry.children)}
           </div>
         </div>)}

@@ -103,52 +103,50 @@ export function SettingsPage({ goBack, onSectionChange, section, ...settings }: 
     document.getElementById(tabId(id))?.focus()
   }
 
-  return <section className="settings-page" aria-labelledby="settings-title" tabIndex={-1}>
-    <div className="settings-shell">
-      <nav className="settings-nav" aria-label="工作台设置导航">
-        <h1 id="settings-title" ref={title} tabIndex={-1}>工作台设置</h1>
-        <div className="settings-search">
-          <div className="command-input">
-            <HistoryIcon name="search" />
-            <input ref={search} type="search" role="combobox" aria-label="搜索设置项" placeholder="搜索设置项"
-              aria-autocomplete="list" aria-expanded={!!matches.length} aria-controls={matches.length ? searchId : undefined}
-              aria-activedescendant={matches.length ? optionId(active) : undefined} value={query}
-              onChange={(event) => { setQuery(event.target.value); setActive(0); setSearchOpen(true); setAnnouncement('') }}
-              onFocus={() => { setSearchOpen(true); setActive(0) }} onBlur={() => setSearchOpen(false)} onKeyDown={searchKey} />
-          </div>
-          {!!matches.length && <ul id={searchId} className="command-options settings-results" role="listbox" aria-label="设置搜索结果">
-            {matches.map((result, index) => <li key={result.item.id} role="presentation">
-              <button type="button" id={optionId(index)} role="option" aria-selected={index === active}
-                tabIndex={-1} onPointerDown={(event) => event.preventDefault()} onClick={() => choose(result)}>
-                {result.item.title} <small>{sectionName(result.section)}</small>
-              </button>
-            </li>)}
-          </ul>}
-          {noMatches && <p className="settings-note" role="status">未找到匹配的设置项</p>}
-          <span className="sr-only" aria-live="polite">
-            {matches.length ? `找到 ${matches.length} 个设置项` : announcement}
-          </span>
+  return <section className="settings-page settings-shell paper" aria-labelledby="settings-title" tabIndex={-1}>
+    <nav className="settings-nav" aria-label="工作台设置导航">
+      <h1 id="settings-title" ref={title} tabIndex={-1}>工作台设置</h1>
+      <div className="settings-search">
+        <div className="command-input">
+          <HistoryIcon name="search" />
+          <input ref={search} type="search" role="combobox" aria-label="搜索设置项" placeholder="搜索设置项"
+            aria-autocomplete="list" aria-expanded={!!matches.length} aria-controls={matches.length ? searchId : undefined}
+            aria-activedescendant={matches.length ? optionId(active) : undefined} value={query}
+            onChange={(event) => { setQuery(event.target.value); setActive(0); setSearchOpen(true); setAnnouncement('') }}
+            onFocus={() => { setSearchOpen(true); setActive(0) }} onBlur={() => setSearchOpen(false)} onKeyDown={searchKey} />
         </div>
-        <div className="settings-tabs" role="tablist" aria-label="设置分区">
-          {SETTINGS_SECTIONS.map(({ id, group, label }, index) => <Fragment key={id}>
-            {SETTINGS_SECTIONS[index - 1]?.group !== group && <p className="settings-nav-group" aria-hidden="true">{group}</p>}
-            <button type="button" role="tab" id={tabId(id)} aria-selected={id === section} aria-controls={panelId(id)}
-              tabIndex={id === section ? 0 : -1} onClick={() => onSectionChange(id)} onKeyDown={(event) => tabKey(event, index)}>
-              {label}
+        {!!matches.length && <ul id={searchId} className="command-options settings-results paper-panel floating-panel" role="listbox" aria-label="设置搜索结果">
+          {matches.map((result, index) => <li key={result.item.id} role="presentation">
+            <button type="button" id={optionId(index)} role="option" aria-selected={index === active}
+              tabIndex={-1} onPointerDown={(event) => event.preventDefault()} onClick={() => choose(result)}>
+              {result.item.title} <small>{sectionName(result.section)}</small>
             </button>
-          </Fragment>)}
-        </div>
-      </nav>
-      <div ref={content} className="settings-content">
-        <header className="workbench-dialog-header settings-page-header">
-          <span>{sectionName(section)}</span>
-          <button type="button" className="workbench-close" aria-label="关闭设置，返回工作台" title="返回工作台" onClick={goBack}>
-            <HistoryIcon name="close" />
+          </li>)}
+        </ul>}
+        {noMatches && <p className="settings-note" role="status">未找到匹配的设置项</p>}
+        <span className="sr-only" aria-live="polite">
+          {matches.length ? `找到 ${matches.length} 个设置项` : announcement}
+        </span>
+      </div>
+      <div className="command-options settings-tabs" role="tablist" aria-label="设置分区">
+        {SETTINGS_SECTIONS.map(({ id, group, label }, index) => <Fragment key={id}>
+          {SETTINGS_SECTIONS[index - 1]?.group !== group && <p className="settings-nav-group" aria-hidden="true">{group}</p>}
+          <button type="button" role="tab" id={tabId(id)} aria-selected={id === section} aria-controls={panelId(id)}
+            tabIndex={id === section ? 0 : -1} onClick={() => onSectionChange(id)} onKeyDown={(event) => tabKey(event, index)}>
+            {label}
           </button>
-        </header>
-        <div id={panelId(section)} role="tabpanel" aria-labelledby={tabId(section)} tabIndex={0} className="settings-panel">
-          <Settings {...settings} section={section} />
-        </div>
+        </Fragment>)}
+      </div>
+    </nav>
+    <div ref={content} className="settings-content">
+      <header className="space-between workbench-dialog-header settings-page-header paper">
+        <span>{sectionName(section)}</span>
+        <button type="button" className="workbench-close" aria-label="关闭设置，返回工作台" title="返回工作台" onClick={goBack}>
+          <HistoryIcon name="close" />
+        </button>
+      </header>
+      <div id={panelId(section)} role="tabpanel" aria-labelledby={tabId(section)} tabIndex={0} className="settings-panel">
+        <Settings {...settings} section={section} />
       </div>
     </div>
   </section>

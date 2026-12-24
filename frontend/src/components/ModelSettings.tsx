@@ -40,15 +40,15 @@ export function ModelSettings({ catalog, error, onSelect, onSave, onDelete }: Mo
 
   return <section className="model-settings" aria-labelledby="settings-models">
     <h2 id="settings-models" className="settings-section-title" tabIndex={-1}>模型</h2>
-    <div id="setting-model-list" className="settings-card" tabIndex={-1}>
+    <div id="setting-model-list" className="settings-card paper-panel" tabIndex={-1}>
       {!catalog && !error && <p role="status">正在读取模型…</p>}
       {catalog && <>
         <dl>
-          {catalog.models.map((model) => <div className="settings-row" key={model.id}>
+          {catalog.models.map((model) => <div className="space-between settings-row" key={model.id}>
             <dt className="settings-row-text"><strong>{model.label}</strong><small>{model.model}</small>
               <small>{model.builtin ? '内置' : '自定义'} · 密钥{model.has_key ? '已配置' : '未配置'}
                 {model.id === catalog.default && ' · 默认'}</small></dt>
-            <dd className="settings-row-control source-panel-actions">
+            <dd className="settings-row-control space-between source-panel-actions">
               <button type="button" disabled={pending} onClick={() => edit(model)}>编辑</button>
               {model.id !== catalog.default && <button type="button" disabled={pending}
                 onClick={() => void change(() => onSelect(model.id), '默认模型已更新')}>设为默认</button>}
@@ -62,7 +62,7 @@ export function ModelSettings({ catalog, error, onSelect, onSave, onDelete }: Mo
             </dd>
           </div>)}
         </dl>
-        {editing === undefined ? <div className="settings-row source-panel-actions">
+        {editing === undefined ? <div className="space-between settings-row source-panel-actions">
           <button id="setting-model-add" type="button" disabled={pending} onClick={() => edit(null)}>新增自定义模型</button>
         </div>
           : <ModelEditor key={editing?.id ?? 'new'} editing={editing} pending={pending}

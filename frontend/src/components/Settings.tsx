@@ -45,8 +45,8 @@ export function Settings({ section, usage, configuration, replyStyle, onReplySty
   if (section === 'general') return <>
     <section aria-labelledby="setting-reply-style">
       <h2 className="settings-section-title" id="setting-reply-style" tabIndex={-1}>回复风格</h2>
-      <fieldset className="settings-card settings-style" aria-labelledby="setting-reply-style">
-        {replyStyles.map(({ id, label, hint }) => <label key={id} className="settings-row">
+      <fieldset className="settings-card paper-panel settings-style" aria-labelledby="setting-reply-style">
+        {replyStyles.map(({ id, label, hint }) => <label key={id} className="space-between settings-row">
           <span className="settings-row-text"><strong id={`${styleId}-${id}`}>{label}</strong>
             <small id={`${styleId}-${id}-hint`}>{hint}</small></span>
           <input type="radio" name="reply-style" value={id} checked={replyStyle === id}
@@ -57,27 +57,27 @@ export function Settings({ section, usage, configuration, replyStyle, onReplySty
     </section>
     <section aria-labelledby="setting-usage">
       <h2 className="settings-section-title" id="setting-usage" tabIndex={-1}>关于与用量</h2>
-      <div className="settings-card"><div className="settings-row">
+      <div className="settings-card paper-panel"><div className="space-between settings-row">
         <strong className="settings-row-text">今日用量</strong><UsageBadge usage={usage} />
       </div></div>
     </section>
   </>
   return <section aria-labelledby="setting-config-status">
     <h2 className="settings-section-title" id="setting-config-status" tabIndex={-1}>配置状态</h2>
-    <div className="settings-card">
+    <div className="settings-card paper-panel">
       <dl>
-        {rows.map(({ key, name, env, configured, status }) => <div className="settings-row" key={key}>
+        {rows.map(({ key, name, env, configured, status }) => <div className="space-between settings-row" key={key}>
           <dt className="settings-row-text"><strong>{name}</strong><small>{env}</small></dt>
           <dd className="settings-row-control" data-missing={configured === false || undefined}>{status}</dd>
         </div>)}
       </dl>
-      {(demoMode || configuration?.mineru === false) && <div className="settings-row settings-note">
+      {(demoMode || configuration?.mineru === false) && <div className="space-between settings-row settings-note">
         <div>
           {demoMode && <p>演示配置状态</p>}
           {configuration?.mineru === false && <p>解析 PDF 或 Word 前，请在项目根目录的 .env 配置 MINERU_API_TOKEN 后重启后端。</p>}
         </div>
       </div>}
-      <div className="settings-row source-panel-actions">
+      <div className="space-between settings-row source-panel-actions">
         <p role="status">{feedback}</p>
         <button id="setting-copy-config" type="button" onClick={() => void copy()}>复制配置状态</button>
       </div>

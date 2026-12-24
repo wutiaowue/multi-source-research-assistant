@@ -15,7 +15,7 @@ type Props = {
 export function WorkbenchHeader({ status, dark, toggleTheme, themeButton, onCommands }: Props) {
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
   return (
-    <header className="masthead">
+    <header className="masthead space-between">
       <div className="brand"><RobotAvatar /> 多源研报助手</div>
       <span className="connection">
         <span className={status === 'online' ? 'connected dot' : 'dot'} aria-hidden />

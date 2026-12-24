@@ -26,9 +26,9 @@ export function AttachmentLibrary({ turns, selected, onToggle, onClose }: Props)
     onClose()
   }
 
-  return <dialog ref={dialog} className="workbench-dialog" aria-labelledby={title}
+  return <dialog ref={dialog} className="workbench-dialog paper-panel" aria-labelledby={title}
     onCancel={(event) => { event.preventDefault(); close() }}>
-    <header className="workbench-dialog-header">
+    <header className="space-between workbench-dialog-header">
       <h2 id={title}>复用会话附件</h2>
       <button type="button" className="workbench-close" aria-label="关闭附件列表" onClick={close}>
         <HistoryIcon name="close" />

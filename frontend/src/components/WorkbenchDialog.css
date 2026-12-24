@@ -1,9 +1,7 @@
 .workbench-dialog {
   width: min(480px, calc(100% - 24px)); max-height: min(78dvh, 580px); padding: 16px;
-  overflow: auto; border: 1px solid var(--line); border-radius: 12px;
-  background: var(--paper); color: var(--ink); box-shadow: 0 16px 46px #061a1528;
+  overflow: auto; color: var(--ink);
 }
-.workbench-dialog::backdrop { background: #101a1875; }
 .model-settings form { display: grid; gap: 8px; padding-block: 10px; }
 .model-settings form label { display: grid; gap: 4px; font-size: 13px; }
 .model-settings input:not([type=checkbox]) { width: 100%; min-height: 34px; padding: 4px 8px; border: 1px solid var(--control); border-radius: 6px; }
@@ -14,10 +12,11 @@
 }
 .shortcut-list dd { margin: 0; }
 .shortcut-list kbd { border: 1px solid var(--control); border-radius: 5px; padding: 3px 7px; font: inherit; }
-.workbench-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.workbench-dialog-header { gap: 12px; margin-bottom: 12px; }
 .workbench-dialog-header h2 { font-size: 15px; font-weight: 680; }
-.workbench-close { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; color: var(--muted); }
+.workbench-close { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 7px; color: var(--muted); }
 .workbench-close:hover { background: var(--selected); color: var(--accent); }
+@media (pointer: coarse) { .workbench-close { width: 44px; height: 44px; } }
 .workbench-message { margin: 12px 4px 4px; color: var(--muted); font-size: 13px; }
 .attachment-library-list { max-height: min(54dvh, 380px); overflow-y: auto; }
 .attachment-library-list label {
@@ -25,7 +24,7 @@
   border-radius: 8px; cursor: pointer; font-size: 14px; overflow-wrap: anywhere;
 }
 .attachment-library-list label:hover { background: var(--side); }
-.attachment-library-list input { flex: none; margin-top: 4px; accent-color: var(--accent); }
+.attachment-library-list input { flex: none; margin-top: 4px; }
 .attachment-library-list small {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   color: var(--muted); font-size: 12px;
@@ -37,17 +36,17 @@
 .command-back:hover { background: var(--selected); }
 .command-input {
   display: flex; align-items: center; gap: 9px; padding: 0 10px;
-  border: 1px solid var(--control); border-radius: 8px; color: var(--accent); background: var(--side);
+  border: 1px solid var(--line); border-radius: 8px; color: var(--accent); background: var(--paper);
 }
 .command-input:focus-within { border-color: var(--accent); }
 .command-input input { flex: 1; min-width: 0; height: 42px; color: var(--ink); }
 .command-input input:focus-visible { outline: none; }
 .command-options { max-height: min(49dvh, 350px); overflow: auto; margin-top: 8px; }
-.command-options [role=option] {
+.command-options :is([role=option], [role=tab]) {
   display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 7px 9px;
   border-radius: 8px; cursor: pointer; font-size: 14px;
 }
-.command-options [role=option]:is(:hover, [aria-selected=true]) { color: var(--accent); background: var(--selected); }
+.command-options :is([role=option], [role=tab]):is(:hover, [aria-selected=true]) { color: var(--accent); background: var(--selected); }
 .command-options svg { flex: none; }
 .command-options span { min-width: 0; overflow-wrap: anywhere; }
 .command-options small { display: block; color: var(--muted); font-size: 11px; }
@@ -64,10 +63,7 @@
   white-space: nowrap; font-size: 12px;
 }
 .task-queue-status[data-state="running"] { color: var(--accent); background: var(--selected); }
-.source-panel-actions {
-  display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;
-  color: var(--muted); font-size: 12px;
-}
+.source-panel-actions { gap: 8px; margin-bottom: 8px; color: var(--muted); font-size: 12px; }
 .source-panel-actions button {
   flex: none; min-height: 36px; padding: 4px 10px; border: 1px solid var(--control); border-radius: 8px;
   color: var(--accent); background: var(--side);

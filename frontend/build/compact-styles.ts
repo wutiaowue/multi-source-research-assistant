@@ -5,7 +5,7 @@ import type { LightningCSSOptions, UserConfig } from 'vite'
 
 const src = fileURLToPath(new URL('../src/', import.meta.url))
 // Prefer a small alphabet so repeated identifiers share more bytes in gzip.
-const letters = 'abcdefghijklmnopqr'
+const letters = 'abcdefghijklmnopqrstuv'
 const alphabet = `${letters}0123456789`
 
 function identifier(index: number): string {

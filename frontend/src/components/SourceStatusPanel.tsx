@@ -44,13 +44,13 @@ export function SourceStatusPanel({ sources, onClose, onRefresh }: Props) {
     onClose()
   }
 
-  return <dialog ref={dialog} className="workbench-dialog" aria-labelledby={id}
+  return <dialog ref={dialog} className="workbench-dialog paper-panel" aria-labelledby={id}
     onCancel={(event) => { event.preventDefault(); close() }}>
-    <header className="workbench-dialog-header">
+    <header className="space-between workbench-dialog-header">
       <h2 id={id}>数据源状态</h2>
       <button type="button" className="workbench-close" aria-label="关闭数据源状态" onClick={close}><HistoryIcon name="close" /></button>
     </header>
-    <div className="source-panel-actions">
+    <div className="space-between source-panel-actions">
       <p role="status">{checking ? '正在检查连接…' : failed ? '暂时无法刷新状态' : demoMode ? '演示状态' : ''}</p>
       <button type="button" disabled={checking} onClick={() => setRevision((value) => value + 1)}>刷新状态</button>
     </div>

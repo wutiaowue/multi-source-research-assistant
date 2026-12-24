@@ -65,7 +65,7 @@ function GroupHeading({ order, onCreate, onSort }: {
         const offset = event.key === 'ArrowDown' ? 1 : -1
         buttons[(index + offset + buttons.length) % buttons.length]?.focus()
       }}>
-      <div className="history-menu-list">
+      <div className="history-menu-list paper-panel floating-panel">
         {groupSortOptions.map(([key, label]) => <button key={key} type="button" role="menuitem"
           aria-current={key === order || undefined} onClick={() => {
             onSort(key)
