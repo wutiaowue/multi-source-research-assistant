@@ -1,4 +1,5 @@
 import { active, loadHistory } from './lib/history'
+import { compactThreshold, sessionContextTokens } from './lib/context-ring'
 import type { ModelInput } from './lib/models'
 import { demoChatReplies, normalizeReplyStyle } from './lib/reply-styles'
 import type { ActiveTask, ModelList, ResearchTask, TaskEvent, Upload, UploadCatalogResponse } from './types'
@@ -7,9 +8,11 @@ import { demoStatus, samples } from './demo-data'
 const modelCatalog: ModelList = {
   default: 'deepseek-flash',
   models: [
-    { id: 'deepseek-flash', label: 'DeepSeek Flash', model: 'deepseek-flash', context_window: 128000,
+    { id: 'deepseek-flash', label: 'DeepSeek Flash', model: 'deepseek-flash', provider: 'deepseek', context_window: 128000,
+      max_output: 8192, compact_threshold: 0,
       base_url: '', has_key: true, builtin: true, supports_thinking: true },
-    { id: 'demo-extended', label: '长上下文样例', model: 'demo-extended', context_window: 256000,
+    { id: 'demo-extended', label: '长上下文样例', model: 'demo-extended', provider: 'deepseek', context_window: 256000,
+      max_output: 8192, compact_threshold: 0,
       base_url: '', has_key: true, builtin: false, supports_thinking: false },
   ],
 }
@@ -25,16 +28,25 @@ function demoModels(path: string, options?: RequestInit) {
     modelCatalog.models = modelCatalog.models.filter((item) => item.id !== id)
   } else if (options?.method === 'POST') {
     const input = JSON.parse(String(options.body)) as ModelInput
+    if (path.endsWith('/discover')) {
+      if (input.provider !== 'deepseek' && !input.base_url) return reject('请填写 Base URL')
+      if (input.base_url && !input.base_url.startsWith('https://')) return reject('Base URL 必须使用 HTTPS')
+      return Response.json({ models: [{ id: 'deepseek-flash', context_window: 128000, max_output: 8192 }, { id: 'demo-extended' }] })
+    }
     if (path.endsWith('/default')) {
       if (!input.id || !modelCatalog.models.some((item) => item.id === input.id)) return reject('未知模型')
       modelCatalog.default = input.id
     } else {
-      const { id = `custom-${demoId()}`, label, model, base_url, context_window, supports_thinking } = input
+      const { id = `custom-${demoId()}`, label, model, provider, base_url, context_window,
+        max_output, compact_threshold, supports_thinking } = input
       const old = modelCatalog.models.find((item) => item.id === id)
       if (!label || !model || context_window < 1024 || context_window > 10_000_000
         || (base_url && !base_url.startsWith('https://'))) return reject('模型配置格式无效')
+      if (max_output > context_window) return reject('最大输出不能大于上下文窗口')
+      if (compact_threshold > context_window) return reject('压缩阈值不能大于上下文窗口')
       if (old?.builtin && (model !== old.model || base_url || input.api_key)) return reject('内置模型配置不可修改')
-      const row = { id, label, model, base_url, context_window, supports_thinking, builtin: old?.builtin ?? false, has_key: true }
+      const row = { id, label, model, provider, base_url, context_window, max_output, compact_threshold, supports_thinking,
+        builtin: old?.builtin ?? false, has_key: true }
       modelCatalog.models = old ? modelCatalog.models.map((item) => item.id === id ? row : item) : [...modelCatalog.models, row]
     }
   }
@@ -101,7 +113,8 @@ function catalogUploads(): Upload[] {
 function startTask(body: FormData) {
   const prompt = String(body.get('question') ?? '')
   const model = body.get('model') ?? modelCatalog.default
-  if (typeof model !== 'string' || !modelCatalog.models.some((option) => option.id === model)) {
+  const config = modelCatalog.models.find((option) => option.id === model)
+  if (!config) {
     return Response.json({ detail: '未知模型' }, { status: 422 })
   }
   const requestedStyle = body.get('reply_style')
@@ -117,7 +130,7 @@ function startTask(body: FormData) {
   const attachments = body.getAll('files').flatMap((file) => typeof file === 'string' ? [] : [file.name])
   attachments.push(...body.getAll('retained_files').map(String))
   const reuse = body.get('reuse_files')
-  const saved = reuse || editId ? loadHistory().conversations.find((item) => item.id === previousSession) : undefined
+  const saved = previousSession ? loadHistory().conversations.find((item) => item.id === previousSession) : undefined
   if (editId) {
     attachments.push(...(original?.task.session_id === previousSession ? original.attachments
       : saved?.turns.find((turn) => turn.task.id === editId)?.attachments ?? []))
@@ -153,7 +166,7 @@ function startTask(body: FormData) {
       : /搜索产品|竞品/.test(prompt) ? samples.competitors : samples.industry
   const task: ResearchTask = {
     id: demoId(),
-    model,
+    model: config.id,
     reply_style: replyStyle,
     sent_at: new Date().toISOString(),
     session_id: typeof previousSession === 'string' ? previousSession : demoId(),
@@ -192,6 +205,14 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
     { kind: 'scope', message: '正在核对样例口径', progress: '我在核对样例口径，稍后显示全文。' },
     { kind: 'completed', message: '样例研报已生成' },
   ]
+  const earlier = (saved?.turns ?? []).filter((turn) => !replacing || turn.task.id !== editId)
+  const used = sessionContextTokens(earlier)
+  const threshold = compactThreshold(config.context_window, config.compact_threshold)
+  if (used >= threshold) progress.unshift(
+    { kind: 'running', message: '开始分析研究问题' },
+    { kind: 'compact', message: `上下文已用 ${used.toLocaleString()} / 阈值 ${threshold.toLocaleString()}，开始压缩前情` },
+    { kind: 'compact', message: '已压缩上下文。历史报告仍可查看。' },
+  )
   tasks.set(task.id, { started: null, question: prompt.trim(), attachments, task, result, progress })
   return Response.json({ ...task, replaced_id: replacing ? editId : undefined }, { status: 202 })
 }

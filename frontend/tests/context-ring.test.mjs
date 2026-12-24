@@ -1,14 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { contextPercent, stateOf } from '../src/lib/context-ring.ts'
+import { compactThreshold, contextPercent, sessionContextTokens, stateOf } from '../src/lib/context-ring.ts'
 
-test('rounds input plus output to the nearest percent and clamps to the context window', () => {
-  assert.equal(contextPercent(undefined, 128000), 0)
-  assert.equal(contextPercent({ input_tokens: 14000, output_tokens: 560 }, 128000), 11)
-  assert.equal(contextPercent({ input_tokens: 14000, output_tokens: 720 }, 128000), 12)
-  assert.equal(contextPercent({ input_tokens: 128000, output_tokens: 10 }, 128000), 100)
-  assert.equal(contextPercent({ input_tokens: -200, output_tokens: 0 }, 128000), 0)
-  assert.equal(contextPercent({ input_tokens: 2, output_tokens: 1 }, 0), 0)
+const turn = (input, output, compact = false) => ({ task: { events: compact ? [{ kind: 'compact' }] : [],
+  usage: { input_tokens: input, output_tokens: output } } })
+
+test('sums every turn, and a compact event restarts the total including that turn', () => {
+  assert.equal(sessionContextTokens([]), 0)
+  assert.equal(sessionContextTokens([turn(50, 10), turn(80, 20), {task: {events: []}}]), 160)
+  assert.equal(sessionContextTokens([turn(50, 10), turn(80, 20, true), turn(2, 8)]), 110)
+})
+
+test('floors session usage percentage and never returns 100', () => {
+  assert.equal(contextPercent(0, 128000), 0)
+  assert.equal(contextPercent(14720, 128000), 11)
+  assert.equal(contextPercent(128000, 128000), 99)
+  assert.equal(contextPercent(146502, 128000), 99)
+  assert.equal(contextPercent(-200, 128000), 0)
+  assert.equal(contextPercent(3, 0), 0)
+  assert.equal(compactThreshold(1024, 0), 819)
+  assert.equal(compactThreshold(1024, 600), 600)
 })
 
 test('marks 70–90 percent as warning and 91 percent and above as danger', () => {

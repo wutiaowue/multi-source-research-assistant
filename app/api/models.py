@@ -6,7 +6,8 @@ from fastapi import APIRouter, HTTPException, Request
 
 from ..models import parse_model, resolve_public_address
 from ..services.tasks import TaskService
-from .schema import ModelListResponse
+from .model_discovery import discover_models
+from .schema import ModelDiscoveryResponse, ModelListResponse
 
 
 async def model_body(request: Request):
@@ -55,6 +56,10 @@ def model_router(service: TaskService):
         with saving_model():
             registry.save(registry.models, model_id)
         return await list_models()
+
+    @router.post("/discover")
+    async def discover(request: Request) -> ModelDiscoveryResponse:
+        return await discover_models(await model_body(request), registry, service.settings.deepseek_key)
 
     @router.delete("/{model_id}")
     async def delete_model(model_id: str) -> ModelListResponse:

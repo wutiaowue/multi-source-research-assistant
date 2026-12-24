@@ -18,6 +18,7 @@ from ..agent.prompts import turn_message, unavailable_sources
 from ..config import ROOT, Settings
 from ..tools.mysql import MONTH
 from .context import task_context
+from .context_compact import maybe_compact
 from .reports import deliver_report
 from .session_state import session_context
 from .state import TOOL_PROGRESS, ResearchTask, Session
@@ -123,6 +124,7 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
         service.history.save(task.turn(), context=context)
 
 async def research(service: TaskService, task: ResearchTask, session: Session) -> str:
+    compacted = task.model_config is not None and await maybe_compact(service, task, session, task.model_config)
     previous = [name for name in session.files if name not in task.attachments]
     message = turn_message(task.question, task.attachments, previous)
     if task.edited:
@@ -133,7 +135,8 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
         config["configurable"]["checkpoint_id"] = session.checkpoint_id
     else:
         # A previous process may have stopped before committing a checkpoint for this turn.
-        await service.checkpointer.adelete_thread(session.id)
+        if not compacted:
+            await service.checkpointer.adelete_thread(session.id)
         messages = [*session.legacy_messages, *messages]
     result = ""
     counted_messages: set[str] = set()

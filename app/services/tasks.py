@@ -15,7 +15,7 @@ from ..config import Settings
 from ..history import TaskHistory
 from ..models import ModelConfig, ModelRegistry
 from .research_runner import execute
-from .session_state import IDLE_SESSION_SECONDS, SESSION_SWEEP_SECONDS, RecalledFiles, restore_session
+from .session_state import IDLE_SESSION_SECONDS, SESSION_SWEEP_SECONDS, RecalledFiles, restore_session, session_context
 from .state import FINAL_STATES, ResearchTask, Session
 
 logger = logging.getLogger(__name__)
@@ -122,15 +122,23 @@ class TaskService:
             running = replacing.state == "running"
             await self.cancel(replacing)
             if running:
-                checkpoint_id = await self.latest_checkpoint(session.id) or checkpoint_id
+                checkpoint_id = await self.latest_checkpoint(session.id) or session.checkpoint_id
             task.edited = True
         next_session = Session(
             session.id, current=task.id, files=session.files | incoming,
             evidence=deepcopy(session.evidence), checkpoint_id=checkpoint_id, legacy_messages=session.legacy_messages,
+            compact_summary=session.compact_summary, compacted_at=session.compacted_at,
         )
         task.attachments = list(incoming)
         task.publish("queued", "任务已提交")
-        self.history.save(task.turn(), replaces=replacing.id if replacing else None, index_uploads=True)
+        context = None
+        if replacing and session.compacted_at == replacing.id:
+            # The thread reset already happened. Keep its boundary when replacing the running turn.
+            task.events.extend(event for event in replacing.events if event["kind"] == "compact")
+            next_session.compacted_at = task.id
+            context = {**session_context(next_session), "checkpoint_id": session.checkpoint_id}
+        self.history.save(task.turn(), replaces=replacing.id if replacing else None,
+                          index_uploads=True, context=context)
         self.sessions[session.id] = next_session
         self.tasks[task.id] = task
         task.worker = asyncio.create_task(self.run_queued(task, next_session))
@@ -152,7 +160,8 @@ class TaskService:
     async def recall(self, task: ResearchTask, session: Session):
         before = task.before
         await self.cancel(task)
-        self.history.remove(task.id)
+        rewound_compaction = session.compacted_at == task.id
+        self.history.remove(task.id, context=session_context(before) if before and rewound_compaction else None)
         if task.attachments:
             self.recalled_files[task.id] = RecalledFiles(
                 session.id, monotonic() + IDLE_SESSION_SECONDS,
@@ -160,7 +169,7 @@ class TaskService:
             )
         if not before or not before.checkpoint_id:
             await self.checkpointer.adelete_thread(session.id)
-        if before and before.current:
+        if before and before.current and not rewound_compaction:
             before.touched_at = monotonic()
             self.sessions[session.id] = before
         else:
@@ -205,7 +214,8 @@ class TaskService:
 
     async def cancel(self, task: ResearchTask):
         if task.state not in FINAL_STATES:
-            task.settle("cancelled", "任务已取消")
-            self.history.save(task.turn())
+            if not task.compacting:
+                task.settle("cancelled", "任务已取消")
+                self.history.save(task.turn())
             task.worker.cancel()
             await asyncio.gather(task.worker, return_exceptions=True)

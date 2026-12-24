@@ -52,6 +52,20 @@ export interface components {
             /** Next Offset */
             next_offset: number | null;
         };
+        /** ModelDiscoveryItem */
+        ModelDiscoveryItem: {
+            /** Id */
+            id: string;
+            /** Context Window */
+            context_window?: number;
+            /** Max Output */
+            max_output?: number;
+        };
+        /** ModelDiscoveryResponse */
+        ModelDiscoveryResponse: {
+            /** Models */
+            models: components["schemas"]["ModelDiscoveryItem"][];
+        };
         /** ModelListResponse */
         ModelListResponse: {
             /** Default */
@@ -67,10 +81,16 @@ export interface components {
             label: string;
             /** Model */
             model: string;
+            /** Provider */
+            provider: string;
             /** Base Url */
             base_url: string;
             /** Context Window */
             context_window: number;
+            /** Max Output */
+            max_output: number;
+            /** Compact Threshold */
+            compact_threshold: number;
             /** Supports Thinking */
             supports_thinking: boolean;
             /** Builtin */

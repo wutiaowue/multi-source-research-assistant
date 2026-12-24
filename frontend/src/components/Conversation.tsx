@@ -12,7 +12,7 @@ import type { ResearchTask, TaskEvent, Turn } from '../types'
 
 const stepIcons: Partial<Record<string, string>> = {
   think: '◈', tool: '›', tool_result: '✓', finding: '✦', file: '▤', scope: '◎', export: '↓',
-  completed: '✓', failed: '!', cancelled: '×',
+  completed: '✓', failed: '!', cancelled: '×', compact: '⇣',
 }
 
 function elapsedLabel(duration: number) {

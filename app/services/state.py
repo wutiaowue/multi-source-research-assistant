@@ -38,6 +38,8 @@ class Session:
     changing: bool = False
     touched_at: float = field(default_factory=monotonic)
     legacy_messages: list[dict[str, str]] = field(default_factory=list)
+    compact_summary: str = ""
+    compacted_at: str | None = None
 
 
 @dataclass
@@ -64,6 +66,7 @@ class ResearchTask:
     evidence: dict[str, dict[str, str]] = field(default_factory=dict)
     usage: dict[str, int] = field(default_factory=dict)
     web_queries: int = 0
+    compacting: bool = False
 
     def add_usage(self, usage):
         for key in ("input_tokens", "output_tokens"):

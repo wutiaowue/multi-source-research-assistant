@@ -85,7 +85,7 @@ class TaskHistory:
                     ON CONFLICT(session_id) DO UPDATE SET context = excluded.context
                 """, (task["session_id"], json.dumps(context, ensure_ascii=False)))
 
-    def remove(self, task_id: str):
+    def remove(self, task_id: str, *, context: dict | None = None):
         with closing(sqlite3.connect(self.path)) as db, db:
             deleted = db.execute(f"""
                 DELETE FROM tasks WHERE id = ? RETURNING session_id, {ATTACHMENT_STORAGE}
@@ -96,6 +96,9 @@ class TaskHistory:
                 if not db.execute("SELECT 1 FROM tasks WHERE session_id = ? LIMIT 1", (session_id,)).fetchone():
                     db.execute("DELETE FROM conversation_settings WHERE session_id = ?", (session_id,))
                     db.execute("DELETE FROM session_context WHERE session_id = ?", (session_id,))
+                elif context is not None:
+                    db.execute("UPDATE session_context SET context = ? WHERE session_id = ?",
+                               (json.dumps(context, ensure_ascii=False), session_id))
 
     def update_conversation(self, session_id: str, changes: dict) -> bool:
         with closing(sqlite3.connect(self.path)) as db, db:

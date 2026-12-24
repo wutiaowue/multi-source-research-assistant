@@ -1,13 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { contextPercent, stateOf } from '../lib/context-ring'
+import { compactThreshold, contextPercent, stateOf } from '../lib/context-ring'
 import { styleVariable } from '../lib/style-names'
 import type { UsageTotals } from '../lib/usage'
-import type { Model, ResearchTask } from '../types'
+import type { Model } from '../types'
 
 export type ModelSwitchProps = {
   model?: Model
   models?: Model[]
-  contextUsage?: ResearchTask['usage']
+  contextTokens: number
   usage?: UsageTotals
   error?: string
   onSelectModel: (id: string) => Promise<void>
@@ -15,7 +15,6 @@ export type ModelSwitchProps = {
 }
 
 const circumference = 2 * Math.PI * 7
-const tokenNumber = new Intl.NumberFormat('zh-CN')
 const compactTokens = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 function ContextRing({ pct, size }: { pct: number; size: number }) {
@@ -26,7 +25,7 @@ function ContextRing({ pct, size }: { pct: number; size: number }) {
   </svg>
 }
 
-export function ModelSwitch({ model, models, contextUsage, usage, error, onSelectModel, onManageModels }: ModelSwitchProps) {
+export function ModelSwitch({ model, models, contextTokens, usage, error, onSelectModel, onManageModels }: ModelSwitchProps) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -37,9 +36,11 @@ export function ModelSwitch({ model, models, contextUsage, usage, error, onSelec
   const [selectionError, setSelectionError] = useState('')
   const label = model?.label ?? '默认模型'
   const windowSize = model?.context_window ?? 128000
-  const tokens = contextUsage && contextUsage.input_tokens + contextUsage.output_tokens
-  const hasContext = model !== undefined && tokens !== undefined && Number.isFinite(tokens)
-  const pct = hasContext ? contextPercent(contextUsage, windowSize) : 0
+  const threshold = compactThreshold(windowSize, model?.compact_threshold ?? 0)
+  const pct = contextPercent(contextTokens, windowSize)
+  const reached = contextTokens >= windowSize
+  const tokenRatio = `${compactTokens.format(contextTokens)} / ${compactTokens.format(windowSize)}`
+  const contextLabel = `会话上下文已用 ${pct}%，${tokenRatio}${reached ? '，已达上限' : ''}`
   const missing = usage?.missing_tasks ?? 0
   const hasToday = usage && (usage.measured_tasks > 0 || missing === 0)
 
@@ -106,18 +107,23 @@ export function ModelSwitch({ model, models, contextUsage, usage, error, onSelec
   }
 
   return <>
-    <div className="model-usage" role="group" tabIndex={0} aria-label={hasContext ? `上下文已用 ${pct}%` : '上下文暂无数据'}
+    <div className="model-usage" role="group" tabIndex={0} aria-label={contextLabel}
       aria-describedby={id + '-usage'} data-dismissed={hideTooltip || undefined} onBlur={() => setHideTooltip(false)}
       onPointerLeave={() => setHideTooltip(false)} onKeyDown={(event) => { if (event.key === 'Escape') setHideTooltip(true) }}>
       <ContextRing size={16} pct={pct} />
       <div className="model-usage-tooltip" id={id + '-usage'} role="tooltip">
-        <p>{hasContext ? `上下文 ${tokenNumber.format(tokens)} / ${tokenNumber.format(windowSize)} token（${pct}%）` : '上下文暂无数据'}</p>
+        <p style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+          <span>上下文已用 {pct}%{reached && ' · 已达上限'}</span><span>{tokenRatio}</span></p>
+        <p>压缩阈值 {compactTokens.format(threshold)}（{Math.round(threshold / windowSize * 100)}%）</p>
+        <p>{contextTokens >= threshold ? '压缩已触发，下一轮开始前执行'
+          : `距压缩还差 ${compactTokens.format(threshold - contextTokens)}`}</p>
+        <small>按最近一次压缩后累计</small>
         <p>今日用量 {hasToday ? <>输入 {compactTokens.format(usage.input_tokens)} / 输出 {compactTokens.format(usage.output_tokens)} token</>
           : '暂无数据'}{missing > 0 && <small>{missing} 个任务缺少用量</small>}</p>
       </div>
     </div>
     <button type="button" className="model-switch" ref={trigger} aria-haspopup="dialog" aria-expanded={open}
-      aria-controls={id} aria-label={`切换模型，当前 ${label}`}
+      aria-controls={id} aria-label={`切换模型，当前 ${label}，${contextLabel}`}
       onClick={() => { if (open) close(); else { setSelectionError(''); setOpen(true) } }}>
       <span className="model-switch-label">{label}</span><span aria-hidden>▾</span>
     </button>

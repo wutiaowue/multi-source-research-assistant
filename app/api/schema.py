@@ -47,8 +47,11 @@ class ModelResponse(TypedDict):
     id: str
     label: str
     model: str
+    provider: str
     base_url: str
     context_window: int
+    max_output: int
+    compact_threshold: int
     supports_thinking: bool
     builtin: bool
     has_key: bool
@@ -57,6 +60,16 @@ class ModelResponse(TypedDict):
 class ModelListResponse(TypedDict):
     default: str
     models: list[ModelResponse]
+
+
+class ModelDiscoveryItem(TypedDict):
+    id: str
+    context_window: NotRequired[int]
+    max_output: NotRequired[int]
+
+
+class ModelDiscoveryResponse(TypedDict):
+    models: list[ModelDiscoveryItem]
 
 
 class ActiveTaskResponse(TypedDict):

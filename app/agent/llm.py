@@ -45,7 +45,7 @@ def create_llm(settings: Settings, *, thinking: bool = True, model: ModelConfig 
             "http_async_client": httpx.AsyncClient(**options, event_hooks={"request": [pin_async_model_request]}),
         }
     return ResearchDeepSeek(
-        model=model.model, base_url=model.base_url or None, api_key=key, timeout=timeout,
+        model=model.model, base_url=model.base_url or None, api_key=key, timeout=timeout, max_tokens=model.max_output,
         max_retries=1 if thinking else 0, temperature=None if thinking else 0.1,
         extra_body={"thinking": {"type": "enabled" if thinking and model.supports_thinking else "disabled"}},
         **clients,
