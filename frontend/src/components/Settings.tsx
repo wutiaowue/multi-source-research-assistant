@@ -42,12 +42,12 @@ export function Settings({ configuration, replyStyle, onReplyStyleChange, modelS
       <fieldset className="settings-style" style={{ display: 'grid', gap: 4, marginBottom: 12 }}>
         <legend><h2 style={{ fontWeight: 680 }}>回复风格</h2></legend>
         {replyStyles.map(({ id, label, hint }) => <label key={id}
-          style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, cursor: 'pointer' }}>
+          style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44, fontSize: 14, cursor: 'pointer' }}>
           <input type="radio" name="reply-style" value={id} checked={replyStyle === id}
             onChange={() => onReplyStyleChange(id)} aria-labelledby={`${styleId}-${id}`}
             aria-describedby={`${styleId}-${id}-hint`} style={{ accentColor: styleVariable('--accent') }} />
-          <span><strong id={`${styleId}-${id}`}>{label}</strong>
-            <small id={`${styleId}-${id}-hint`} style={{ display: 'block', color: styleVariable('--muted') }}>{hint}</small></span>
+          <span><strong id={`${styleId}-${id}`} style={{ fontWeight: 600 }}>{label}</strong>
+            <small id={`${styleId}-${id}-hint`} style={{ display: 'block', fontSize: 13, color: styleVariable('--muted') }}>{hint}</small></span>
         </label>)}
       </fieldset>
     </section>
