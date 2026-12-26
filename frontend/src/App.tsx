@@ -16,7 +16,7 @@ import { useToasts } from './hooks/useToasts'
 import { useWorkbenchShortcuts } from './hooks/useWorkbenchShortcuts'
 import { cancelTask, demoMode } from './lib/api'
 import { active } from './lib/history'
-import { sessionContextTokens } from './lib/context-ring'
+import { sessionContext } from './lib/context-ring'
 import { changeModel, fetchModels, type ModelInput } from './lib/models'
 import { DEFAULT_REPLY_STYLE, normalizeReplyStyle, type ReplyStyle } from './lib/reply-styles'
 import { parseRoute, settingsHash, type AppRoute, type SettingsSection } from './lib/route'
@@ -52,7 +52,7 @@ export function App() {
     canLoadMore, loadingMore, loadMoreHistory, pendingConversation, detailError,
     select, ensureConversation, manage, submit, submitting, cancel, cancelling, recall, updateTask,
   } = useTasks(replyStyle, model?.id)
-  const contextTokens = sessionContextTokens(turns)
+  const { tokens: contextTokens, estimated } = sessionContext(turns)
   const [draftKey, setDraftKey] = useState(0)
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
@@ -246,7 +246,7 @@ export function App() {
           <Composer key={draftKey} ref={composer} draft={draft} autoFocus={draftKey > 0} task={task}
             availability={model && status === 'online' ? { deepseek: model.has_key } : availability}
             submitting={submitting || pendingConversation} cancelling={cancelling} error={error}
-            modelSwitch={{ model, models: modelList?.models, contextTokens, usage, error: modelError,
+            modelSwitch={{ model, models: modelList?.models, contextTokens, estimated, usage, error: modelError,
               onSelectModel: selectModel, onManageModels: () => openSettings('models') }}
             onSubmit={send} onCancel={cancel} onOpenTemplates={() => setWorkbenchPanel('templates')}
             attachmentHistory={demoMode || currentConversation?.fromServer ? turns : undefined} />

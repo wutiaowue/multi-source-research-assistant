@@ -159,6 +159,16 @@ export interface components {
             at?: string;
             /** Progress */
             progress?: string;
+            /** Summary Chars */
+            summary_chars?: number;
+            /** Summary Tokens */
+            summary_tokens?: number;
+            /** Tail Turns */
+            tail_turns?: number;
+            /** Tail Tokens */
+            tail_tokens?: number;
+            /** Baseline Tokens */
+            baseline_tokens?: number;
         };
         /** TaskQueueResponse */
         TaskQueueResponse: {

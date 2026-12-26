@@ -199,7 +199,7 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
     : sample === samples.sales ? 'lookup_monthly_sales' : 'search_web'
   const args = tool === 'read_uploaded_file' ? `附件：${attachments[0] ?? '样例周报'}`
     : tool === 'lookup_monthly_sales' ? '表：monthly_sales' : `查询：${sample.title}`
-  const progress = [
+  const progress: TaskEvent[] = [
     { kind: 'think', message: '深度思考 · 梳理样例研究方向', progress: '我在梳理问题，稍后核对样例资料。' },
     { kind: 'tool', tool, args: args.slice(0, 200), message: `正在调用 ${tool}`,
       progress: tool === 'read_uploaded_file' ? '我在读取附件，稍后整理要点。' : '我在查样例资料，稍后核对口径。' },
@@ -214,7 +214,8 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
   if (used >= threshold) progress.unshift(
     { kind: 'running', message: '开始分析研究问题' },
     { kind: 'compact', message: `上下文已用 ${used.toLocaleString()} / 阈值 ${threshold.toLocaleString()}，开始压缩前情` },
-    { kind: 'compact', message: '已压缩上下文。历史报告仍可查看。' },
+    { kind: 'compact', message: '已压缩样例上下文。历史报告仍可查看。',
+      summary_chars: 60, summary_tokens: 64, tail_turns: 0, tail_tokens: 0, baseline_tokens: 112 },
   )
   tasks.set(task.id, { started: null, question: prompt.trim(), attachments, task, result, progress })
   return Response.json({ ...task, replaced_id: replacing ? editId : undefined }, { status: 202 })

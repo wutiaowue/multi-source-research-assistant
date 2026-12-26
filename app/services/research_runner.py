@@ -18,7 +18,7 @@ from ..agent.prompts import turn_message, unavailable_sources
 from ..config import ROOT, Settings
 from ..tools.mysql import MONTH
 from .context import task_context
-from .context_compact import maybe_compact
+from .context_compact import force_compact, is_context_overflow, maybe_compact
 from .reports import deliver_report
 from .session_state import session_context
 from .state import TOOL_PROGRESS, ResearchTask, Session
@@ -117,7 +117,9 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
         task.settle("failed", "任务超过执行时限")
     except Exception as exc:
         logger.error("Research task %s failed (%s)", task.id, type(exc).__name__)
-        task.settle("failed", "研搜任务失败，请检查模型连接和服务日志")
+        message = ("上下文仍超出模型上限，请新建会话或缩短输入" if is_context_overflow(exc)
+                   else "研搜任务失败，请检查模型连接和服务日志")
+        task.settle("failed", message)
     finally:
         session.touched_at = monotonic()
         task.before = None
@@ -130,7 +132,8 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
     if task.edited:
         message = "上一条问题已修改，以本次问题为准。仅复用符合本次要求的已完成操作和证据。\n" + message
     config = {"configurable": {"thread_id": session.id}, "recursion_limit": 65}
-    messages = [{"role": "user", "content": message}]
+    current = {"role": "user", "content": message}
+    messages = [current]
     if session.checkpoint_id:
         config["configurable"]["checkpoint_id"] = session.checkpoint_id
     else:
@@ -138,18 +141,35 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
         if not compacted:
             await service.checkpointer.adelete_thread(session.id)
         messages = [*session.legacy_messages, *messages]
+    redact = partial(redact_event_text, sensitive=event_secrets(
+        service.settings, task.model_config.api_key if task.model_config else "",
+    ))
+    stream_draft = os.getenv("STREAM_DRAFT", "1").strip() == "1"
+    retried = False
+    while True:
+        draft = DraftStream(task) if stream_draft else None
+        try:
+            agent = service.agent_for(task.model, task.model_config)
+            return await stream_research(agent, task, messages, config, draft, redact)
+        except Exception as exc:
+            if retried or task.model_config is None or not is_context_overflow(exc):
+                raise
+            retried = True
+            if draft:
+                draft.discard()
+            await force_compact(service, task, session, task.model_config)
+            config["configurable"].pop("checkpoint_id", None)
+            messages = [*session.legacy_messages, current]
+
+
+async def stream_research(agent, task: ResearchTask, messages, config, draft: DraftStream | None, redact) -> str:
     result = ""
     counted_messages: set[str] = set()
     thought_messages: set[str] = set()
     pending_tools: dict[tuple, tuple[str, str, float]] = {}
-    redact = partial(redact_event_text, sensitive=event_secrets(
-        service.settings, task.model_config.api_key if task.model_config else "",
-    ))
-    draft = DraftStream(task) if os.getenv("STREAM_DRAFT", "1").strip() == "1" else None
     modes = ["updates", "values", "messages"] if draft else ["updates", "values"]
-    async for part in service.agent_for(task.model, task.model_config).astream(
-        {"messages": messages},
-        config=config, stream_mode=modes, subgraphs=True, version="v2",
+    async for part in agent.astream(
+        {"messages": messages}, config=config, stream_mode=modes, subgraphs=True, version="v2",
     ):
         if part["type"] == "messages" and draft and part["ns"] == ():
             chunk, metadata = part["data"]
@@ -159,11 +179,11 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
         elif part["type"] == "updates":
             record_updates(task, part["data"], part["ns"], counted_messages, thought_messages, pending_tools, redact)
         elif part["type"] == "values" and not part["ns"]:
-            messages = part["data"].get("messages", [])
-            if messages and isinstance(messages[-1], AIMessage):
-                if draft and messages[-1].tool_calls:
+            output = part["data"].get("messages", [])
+            if output and isinstance(output[-1], AIMessage):
+                if draft and output[-1].tool_calls:
                     draft.discard()
-                result = messages[-1].text
+                result = output[-1].text
     return result
 
 

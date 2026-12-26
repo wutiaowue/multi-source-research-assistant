@@ -13,6 +13,11 @@ class TaskEventResponse(TypedDict):
     duration_ms: NotRequired[int]
     at: NotRequired[str]
     progress: NotRequired[str]
+    summary_chars: NotRequired[int]
+    summary_tokens: NotRequired[int]
+    tail_turns: NotRequired[int]
+    tail_tokens: NotRequired[int]
+    baseline_tokens: NotRequired[int]
 
 
 class EvidenceResponse(TypedDict):

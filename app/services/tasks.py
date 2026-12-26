@@ -128,6 +128,7 @@ class TaskService:
             session.id, current=task.id, files=session.files | incoming,
             evidence=deepcopy(session.evidence), checkpoint_id=checkpoint_id, legacy_messages=session.legacy_messages,
             compact_summary=session.compact_summary, compacted_at=session.compacted_at,
+            compact_tail=session.compact_tail,
         )
         task.attachments = list(incoming)
         task.publish("queued", "任务已提交")
@@ -135,6 +136,7 @@ class TaskService:
         if replacing and session.compacted_at == replacing.id:
             # The thread reset already happened. Keep its boundary when replacing the running turn.
             task.events.extend(event for event in replacing.events if event["kind"] == "compact")
+            task.waiting_for_usage = True
             next_session.compacted_at = task.id
             context = {**session_context(next_session), "checkpoint_id": session.checkpoint_id}
         self.history.save(task.turn(), replaces=replacing.id if replacing else None,

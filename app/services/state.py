@@ -40,6 +40,7 @@ class Session:
     legacy_messages: list[dict[str, str]] = field(default_factory=list)
     compact_summary: str = ""
     compacted_at: str | None = None
+    compact_tail: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -67,10 +68,14 @@ class ResearchTask:
     usage: dict[str, int] = field(default_factory=dict)
     web_queries: int = 0
     compacting: bool = False
+    waiting_for_usage: bool = False
 
-    def add_usage(self, usage):
+    def add_usage(self, usage, *, summary: bool = False):
         for key in ("input_tokens", "output_tokens"):
             self.usage[key] = self.usage.get(key, 0) + usage[key]
+        if self.waiting_for_usage and not summary and usage["input_tokens"] + usage["output_tokens"] > 0:
+            self.waiting_for_usage = False
+            self.changed.set()
 
     def publish(self, kind: str, message: str, **details: str | int):
         progress = PROGRESS.get(kind)
@@ -90,11 +95,12 @@ class ResearchTask:
             self.publish(state, message)
 
     def snapshot(self, *, include_draft: bool = True):
+        usage = {} if self.state == "running" and self.waiting_for_usage else self.usage
         return {
             "id": self.id, "session_id": self.session_id, "state": self.state, "events": self.events,
             "markdown": self.markdown, "files": sorted(REPORT_FILES) if self.state == "completed" else [],
             "evidence": self.evidence, "sent_at": self.sent_at,
-            **({"usage": self.usage} if self.usage else {}),
+            **({"usage": usage} if usage else {}),
             "reply_style": self.reply_style,
             "model": self.model,
             **({"chat_reply": self.chat_reply} if self.chat_reply else {}),
@@ -103,7 +109,11 @@ class ResearchTask:
         }
 
     def turn(self):
+        snapshot = self.snapshot(include_draft=False)
+        # Persist every measured call, including summary and superseded attempts.
+        if self.usage:
+            snapshot["usage"] = self.usage
         return {
-            "question": self.question, "attachments": self.attachments, "task": self.snapshot(include_draft=False),
+            "question": self.question, "attachments": self.attachments, "task": snapshot,
             **({"upload_id": self.upload_id} if self.upload_id else {}),
         }

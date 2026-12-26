@@ -1,12 +1,29 @@
 import type { Turn } from '../types'
 
-export function sessionContextTokens(turns: Turn[]) {
-  let used = 0
+export function sessionContext(turns: Turn[]): { tokens: number; estimated: boolean } {
+  let tokens = 0
+  let estimated = false
   for (const { task } of turns) {
-    if (task.events.some((event) => event.kind === 'compact')) used = 0
-    used += (task.usage?.input_tokens ?? 0) + (task.usage?.output_tokens ?? 0)
+    const usage = (task.usage?.input_tokens ?? 0) + (task.usage?.output_tokens ?? 0)
+    let compacted = false
+    let baseline: number | undefined
+    for (const event of task.events) {
+      if (event.kind !== 'compact') continue
+      compacted = true
+      if (typeof event.baseline_tokens === 'number') baseline = event.baseline_tokens
+    }
+    if (compacted) {
+      estimated = usage <= 0 && baseline !== undefined
+      tokens = estimated ? (baseline ?? 0) : usage
+    } else {
+      tokens += usage
+    }
   }
-  return used
+  return { tokens, estimated }
+}
+
+export function sessionContextTokens(turns: Turn[]) {
+  return sessionContext(turns).tokens
 }
 
 export function contextPercent(tokens: number, contextWindow: number) {

@@ -8,6 +8,7 @@ export type ModelSwitchProps = {
   model?: Model
   models?: Model[]
   contextTokens: number
+  estimated: boolean
   usage?: UsageTotals
   error?: string
   onSelectModel: (id: string) => Promise<void>
@@ -25,7 +26,7 @@ function ContextRing({ pct, size }: { pct: number; size: number }) {
   </svg>
 }
 
-export function ModelSwitch({ model, models, contextTokens, usage, error, onSelectModel, onManageModels }: ModelSwitchProps) {
+export function ModelSwitch({ model, models, contextTokens, estimated, usage, error, onSelectModel, onManageModels }: ModelSwitchProps) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -37,10 +38,13 @@ export function ModelSwitch({ model, models, contextTokens, usage, error, onSele
   const label = model?.label ?? '默认模型'
   const windowSize = model?.context_window ?? 128000
   const threshold = compactThreshold(windowSize, model?.compact_threshold ?? 0)
+  const hasContext = contextTokens > 0
   const pct = contextPercent(contextTokens, windowSize)
+  const displayedPct = estimated && hasContext && pct === 0 ? Number((contextTokens / windowSize * 100).toPrecision(1)) : pct
   const reached = contextTokens >= windowSize
   const tokenRatio = `${compactTokens.format(contextTokens)} / ${compactTokens.format(windowSize)}`
-  const contextLabel = `会话上下文已用 ${pct}%，${tokenRatio}${reached ? '，已达上限' : ''}`
+  const contextLabel = hasContext
+    ? `会话上下文已用 ${estimated ? '约 ' : ''}${displayedPct}%，${tokenRatio}${reached ? '，已达上限' : ''}` : '上下文暂无数据'
   const missing = usage?.missing_tasks ?? 0
   const hasToday = usage && (usage.measured_tasks > 0 || missing === 0)
 
@@ -110,10 +114,12 @@ export function ModelSwitch({ model, models, contextTokens, usage, error, onSele
     <div className="model-usage" role="group" tabIndex={0} aria-label={contextLabel}
       aria-describedby={id + '-usage'} data-dismissed={hideTooltip || undefined} onBlur={() => setHideTooltip(false)}
       onPointerLeave={() => setHideTooltip(false)} onKeyDown={(event) => { if (event.key === 'Escape') setHideTooltip(true) }}>
-      <ContextRing size={16} pct={pct} />
+      <ContextRing size={16} pct={displayedPct} />
       <div className="model-usage-tooltip paper-panel floating-panel" id={id + '-usage'} role="tooltip">
         <p style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
-          <span>上下文已用 {pct}%{reached && ' · 已达上限'}</span><span>{tokenRatio}</span></p>
+          <span>上下文已用 {hasContext ? `${estimated ? '≈' : ''}${displayedPct}%` : '—'}{reached && ' · 已达上限'}</span>
+          {hasContext && <span>{tokenRatio}</span>}</p>
+        {!hasContext ? <small>上下文暂无数据</small> : estimated && <small>本轮用量未到，按摘要估算</small>}
         <p>压缩阈值 {compactTokens.format(threshold)}（{Math.round(threshold / windowSize * 100)}%）</p>
         <p>{contextTokens >= threshold ? '压缩已触发，下一轮开始前执行'
           : `距压缩还差 ${compactTokens.format(threshold - contextTokens)}`}</p>

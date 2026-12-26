@@ -93,7 +93,12 @@ def conversations(path: Path, limit: int | None = None, offset: int = 0, *, incl
             conversations[session_id] = {"id": session_id, "turns": [], **json.loads(settings or "{}")}
             if excerpt is not None:
                 conversations[session_id]["search_excerpt"] = excerpt
-        conversations[session_id]["turns"].append(load_turn(raw))
+        turn = load_turn(raw)
+        task = turn["task"]
+        if task["state"] == "running" and any("baseline_tokens" in event for event in task.get("events", ())):
+            # This saved frame predates the research request. Its usage is retained for daily accounting.
+            task.pop("usage", None)
+        conversations[session_id]["turns"].append(turn)
     for item in conversations.values():
         item["turns"].reverse()
     return list(conversations.values())

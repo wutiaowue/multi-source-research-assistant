@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compactThreshold, contextPercent, sessionContextTokens, stateOf } from '../src/lib/context-ring.ts'
+import { compactThreshold, contextPercent, sessionContext, sessionContextTokens, stateOf } from '../src/lib/context-ring.ts'
 
 const turn = (input, output, compact = false) => ({ task: { events: compact ? [{ kind: 'compact' }] : [],
   usage: { input_tokens: input, output_tokens: output } } })
@@ -9,6 +9,23 @@ test('sums every turn, and a compact event restarts the total including that tur
   assert.equal(sessionContextTokens([]), 0)
   assert.equal(sessionContextTokens([turn(50, 10), turn(80, 20), {task: {events: []}}]), 160)
   assert.equal(sessionContextTokens([turn(50, 10), turn(80, 20, true), turn(2, 8)]), 110)
+})
+
+test('shows the latest compaction estimate until live usage replaces it', () => {
+  const reset = turn(0, 0)
+  reset.task.events = [{ kind: 'compact', baseline_tokens: 9000 }, { kind: 'compact' },
+    { kind: 'compact', baseline_tokens: 7000 }]
+  assert.deepEqual(sessionContext([turn(500, 200), reset]), { tokens: 7000, estimated: true })
+  reset.task.usage = { input_tokens: 7000, output_tokens: 210 }
+  assert.deepEqual(sessionContext([reset]), { tokens: 7210, estimated: false })
+  assert.deepEqual(sessionContext([reset, turn(2, 8)]), { tokens: 7220, estimated: false })
+  assert.deepEqual(sessionContext([reset, turn(0, 0, true)]), { tokens: 0, estimated: false })
+})
+
+test('usage from a later turn accumulates on an unmeasured reset', () => {
+  const reset = turn(0, 0)
+  reset.task.events = [{ kind: 'compact', baseline_tokens: 7000 }]
+  assert.deepEqual(sessionContext([reset, turn(2, 8)]), { tokens: 7010, estimated: true })
 })
 
 test('floors session usage percentage and never returns 100', () => {
