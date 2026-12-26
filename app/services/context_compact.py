@@ -5,6 +5,7 @@ import re
 from typing import TYPE_CHECKING
 
 from ..agent.llm import create_llm
+from ..config import Settings
 from ..context_budget import compaction_start, estimate_tokens, resolve_threshold, retain_budget, session_tokens
 from ..models import ModelConfig
 from .session_state import LEGACY_CONTEXT_TURNS, legacy_messages, legacy_pair, session_context
@@ -66,7 +67,7 @@ def fallback_summary(turns: list[tuple[str, str, str]], previous: str) -> str:
     return "\n".join(usable)
 
 
-async def summarize(service: TaskService, task: ResearchTask, cfg: ModelConfig,
+async def summarize(settings: Settings, task: ResearchTask, cfg: ModelConfig,
                     turns: list[tuple[str, str, str]], previous: str) -> str:
     fallback = fallback_summary(turns, previous)
     budget = min(12000, cfg.context_window // 2)
@@ -75,7 +76,7 @@ async def summarize(service: TaskService, task: ResearchTask, cfg: ModelConfig,
     source = notes[-(budget - len(previous_note)):] + previous_note
     try:
         async with asyncio.timeout(9):
-            reply = await create_llm(service.settings, thinking=False, model=cfg).ainvoke(
+            reply = await create_llm(settings, thinking=False, model=cfg).ainvoke(
                 [("system", SUMMARY_PROMPT), ("user", source)], max_tokens=320,
             )
         if reply.usage_metadata:
@@ -118,6 +119,8 @@ async def maybe_compact(service: TaskService, task: ResearchTask, session: Sessi
 
 async def force_compact(service: TaskService, task: ResearchTask, session: Session, cfg: ModelConfig):
     await compact(service, task, session, cfg, force=True)
+    task.context_usage_offset = task.total_usage
+    task.root_compaction_pending = False
 
 
 async def compact(service: TaskService, task: ResearchTask, session: Session, cfg: ModelConfig, *,
@@ -132,6 +135,7 @@ async def compact(service: TaskService, task: ResearchTask, session: Session, cf
                                 files=sorted(REPORT_FILES))
         turns = [turn for turn in turns if turn["task"]["id"] != task.id] + [finished]
     used = session_tokens([turn for turn in turns if after_turn or turn["task"]["id"] != task.id])
+    task.history_context_tokens = task.history_context_tokens if force or after_turn else used
     threshold = resolve_threshold(cfg)
     if not force and used < threshold:
         return False
@@ -156,8 +160,9 @@ async def compact(service: TaskService, task: ResearchTask, session: Session, cf
     committed = False
     try:
         summary = (session.compact_summary if after_turn and not sources
-                   else await summarize(service, task, cfg, sources, session.compact_summary))
+                   else await summarize(service.settings, task, cfg, sources, session.compact_summary))
         summary_tokens = estimate_tokens(summary) if summary else 0
+        timing = {"usage_before_reset": task.total_usage} if force else timing
         message = "上下文超出模型上限，已压缩前情并重试本次请求。" if force else (
             f"已压缩上下文：合并了 {len(sources)} 轮对话，保留最近 {len(tail_ids)} 轮原文，"
             f"摘要 {len(summary)} 字。历史报告仍可查看。"
@@ -177,6 +182,7 @@ async def compact(service: TaskService, task: ResearchTask, session: Session, cf
             service.history.save(finished if finished is not None else task.turn(), context=context)
             committed = True
             task.waiting_for_usage = not after_turn
+            task.history_context_tokens = 0
             if task.before:
                 task.before.checkpoint_id = None
             session.checkpoint_id = None

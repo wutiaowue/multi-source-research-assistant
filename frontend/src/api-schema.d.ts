@@ -171,6 +171,8 @@ export interface components {
             baseline_tokens?: number;
             /** After Turn */
             after_turn?: boolean;
+            /** Usage Before Reset */
+            usage_before_reset?: number;
         };
         /** TaskQueueResponse */
         TaskQueueResponse: {

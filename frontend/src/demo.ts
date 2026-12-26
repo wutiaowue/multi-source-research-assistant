@@ -212,7 +212,11 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
   const used = sessionContextTokens(earlier)
   const threshold = compactThreshold(config.context_window, config.compact_threshold)
   const total = used + 14560
-  if (total >= threshold) progress.splice(-1, 0,
+  if (used + 10000 >= threshold) progress.splice(3, 0, {
+    kind: 'compact', message: '本轮样例上下文已压缩，继续核对资料。',
+    summary_chars: 60, summary_tokens: 64, baseline_tokens: 112, usage_before_reset: 10000,
+  })
+  else if (total >= threshold) progress.splice(-1, 0,
     { kind: 'compact', after_turn: true,
       message: `上下文已用 ${total.toLocaleString()} / 阈值 ${threshold.toLocaleString()}，开始压缩前情` },
     { kind: 'compact', message: '已压缩样例上下文。历史报告仍可查看。',

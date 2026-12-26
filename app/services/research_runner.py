@@ -141,7 +141,8 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
     message = turn_message(task.question, task.attachments, previous)
     if task.edited:
         message = "上一条问题已修改，以本次问题为准。仅复用符合本次要求的已完成操作和证据。\n" + message
-    config = {"configurable": {"thread_id": session.id}, "recursion_limit": 65}
+    # Keep the research step budget after adding a pair of model middleware nodes per loop.
+    config = {"configurable": {"thread_id": session.id}, "recursion_limit": 105}
     current = {"role": "user", "content": message}
     messages = [current]
     if session.checkpoint_id:
@@ -294,7 +295,7 @@ def record_updates(task: ResearchTask, updates: dict, namespace: tuple, counted_
             if not isinstance(item, AIMessage) or item.id in counted_messages:
                 continue
             if item.usage_metadata:
-                task.add_usage(item.usage_metadata)
+                task.add_model_usage(item.id, item.usage_metadata)
             if item.id:
                 counted_messages.add(item.id)
             record_think(task, item, thought_messages)

@@ -122,7 +122,7 @@ export function ModelSwitch({ model, models, contextTokens, estimated, usage, er
           {hasContext && <span>{tokenRatio}</span>}</p>
         {!hasContext ? <small>上下文暂无数据</small> : estimated && <small>按压缩后内容估算，等待实测用量</small>}
         <p>压缩阈值 {compactTokens.format(threshold)}（{Math.round(threshold / windowSize * 100)}%）</p>
-        <p>{contextTokens >= threshold ? (running ? '已达压缩阈值，本轮收尾时自动压缩' : '已达压缩阈值')
+        <p>{contextTokens >= threshold ? (running ? '已达阈值，正在准备压缩本轮上下文' : '已达压缩阈值')
           : `距压缩还差 ${compactTokens.format(threshold - contextTokens)}`}</p>
         <small>按最近一次压缩后累计</small>
         <p>今日用量 {hasToday ? <>输入 {compactTokens.format(usage.input_tokens)} / 输出 {compactTokens.format(usage.output_tokens)} token</>

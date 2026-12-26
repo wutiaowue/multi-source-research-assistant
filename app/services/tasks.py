@@ -135,7 +135,9 @@ class TaskService:
         context = None
         if replacing and session.compacted_at == replacing.id:
             # The thread reset already happened. Keep its boundary when replacing the running turn.
-            task.events.extend(event for event in replacing.events if event["kind"] == "compact")
+            task.events.extend({key: value for key, value in event.items() if key != "usage_before_reset"}
+                               for event in replacing.events if event["kind"] == "compact"
+                               and ("usage_before_reset" not in event or "tail_turns" in event))
             task.waiting_for_usage = True
             next_session.compacted_at = task.id
             context = {**session_context(next_session), "checkpoint_id": session.checkpoint_id}

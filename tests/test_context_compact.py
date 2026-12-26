@@ -129,7 +129,7 @@ class CompactTests(IsolatedAsyncioTestCase):
         store = TaskHistory(folder / "history.sqlite3")
         store.start()
         checkpointer = SimpleNamespace(adelete_thread=AsyncMock())
-        service = SimpleNamespace(history=store, checkpointer=checkpointer)
+        service = SimpleNamespace(history=store, checkpointer=checkpointer, settings=object())
         config = CONFIG.model_copy(update={"context_window": 128_000})
         for index in range(8):
             turn = saved_turn(f"old-{index}", 100, 0)

@@ -37,6 +37,16 @@ test('compaction after a report resets its billed usage and awaits the next read
   assert.deepEqual(sessionContext([reset, turn(300, 20), turn(2, 8)]), { tokens: 330, estimated: false })
 })
 
+test('in-flight compaction replaces only the usage before its last reset', () => {
+  const reset = turn(700, 42)
+  reset.task.events = [{kind: 'compact', baseline_tokens: 350, usage_before_reset: 742}]
+  assert.deepEqual(sessionContext([turn(500, 200), reset]), {tokens: 350, estimated: true})
+  reset.task.usage.input_tokens += 120
+  assert.deepEqual(sessionContext([reset, turn(7, 3)]), {tokens: 130, estimated: false})
+  reset.task.events.push({kind: 'compact', baseline_tokens: 80, usage_before_reset: 862})
+  assert.deepEqual(sessionContext([reset]), {tokens: 80, estimated: true})
+})
+
 test('floors session usage percentage and never returns 100', () => {
   assert.equal(contextPercent(0, 128000), 0)
   assert.equal(contextPercent(14720, 128000), 11)

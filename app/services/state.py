@@ -69,6 +69,24 @@ class ResearchTask:
     web_queries: int = 0
     compacting: bool = False
     waiting_for_usage: bool = False
+    history_context_tokens: int = 0
+    context_usage_offset: int = 0
+    model_usage_ids: set[str] = field(default_factory=set)
+    root_compaction_pending: bool = False
+    compaction_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+    @property
+    def total_usage(self) -> int:
+        return sum(self.usage.values())
+
+    def add_model_usage(self, message_id: str | None, usage):
+        if message_id in self.model_usage_ids:
+            return
+        if message_id:
+            self.model_usage_ids.add(message_id)
+        self.add_usage(usage)
+        if usage["input_tokens"] + usage["output_tokens"] > 0:
+            self.changed.set()
 
     def add_usage(self, usage, *, summary: bool = False):
         for key in ("input_tokens", "output_tokens"):

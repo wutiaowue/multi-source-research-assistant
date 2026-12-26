@@ -8,6 +8,7 @@ export function sessionContext(turns: Turn[]): { tokens: number; estimated: bool
     const usage = (task.usage?.input_tokens ?? 0) + (task.usage?.output_tokens ?? 0)
     let compacted = false
     let baseline: number | undefined
+    let usageBeforeReset = 0
     let afterTurn: number | undefined
     for (const event of task.events) {
       if (event.kind !== 'compact') continue
@@ -16,15 +17,19 @@ export function sessionContext(turns: Turn[]): { tokens: number; estimated: bool
         continue
       }
       compacted = true
-      if (typeof event.baseline_tokens === 'number') baseline = event.baseline_tokens
+      if (typeof event.baseline_tokens === 'number') {
+        baseline = event.baseline_tokens
+        usageBeforeReset = event.usage_before_reset ?? 0
+      }
     }
     if (afterTurn !== undefined) {
       tokens = afterTurn
       estimated = true
       waitForNextUsage = true
     } else if (compacted) {
-      estimated = usage <= 0 && baseline !== undefined
-      tokens = estimated ? (baseline ?? 0) : usage
+      const measured = Math.max(0, usage - usageBeforeReset)
+      estimated = measured === 0 && baseline !== undefined
+      tokens = estimated ? (baseline ?? 0) : measured
       waitForNextUsage = false
     } else if (waitForNextUsage && usage > 0) {
       tokens = usage

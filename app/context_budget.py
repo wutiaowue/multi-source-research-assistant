@@ -32,10 +32,15 @@ def session_tokens(turns: list[dict]) -> int:
         if compacted_after_turn(task):
             used = 0
             continue
-        if any(event.get("kind") == "compact" and not event.get("after_turn") for event in task.get("events", ())):
-            used = 0
         usage = task.get("usage") or {}
-        used += (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
+        total = (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
+        resets = [event for event in task.get("events", ()) if event.get("kind") == "compact"
+                  and not event.get("after_turn")]
+        if resets:
+            used = 0
+            reset = next((event for event in reversed(resets) if "baseline_tokens" in event), {})
+            total = max(0, total - reset.get("usage_before_reset", 0))
+        used += total
     return used
 
 
