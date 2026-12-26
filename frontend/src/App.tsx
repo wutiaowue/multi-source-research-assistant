@@ -12,7 +12,6 @@ import { WorkbenchHeader } from './components/WorkbenchHeader'
 import { useActiveQueue } from './hooks/useActiveQueue'
 import { useHealth } from './hooks/useHealth'
 import { useTasks } from './hooks/useTasks'
-import { useTheme } from './hooks/useTheme'
 import { useToasts } from './hooks/useToasts'
 import { useWorkbenchShortcuts } from './hooks/useWorkbenchShortcuts'
 import { cancelTask, demoMode } from './lib/api'
@@ -38,7 +37,6 @@ function returnToWorkspace() {
 }
 
 export function App() {
-  const { dark, toggleTheme } = useTheme()
   const { status, availability, sources, configuration, refreshSources, queueSignal, usage } = useHealth()
   const { items: notifications, notify, dismiss } = useToasts()
   const previousStatus = useRef(status)
@@ -212,7 +210,7 @@ export function App() {
         document.getElementById('settings-title')?.focus()
       } : undefined}>{settingsOpen ? '跳到工作台设置' : '跳到输入框'}</a>
       {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={reportTaskUpdate} />)}
-      <WorkbenchHeader status={status} dark={dark} toggleTheme={toggleTheme} themeButton={themeButton}
+      <WorkbenchHeader status={status} themeButton={themeButton}
         onCommands={() => setWorkbenchPanel('commands')} />
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
       <main className={settingsOpen ? 'workspace workspace-settings' : dailyOpen ? 'workspace workspace-daily' : 'workspace workspace-primary'}>
@@ -272,7 +270,7 @@ export function App() {
         </Suspense>}
       </main>
       {workbenchPanel && workbenchPanel !== 'queue' && workbenchPanel !== 'sources' && <Suspense fallback={null}>
-        <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation} dark={dark}
+        <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation}
           initialView={workbenchPanel} onOpenSettings={() => openSettings()}
           canApplyTemplate={!submitting && !cancelling && !pendingConversation && !active(task)}
           onApplyTemplate={(question) => {

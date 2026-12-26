@@ -1,14 +1,14 @@
-import { useId, type MouseEventHandler, type Ref } from 'react'
+import { useId, type Ref } from 'react'
+import { useTheme } from '../hooks/useTheme'
 import './ThemeToggle.css'
 
-type Props = { dark: boolean; onClick: MouseEventHandler<HTMLButtonElement>; ref?: Ref<HTMLButtonElement> }
-
-export function ThemeToggle({ dark, onClick, ref }: Props) {
+export function ThemeToggle({ ref }: { ref?: Ref<HTMLButtonElement> }) {
+  const { dark, toggleTheme } = useTheme()
   const scene = useId()
   const fill = (name: string) => `url(#${scene}-${name})`
   return (
     <button ref={ref} type="button" className="theme-toggle" role="switch" aria-checked={dark}
-      aria-label="深色模式" title={dark ? '切换到浅色模式' : '切换到深色模式'} onClick={onClick}>
+      aria-label="深色模式" title={dark ? '切换到浅色模式' : '切换到深色模式'} onClick={toggleTheme}>
       <svg className="theme-sky" viewBox="0 0 76 32" fill="white" aria-hidden="true">
         <defs>
           <linearGradient id={scene + '-day'} x2="0" y2="1">

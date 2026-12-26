@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useThemeMode } from '../hooks/useTheme'
 import { exportConversation } from '../lib/export-conversation'
 import { conversationTitle } from '../lib/history'
 import { researchTemplates } from '../lib/research-templates'
@@ -14,7 +15,6 @@ type Props = {
   conversations: Conversation[]
   current?: Conversation
   busy: boolean
-  dark: boolean
   initialView: PaletteView
   canApplyTemplate: boolean
   onClose: () => void
@@ -36,9 +36,10 @@ type Option = {
 }
 
 export function CommandPalette({
-  conversations, current, busy, dark, initialView, canApplyTemplate,
+  conversations, current, busy, initialView, canApplyTemplate,
   onClose, onOpenSettings, onSelect, onDaily, onTheme, onApplyTemplate,
 }: Props) {
+  const dark = useThemeMode()
   const dialog = useRef<HTMLDialogElement>(null)
   const list = useRef<HTMLUListElement>(null)
   const input = useRef<HTMLInputElement>(null)

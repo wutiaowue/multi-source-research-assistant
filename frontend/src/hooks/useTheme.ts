@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent } from 'react'
+import { useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { styleVariableName } from '../lib/style-names'
 
@@ -7,9 +7,27 @@ export function syncThemeColor() {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
 }
 
+const isDark = () => document.documentElement.dataset.theme === 'dark'
+
+function observeTheme(onChange: () => void) {
+  const observer = new MutationObserver(onChange)
+  observer.observe(document.documentElement, { attributeFilter: ['data-theme'] })
+  return () => observer.disconnect()
+}
+
+export function useThemeMode() {
+  return useSyncExternalStore(observeTheme, isDark)
+}
+
+function hasLongContent() {
+  // Capturing both page snapshots can stall the first frame when a pane has many screens of content.
+  const panes = document.querySelectorAll('.workspace-primary :is(.thread, .report .markdown)')
+  return Array.from(panes).some(({ clientHeight, scrollHeight }) => clientHeight > 0 && scrollHeight > 3 * clientHeight)
+}
+
 export function useTheme() {
   const root = document.documentElement
-  const [dark, setDark] = useState(root.dataset.theme === 'dark')
+  const [dark, setDark] = useState(isDark)
   const requested = useRef(dark)
   const active = useRef<ViewTransition | null>(null)
 
@@ -22,19 +40,21 @@ export function useTheme() {
     function apply() {
       if (requested.current !== next) return
       const theme = next ? 'dark' : 'light'
-      root.dataset.theme = theme
-      syncThemeColor()
+      flushSync(() => {
+        root.dataset.theme = theme
+        setDark(next)
+      })
       try {
         localStorage.setItem('research-assistant.theme.v1', theme)
       } catch {
         // The switch still works when storage is disabled.
       }
-      flushSync(() => setDark(next))
     }
 
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || hasLongContent()) {
       delete root.dataset.revealing
       apply()
+      requestAnimationFrame(syncThemeColor)
       return
     }
 
@@ -57,9 +77,10 @@ export function useTheme() {
     root.addEventListener('click', handleSnapshotClick)
     transition.ready.then(() => {
       if (active.current !== transition) return
+      syncThemeColor()
       root.animate(
         { clipPath: [`circle(0px ${center})`, `circle(${radius}px ${center})`] },
-        { pseudoElement: '::view-transition-new(root)', duration: 1100, easing: 'cubic-bezier(.4,0,.5,1)', fill: 'both' },
+        { pseudoElement: '::view-transition-new(root)', duration: 500, easing: 'cubic-bezier(.4,0,.5,1)', fill: 'both' },
       )
     }).catch(() => transition.skipTransition())
 
@@ -68,6 +89,7 @@ export function useTheme() {
       if (active.current !== transition) return
       active.current = null
       delete root.dataset.revealing
+      syncThemeColor()
     })
   }
 
