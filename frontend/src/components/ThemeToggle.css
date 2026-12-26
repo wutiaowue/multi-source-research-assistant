@@ -13,7 +13,7 @@
 .theme-sky { width: 100%; border-radius: 99px; box-shadow: 0 1px 2px #0c305629; }
 @media (prefers-reduced-motion: no-preference) {
   .theme-sky > *, .theme-orb > g {
-    transition: transform .5s cubic-bezier(.56,1.35,.52,1), opacity .35s;
+    transition: transform 1s cubic-bezier(.56,1.35,.52,1), opacity .7s;
   }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {

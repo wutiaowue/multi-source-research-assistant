@@ -1,8 +1,6 @@
 import { useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { flushSync } from 'react-dom'
-import { styleVariable, styleVariableName } from '../lib/style-names'
-
-const revealTiming = { duration: 500, easing: 'cubic-bezier(.4,0,.5,1)', fill: 'both' } as const
+import { styleVariableName } from '../lib/style-names'
 
 export function syncThemeColor() {
   const color = getComputedStyle(document.documentElement).getPropertyValue(styleVariableName('--canvas')).trim()
@@ -21,26 +19,17 @@ export function useThemeMode() {
   return useSyncExternalStore(observeTheme, isDark)
 }
 
-function hasLongContent() {
-  // Capturing both page snapshots can stall the first frame when a pane has many screens of content.
-  const panes = document.querySelectorAll('.workspace-primary :is(.thread, .report .markdown)')
-  return Array.from(panes).some(({ clientHeight, scrollHeight }) => clientHeight > 0 && scrollHeight > 3 * clientHeight)
-}
-
 export function useTheme() {
   const root = document.documentElement
   const [dark, setDark] = useState(isDark)
   const requested = useRef(dark)
   const active = useRef<ViewTransition | null>(null)
-  const wave = useRef<Animation | null>(null)
 
   function switchAt(button: HTMLButtonElement, x: number, y: number) {
     const next = !requested.current
     requested.current = next
     active.current?.skipTransition()
     active.current = null
-    wave.current?.cancel()
-    wave.current = null
 
     function apply() {
       if (requested.current !== next) return
@@ -56,34 +45,15 @@ export function useTheme() {
       }
     }
 
-    const canAnimate = typeof document.startViewTransition === 'function' && !matchMedia('(prefers-reduced-motion: reduce)').matches
-    const longContent = canAnimate && hasLongContent()
-    const radius = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)))
-    const clipPath = [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`]
-
-    if (!canAnimate || longContent) {
+    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       delete root.dataset.revealing
       apply()
       requestAnimationFrame(syncThemeColor)
-      if (longContent) {
-        const overlay = document.createElement('div')
-        overlay.dataset.themeWave = ''
-        overlay.setAttribute('aria-hidden', 'true')
-        Object.assign(overlay.style, {
-          position: 'fixed', inset: '0', zIndex: '3', pointerEvents: 'none', background: styleVariable('--accent'),
-        })
-        document.body.append(overlay)
-        const animation = overlay.animate({ clipPath, opacity: [.28, .22, 0] }, revealTiming)
-        wave.current = animation
-        function removeWave() {
-          overlay.remove()
-          if (wave.current === animation) wave.current = null
-        }
-        animation.finished.then(removeWave, removeWave)
-      }
       return
     }
 
+    const radius = Math.ceil(Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)))
+    const clipPath = [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`]
     root.dataset.revealing = ''
     const transition = document.startViewTransition(apply)
     active.current = transition
@@ -101,7 +71,10 @@ export function useTheme() {
     transition.ready.then(() => {
       if (active.current !== transition) return
       syncThemeColor()
-      root.animate({ clipPath }, { ...revealTiming, pseudoElement: '::view-transition-new(root)' })
+      root.animate(
+        { clipPath },
+        { pseudoElement: '::view-transition-new(root)', duration: 1100, easing: 'cubic-bezier(.4,0,.5,1)', fill: 'both' },
+      )
     }).catch(() => transition.skipTransition())
 
     transition.finished.finally(() => {
