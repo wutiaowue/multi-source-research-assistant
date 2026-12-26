@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 from ..agent.llm import create_llm
@@ -75,7 +76,8 @@ def _check_scope(markdown: str, evidence: Evidence) -> str:
 
 async def deliver_report(task: ResearchTask, result: str, evidence: Evidence, public_base_url: str, data_dir: Path,
                          chat_settings: Settings | None = None, reply_style: str = DEFAULT_REPLY_STYLE,
-                         model: ModelConfig | None = None):
+                         model: ModelConfig | None = None,
+                         before_complete: Callable[[], Awaitable[None]] | None = None):
     if not result.strip():
         raise ValueError("模型未返回报告正文")
     task.publish("scope", "正在核对关键数字的时间、单位和统计口径")
@@ -98,4 +100,8 @@ async def deliver_report(task: ResearchTask, result: str, evidence: Evidence, pu
     task.chat_reply = chat_reply
     task.markdown_normalized = True
     task.evidence = index
-    task.settle("completed", "报告已生成")
+    try:
+        if before_complete:
+            await before_complete()
+    finally:
+        task.settle("completed", "报告已生成")

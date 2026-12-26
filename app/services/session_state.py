@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..context_budget import compaction_start
 from ..evidence import Evidence
 from ..history import TaskHistory
 from ..uploads import stored_attachment
@@ -71,16 +72,17 @@ def restore_session(history: TaskHistory, data_dir: Path, session_id: str) -> Se
             else:
                 session.files[name] = path
     if not session.checkpoint_id:
-        start = next((i for i, turn in enumerate(turns) if turn["task"]["id"] == session.compacted_at), 0)
+        start = compaction_start(turns, session.compacted_at)
         task_ids = [turn["task"]["id"] for turn in turns[start:] if turn["task"]["state"] == "completed"]
-        if session.compact_summary:
+        compacted = bool(session.compact_summary or session.compact_tail)
+        if compacted:
             task_ids = list(dict.fromkeys([*session.compact_tail, *task_ids]))
         else:
             task_ids = task_ids[-LEGACY_CONTEXT_TURNS:]
         tail = []
         for task_id in reversed(task_ids):
             turn = history.get_turn(task_id)
-            if turn and (session.compact_summary or (turn["question"] and turn["task"].get("markdown"))):
+            if turn and (compacted or (turn["question"] and turn["task"].get("markdown"))):
                 tail.append(legacy_pair(turn))
             if len(tail) == LEGACY_CONTEXT_TURNS:
                 break

@@ -101,12 +101,22 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
                 result = await research(service, task, session)
             checkpoint_id = await service.latest_checkpoint(session.id)
             chat_settings = service.settings if service.agent_factory is build_agent else None
+
+            async def finish_context():
+                nonlocal context
+                session.checkpoint_id = checkpoint_id
+                if checkpoint_id:
+                    session.legacy_messages = []
+                try:
+                    if task.model_config is not None:
+                        await maybe_compact(service, task, session, task.model_config, after_turn=True)
+                except Exception as exc:
+                    logger.warning("Could not compact context after task %s (%s)", task.id, type(exc).__name__)
+                finally:
+                    context = session_context(session)
+
             await deliver_report(task, result, session.evidence, service.settings.public_base_url, service.data_dir,
-                                 chat_settings, task.reply_style, task.model_config)
-            session.checkpoint_id = checkpoint_id
-            if checkpoint_id:
-                session.legacy_messages = []
-            context = session_context(session)
+                                 chat_settings, task.reply_style, task.model_config, finish_context)
     except asyncio.CancelledError:
         if service.stopping:
             task.settle("failed", "服务已停止，任务中断。")

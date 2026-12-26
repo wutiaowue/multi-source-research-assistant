@@ -3,18 +3,33 @@ import type { Turn } from '../types'
 export function sessionContext(turns: Turn[]): { tokens: number; estimated: boolean } {
   let tokens = 0
   let estimated = false
+  let waitForNextUsage = false
   for (const { task } of turns) {
     const usage = (task.usage?.input_tokens ?? 0) + (task.usage?.output_tokens ?? 0)
     let compacted = false
     let baseline: number | undefined
+    let afterTurn: number | undefined
     for (const event of task.events) {
       if (event.kind !== 'compact') continue
+      if (event.after_turn) {
+        if (typeof event.baseline_tokens === 'number') afterTurn = event.baseline_tokens
+        continue
+      }
       compacted = true
       if (typeof event.baseline_tokens === 'number') baseline = event.baseline_tokens
     }
-    if (compacted) {
+    if (afterTurn !== undefined) {
+      tokens = afterTurn
+      estimated = true
+      waitForNextUsage = true
+    } else if (compacted) {
       estimated = usage <= 0 && baseline !== undefined
       tokens = estimated ? (baseline ?? 0) : usage
+      waitForNextUsage = false
+    } else if (waitForNextUsage && usage > 0) {
+      tokens = usage
+      estimated = false
+      waitForNextUsage = false
     } else {
       tokens += usage
     }

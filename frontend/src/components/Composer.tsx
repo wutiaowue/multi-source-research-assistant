@@ -141,7 +141,7 @@ export function Composer({
           {hasHistoryAttachments && <button type="button" className="attachment-button reuse-attachment" aria-haspopup="dialog"
             disabled={busy} onClick={() => setLibraryOpen(true)}>复用附件</button>}
           <div className="send-actions">
-            <ModelSwitch {...modelSwitch} />
+            <ModelSwitch {...modelSwitch} running={running} />
             <button className="voice-button" type="button" onClick={() => voice.toggle(question)}
               disabled={busy || (!voice.active && question.length >= QUESTION_MAX_CHARS)}
               aria-pressed={voice.active}

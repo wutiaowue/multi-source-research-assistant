@@ -169,6 +169,8 @@ export interface components {
             tail_tokens?: number;
             /** Baseline Tokens */
             baseline_tokens?: number;
+            /** After Turn */
+            after_turn?: boolean;
         };
         /** TaskQueueResponse */
         TaskQueueResponse: {

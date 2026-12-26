@@ -5,10 +5,10 @@ import re
 from typing import TYPE_CHECKING
 
 from ..agent.llm import create_llm
-from ..context_budget import estimate_tokens, resolve_threshold, retain_budget, session_tokens
+from ..context_budget import compaction_start, estimate_tokens, resolve_threshold, retain_budget, session_tokens
 from ..models import ModelConfig
 from .session_state import LEGACY_CONTEXT_TURNS, legacy_messages, legacy_pair, session_context
-from .state import ResearchTask, Session
+from .state import REPORT_FILES, ResearchTask, Session
 
 if TYPE_CHECKING:
     from .tasks import TaskService
@@ -111,43 +111,53 @@ def is_context_overflow(exc: BaseException) -> bool:
     return matches
 
 
-async def maybe_compact(service: TaskService, task: ResearchTask, session: Session, cfg: ModelConfig) -> bool:
-    return await compact(service, task, session, cfg, force=False)
+async def maybe_compact(service: TaskService, task: ResearchTask, session: Session, cfg: ModelConfig, *,
+                        after_turn: bool = False) -> bool:
+    return await compact(service, task, session, cfg, force=False, after_turn=after_turn)
 
 
 async def force_compact(service: TaskService, task: ResearchTask, session: Session, cfg: ModelConfig):
     await compact(service, task, session, cfg, force=True)
 
 
-async def compact(service: TaskService, task: ResearchTask, session: Session, cfg: ModelConfig, *, force: bool) -> bool:
-    if not force and any(event["kind"] == "compact" for event in task.events):
+async def compact(service: TaskService, task: ResearchTask, session: Session, cfg: ModelConfig, *,
+                  force: bool, after_turn: bool = False) -> bool:
+    if not (force or after_turn) and any(event["kind"] == "compact" for event in task.events):
         return False
     conversations = service.history.conversations(session_id=session.id, include_markdown=False)
     turns = conversations[0]["turns"] if conversations else []
-    used = session_tokens([turn for turn in turns if turn["task"]["id"] != task.id])
+    finished = task.turn() if after_turn else None
+    if finished is not None:
+        finished["task"].update(state="completed", markdown=task.markdown, chat_reply=task.chat_reply,
+                                files=sorted(REPORT_FILES))
+        turns = [turn for turn in turns if turn["task"]["id"] != task.id] + [finished]
+    used = session_tokens([turn for turn in turns if after_turn or turn["task"]["id"] != task.id])
     threshold = resolve_threshold(cfg)
     if not force and used < threshold:
         return False
 
-    boundary = next((i for i, turn in enumerate(turns) if turn["task"]["id"] == session.compacted_at), 0)
+    boundary = compaction_start(turns, session.compacted_at)
     current_ids = [turn["task"]["id"] for turn in turns[boundary:]
-                   if turn["task"]["state"] == "completed" and turn["task"]["id"] != task.id]
+                   if turn["task"]["state"] == "completed" and (after_turn or turn["task"]["id"] != task.id)]
     full_turns = {turn_id: full for turn_id in dict.fromkeys([*session.compact_tail, *current_ids])
-                  if (full := service.history.get_turn(turn_id)) and full["task"]["state"] == "completed"}
+                  if (full := (finished if turn_id == task.id else service.history.get_turn(turn_id)))
+                  and full["task"]["state"] == "completed"}
     tail_ids, tail_pairs, tail_tokens = select_tail(current_ids, full_turns, 0 if force else retain_budget(cfg))
     sources = [(excerpt(full["question"], 200), full["task"].get("chat_reply", ""), report_excerpt(full, session))
                for turn_id, full in full_turns.items() if turn_id not in tail_ids]
-    if not force and not sources:
+    if not (force or after_turn or sources):
         return False
 
     task.compacting = True
     start_index = len(task.events)
+    timing = {"after_turn": True} if after_turn else {}
     if not force:
-        task.publish("compact", f"上下文已用 {used:,} / 阈值 {threshold:,}，开始压缩前情")
+        task.publish("compact", f"上下文已用 {used:,} / 阈值 {threshold:,}，开始压缩前情", **timing)
     committed = False
     try:
-        summary = await summarize(service, task, cfg, sources, session.compact_summary)
-        summary_tokens = estimate_tokens(summary)
+        summary = (session.compact_summary if after_turn and not sources
+                   else await summarize(service, task, cfg, sources, session.compact_summary))
+        summary_tokens = estimate_tokens(summary) if summary else 0
         message = "上下文超出模型上限，已压缩前情并重试本次请求。" if force else (
             f"已压缩上下文：合并了 {len(sources)} 轮对话，保留最近 {len(tail_ids)} 轮原文，"
             f"摘要 {len(summary)} 字。历史报告仍可查看。"
@@ -161,16 +171,20 @@ async def compact(service: TaskService, task: ResearchTask, session: Session, cf
             }
             task.publish("compact", message, summary_chars=len(summary), summary_tokens=summary_tokens,
                          tail_turns=len(tail_ids), tail_tokens=tail_tokens,
-                         baseline_tokens=summary_tokens + tail_tokens + 48 + 4 * len(tail_ids))
-            service.history.save(task.turn(), context=context)
+                         baseline_tokens=summary_tokens + tail_tokens + 48 + 4 * len(tail_ids), **timing)
+            if finished is not None and task.usage:
+                finished["task"]["usage"] = task.usage
+            service.history.save(finished if finished is not None else task.turn(), context=context)
             committed = True
-            task.waiting_for_usage = True
+            task.waiting_for_usage = not after_turn
             if task.before:
                 task.before.checkpoint_id = None
             session.checkpoint_id = None
             session.legacy_messages = legacy_messages(summary, tail_pairs)
             session.compact_summary, session.compacted_at = summary, task.id
             session.compact_tail = tail_ids
+            if after_turn:
+                task.settle("completed", "报告已生成")
             await service.checkpointer.adelete_thread(session.id)
 
         reset = asyncio.create_task(reset_thread())

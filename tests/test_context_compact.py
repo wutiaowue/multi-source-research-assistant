@@ -290,3 +290,37 @@ class OverflowTests(IsolatedAsyncioTestCase):
         self.assertEqual(task.state, "failed")
         self.assertEqual(task.events[-1]["message"], "上下文仍超出模型上限，请新建会话或缩短输入")
         self.assertEqual(task.draft, "")
+
+
+class EndOfTurnCompactionTests(MessageFixture):
+    def test_crossing_threshold_compacts_before_completion_without_a_follow_up(self):
+        self.client.post("/api/models", json={"id": BUILTIN.id, "label": BUILTIN.label, "model": BUILTIN.model,
+                                            "context_window": 4096, "max_output": 512, "compact_threshold": 600}
+                         ).raise_for_status()
+
+        async def reply(task, *_):
+            task.add_usage({"input_tokens": 590, "output_tokens": 10})
+            return "我把研报整理好了。"
+
+        with patch("app.services.reports.build_chat_reply", side_effect=reply):
+            finished = self.complete(self.submit("本轮跨过阈值的问题"))
+
+        events = finished["events"]
+        reset = next(event for event in events if event.get("baseline_tokens") is not None)
+        self.assertTrue(reset["after_turn"])
+        self.assertEqual(reset["tail_turns"], 1)
+        self.assertEqual(events[-1]["kind"], "completed")
+        self.assertEqual(finished["usage"], {"input_tokens": 590, "output_tokens": 10})
+        store = TaskHistory(self.folder / "history.sqlite3")
+        turns = store.conversations(session_id=finished["session_id"])[0]["turns"]
+        self.assertEqual(session_tokens(turns), 0)
+        restored = restore_session(store, self.folder, finished["session_id"])
+        self.assertIsNone(restored.checkpoint_id)
+        self.assertEqual(restored.compact_tail, [finished["id"]])
+        self.assertEqual([message["role"] for message in restored.legacy_messages], ["user", "assistant"])
+        self.assertEqual(restored.legacy_messages[0]["content"], "本轮跨过阈值的问题")
+        self.assertEqual(restored.legacy_messages[1]["content"], finished["markdown"])
+
+        follow_up = self.complete(self.submit("接着查证", finished["session_id"]))
+        self.assertFalse(any(event["kind"] == "compact" for event in follow_up["events"]))
+        self.assertIn("本轮跨过阈值的问题", self.observed["接着查证"][0])

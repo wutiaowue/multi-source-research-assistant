@@ -18,6 +18,7 @@ class TaskEventResponse(TypedDict):
     tail_turns: NotRequired[int]
     tail_tokens: NotRequired[int]
     baseline_tokens: NotRequired[int]
+    after_turn: NotRequired[bool]
 
 
 class EvidenceResponse(TypedDict):

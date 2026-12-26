@@ -26,7 +26,8 @@ function ContextRing({ pct, size }: { pct: number; size: number }) {
   </svg>
 }
 
-export function ModelSwitch({ model, models, contextTokens, estimated, usage, error, onSelectModel, onManageModels }: ModelSwitchProps) {
+export function ModelSwitch({ model, models, contextTokens, estimated, usage, error, onSelectModel, onManageModels,
+  running }: ModelSwitchProps & { running: boolean }) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -119,9 +120,9 @@ export function ModelSwitch({ model, models, contextTokens, estimated, usage, er
         <p style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
           <span>上下文已用 {hasContext ? `${estimated ? '≈' : ''}${displayedPct}%` : '—'}{reached && ' · 已达上限'}</span>
           {hasContext && <span>{tokenRatio}</span>}</p>
-        {!hasContext ? <small>上下文暂无数据</small> : estimated && <small>本轮用量未到，按摘要估算</small>}
+        {!hasContext ? <small>上下文暂无数据</small> : estimated && <small>按压缩后内容估算，等待实测用量</small>}
         <p>压缩阈值 {compactTokens.format(threshold)}（{Math.round(threshold / windowSize * 100)}%）</p>
-        <p>{contextTokens >= threshold ? '压缩已触发，下一轮开始前执行'
+        <p>{contextTokens >= threshold ? (running ? '已达压缩阈值，本轮收尾时自动压缩' : '已达压缩阈值')
           : `距压缩还差 ${compactTokens.format(threshold - contextTokens)}`}</p>
         <small>按最近一次压缩后累计</small>
         <p>今日用量 {hasToday ? <>输入 {compactTokens.format(usage.input_tokens)} / 输出 {compactTokens.format(usage.output_tokens)} token</>

@@ -28,6 +28,15 @@ test('usage from a later turn accumulates on an unmeasured reset', () => {
   assert.deepEqual(sessionContext([reset, turn(2, 8)]), { tokens: 7010, estimated: true })
 })
 
+test('compaction after a report resets its billed usage and awaits the next reading', () => {
+  const reset = turn(700, 42)
+  reset.task.events = [{ kind: 'compact', after_turn: true }]
+  assert.deepEqual(sessionContext([turn(500, 200), reset]), { tokens: 1442, estimated: false })
+  reset.task.events.push({ kind: 'compact', after_turn: true, baseline_tokens: 600 })
+  assert.deepEqual(sessionContext([turn(500, 200), reset]), { tokens: 600, estimated: true })
+  assert.deepEqual(sessionContext([reset, turn(300, 20), turn(2, 8)]), { tokens: 330, estimated: false })
+})
+
 test('floors session usage percentage and never returns 100', () => {
   assert.equal(contextPercent(0, 128000), 0)
   assert.equal(contextPercent(14720, 128000), 11)

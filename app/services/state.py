@@ -98,12 +98,13 @@ class ResearchTask:
         usage = {} if self.state == "running" and self.waiting_for_usage else self.usage
         return {
             "id": self.id, "session_id": self.session_id, "state": self.state, "events": self.events,
-            "markdown": self.markdown, "files": sorted(REPORT_FILES) if self.state == "completed" else [],
+            "markdown": self.markdown if self.state == "completed" else "",
+            "files": sorted(REPORT_FILES) if self.state == "completed" else [],
             "evidence": self.evidence, "sent_at": self.sent_at,
             **({"usage": usage} if usage else {}),
             "reply_style": self.reply_style,
             "model": self.model,
-            **({"chat_reply": self.chat_reply} if self.chat_reply else {}),
+            **({"chat_reply": self.chat_reply} if self.chat_reply and self.state == "completed" else {}),
             **({"draft": self.draft} if include_draft and self.state == "running" and self.draft else {}),
             **({"markdown_normalized": True} if self.markdown_normalized else {}),
         }

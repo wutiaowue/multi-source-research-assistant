@@ -12,12 +12,27 @@ def retain_budget(cfg: ModelConfig) -> int:
     return max(0, int(cfg.context_window * RETAIN_RATIO))
 
 
+def compacted_after_turn(task: dict) -> bool:
+    return any(event.get("kind") == "compact" and event.get("after_turn") and "baseline_tokens" in event
+               for event in task.get("events", ()))
+
+
+def compaction_start(turns: list[dict], compacted_at: str | None) -> int:
+    for index, turn in enumerate(turns):
+        if turn["task"]["id"] == compacted_at:
+            return index + compacted_after_turn(turn["task"])
+    return 0
+
+
 def session_tokens(turns: list[dict]) -> int:
-    """Sum chronological input/output usage, including the turn that starts each new cycle."""
+    """Sum billed usage since the latest reset, without counting a turn compacted after its report."""
     used = 0
     for turn in turns:
         task = turn["task"]
-        if any(event.get("kind") == "compact" for event in task.get("events", ())):
+        if compacted_after_turn(task):
+            used = 0
+            continue
+        if any(event.get("kind") == "compact" and not event.get("after_turn") for event in task.get("events", ())):
             used = 0
         usage = task.get("usage") or {}
         used += (usage.get("input_tokens") or 0) + (usage.get("output_tokens") or 0)
