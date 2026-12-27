@@ -10,7 +10,7 @@ from mysql.connector import OperationalError
 from tavily import TavilyClient
 
 from app.agent.prompts import word_limit
-from app.agent.subagents.web import finish_short_lookup
+from app.agent.subagents.web import finish_web_lookup
 from app.config import Settings
 from app.documents.reports import visible_length
 from app.services.context import task_context
@@ -75,20 +75,33 @@ class SearchTests(IsolatedAsyncioTestCase):
         self.assertIsNone(word_limit("对比 2024 年与 2025 年数据，至少 120 字"))
         self.assertEqual(visible_length("# 月报\n\n**42** 辆[证据 1](<https://example.org>)。"), 9)
 
-    async def test_short_web_delegation_stops_after_three_searches(self):
+    async def test_even_short_answers_keep_searching_until_the_budget_is_exhausted(self):
         messages = [HumanMessage(content="核对月报"), AIMessage(content="检索中")]
         messages.extend(ToolMessage(content=f"资料{i}", name="search_web", tool_call_id=str(i)) for i in range(3))
         request = ModelRequest(model=AsyncMock(), messages=messages, tools=[self.web])
         handler = AsyncMock()
-        await finish_short_lookup.awrap_model_call(request, handler)
-        self.assertEqual(handler.call_args.args[0].tools, [self.web])
         self.task.question += "限 120 字"
-        await finish_short_lookup.awrap_model_call(request, handler)
+        self.task.web_queries = 19
+        await finish_web_lookup.awrap_model_call(request, handler)
+        self.assertEqual(handler.call_args.args[0].tools, [self.web])
+        self.task.web_queries = 20
+        await finish_web_lookup.awrap_model_call(request, handler)
         final = handler.call_args.args[0]
         self.assertEqual(final.tools, [])
         self.assertTrue(all(isinstance(m, HumanMessage) for m in final.messages))
         for text in ("核对月报", "资料0", "资料1", "资料2"):
             self.assertIn(text, final.messages[-1].text)
+
+    async def test_official_domain_retrieves_original_text_with_its_own_cache_key(self):
+        self.search.return_value["results"][0]["raw_content"] = "原文：统计范围仅包括国内零售。"
+        query = "官方月报统计范围"
+        await self.web.ainvoke(query)
+        result = await self.web.ainvoke({"query": query, "official_domain": "EXAMPLE.ORG"})
+        self.search.assert_called_with(query, max_results=6, timeout=25, include_domains=["example.org"],
+                                       include_raw_content="markdown")
+        self.assertIn("统计范围仅包括国内零售", json.loads(result)[0]["original_excerpt"])
+        self.assertEqual(result, await self.web.ainvoke({"query": query, "official_domain": "example.org"}))
+        self.assertEqual(self.search.call_count, 2)
 
     async def test_all_segments_cover_concurrent_queries_but_not_other_months(self):
         with patch("app.tools.mysql.MySQLConnectionPool") as connect:
@@ -149,9 +162,10 @@ class SearchTests(IsolatedAsyncioTestCase):
     async def test_web_caps_distinct_queries_and_response_size(self):
         self.search.return_value["results"] *= 12
         results = []
-        for source in "ABCDEFGHI":
+        for source in "ABCDEFGHIJKLMNOPQRSTU":
             results.append(await self.web.ainvoke(f"示例来源 {source} 月度销量"))
-        self.assertEqual(self.search.call_count, 8)
+        self.assertEqual(self.search.call_count, 20)
         self.assertEqual(len(json.loads(results[0])), 6)
+        self.assertEqual(len(json.loads(results[19])), 6)
         self.assertIn("上限", results[-1])
         self.assertEqual(await self.web.ainvoke("示例来源 A 月度销量"), results[0])

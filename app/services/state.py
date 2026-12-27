@@ -67,6 +67,7 @@ class ResearchTask:
     evidence: dict[str, dict[str, str]] = field(default_factory=dict)
     usage: dict[str, int] = field(default_factory=dict)
     web_queries: int = 0
+    web_finding: str = ""
     compacting: bool = False
     waiting_for_usage: bool = False
     history_context_tokens: int = 0

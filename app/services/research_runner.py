@@ -10,13 +10,16 @@ from time import monotonic
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
+import httpx
 from dotenv import dotenv_values
 from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
+from openai import APIConnectionError, APITimeoutError
 
 from ..agent.main_agent import build_agent
-from ..agent.prompts import turn_message, unavailable_sources
+from ..agent.prompts import INCOMPLETE_RESEARCH, turn_message, unavailable_sources
 from ..config import ROOT, Settings
 from ..tools.mysql import MONTH
+from ..tools.tavily import MAX_WEB_QUERIES
 from .context import task_context
 from .context_compact import force_compact, is_context_overflow, maybe_compact
 from .reports import deliver_report
@@ -28,7 +31,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 TOOL_FIELDS = {
-    "search_web": {"query": "查询"}, "search_knowledge": {"question": "查询"},
+    "search_web": {"query": "查询", "official_domain": "官方站点"}, "search_knowledge": {"question": "查询"},
     "read_uploaded_file": {"filename": "附件"},
     "lookup_monthly_sales": {"start_month": "开始月份", "end_month": "结束月份"},
 }
@@ -88,6 +91,18 @@ class DraftStream:
             self.task.changed.set()
 
 
+def interruption_message(task: ResearchTask, exc: Exception) -> str:
+    if isinstance(exc, TimeoutError):
+        message = "任务超过执行时限"
+    elif isinstance(exc, (httpx.TimeoutException, APITimeoutError)):
+        message = "模型响应超时"
+    else:
+        message = "模型连接中断"
+    if task.web_finding:
+        message += f"。已执行 {task.web_queries} 次网页检索。网页专家发现：{task.web_finding}"
+    return message
+
+
 async def execute(service: TaskService, task: ResearchTask, session: Session):
     task.state = "running"
     missing = unavailable_sources(service.settings)
@@ -115,16 +130,24 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
                 finally:
                     context = session_context(session)
 
-            await deliver_report(task, result, session.evidence, service.settings.public_base_url, service.data_dir,
-                                 chat_settings, task.reply_style, task.model_config, finish_context)
+            if result.lstrip().startswith(INCOMPLETE_RESEARCH):
+                gaps = redact_event_text(result.strip(), sensitive=event_secrets(
+                    service.settings, task.model_config.api_key if task.model_config else "",
+                ))
+                task.settle("failed", " ".join(gaps.split())[:600])
+                await finish_context()
+            else:
+                await deliver_report(task, result, session.evidence, service.settings.public_base_url, service.data_dir,
+                                     chat_settings, task.reply_style, task.model_config, finish_context)
     except asyncio.CancelledError:
         if service.stopping:
             task.settle("failed", "服务已停止，任务中断。")
         else:
             task.settle("cancelled", "任务已取消")
         raise
-    except TimeoutError:
-        task.settle("failed", "任务超过执行时限")
+    except (TimeoutError, httpx.TransportError, APIConnectionError) as exc:
+        logger.warning("Research task %s interrupted (%s)", task.id, type(exc).__name__)
+        task.settle("failed", interruption_message(task, exc))
     except Exception as exc:
         logger.error("Research task %s failed (%s)", task.id, type(exc).__name__)
         message = ("上下文仍超出模型上限，请新建会话或缩短输入" if is_context_overflow(exc)
@@ -157,11 +180,12 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
     ))
     stream_draft = os.getenv("STREAM_DRAFT", "1").strip() == "1"
     retried = False
+    reviewed_queries = 0
     while True:
         draft = DraftStream(task) if stream_draft else None
         try:
             agent = service.agent_for(task.model, task.model_config)
-            return await stream_research(agent, task, messages, config, draft, redact)
+            result = await stream_research(agent, task, messages, config, draft, redact)
         except Exception as exc:
             if retried or task.model_config is None or not is_context_overflow(exc):
                 raise
@@ -171,6 +195,19 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
             await force_compact(service, task, session, task.model_config)
             config["configurable"].pop("checkpoint_id", None)
             messages = [*session.legacy_messages, current]
+            continue
+        if (not result.lstrip().startswith(INCOMPLETE_RESEARCH)
+                or not reviewed_queries < task.web_queries < MAX_WEB_QUERIES):
+            return result
+        reviewed_queries = task.web_queries
+        if draft:
+            draft.discard()
+        task.publish("running", "关键证据尚未核实，正在针对缺口补查官方来源")
+        config["configurable"].pop("checkpoint_id", None)
+        messages = [{"role": "user", "content": (
+            "继续本轮研究。请就上条发现的关键证据缺口委派网页专家，优先检索官方原文，"
+            "用尚未检索过的发布机构、版本、文件名或条款定向补查。核实后再生成研报。"
+        )}]
 
 
 async def stream_research(agent, task: ResearchTask, messages, config, draft: DraftStream | None, redact) -> str:
@@ -273,8 +310,10 @@ def record_tool_result(task: ResearchTask, item: ToolMessage, namespace: tuple, 
         progress = web_progress(item) if tool == "search_web" else ""
         task.publish("tool_result", f"已收到 {label} 的结果", tool=tool, duration_ms=duration_ms,
                      **({"progress": progress} if progress else {}))
-        if tool == "task" and item.status == "success" and (finding := redact(item.text)[:160]):
-            task.publish("finding", finding, tool=tool)
+        if tool == "task" and item.status == "success" and (finding := redact(item.text)):
+            if label == "web-research":
+                task.web_finding = finding[:350]
+            task.publish("finding", finding[:160], tool=tool)
 
 
 def record_think(task: ResearchTask, item: AIMessage, thought_messages: set[str]):

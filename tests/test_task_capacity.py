@@ -6,7 +6,9 @@ from threading import Event
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import patch
 
+import httpx
 from fastapi.testclient import TestClient
+from openai import APIConnectionError
 
 from app.config import Settings
 from app.main import create_app
@@ -17,6 +19,28 @@ from tests.e2e_fixtures import AUTH_HEADERS, TEST_TOKEN
 
 
 class TaskRetentionTests(IsolatedAsyncioTestCase):
+    async def test_model_connection_failure_preserves_web_findings_without_export(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        service = TaskService(directory, Settings.load(), None)
+        await self.enterAsyncContext(service.lifespan())
+        async def research(_service, task, _session):
+            task.web_queries = 20
+            task.web_finding = "关键证据未核实：缺少官方统计范围。"
+            raise error
+
+        request = httpx.Request("GET", "https://example.org")
+        for index, error in enumerate((httpx.ReadTimeout("model timeout"), APIConnectionError(request=request))):
+            with self.subTest(error=type(error).__name__):
+                task = ResearchTask(f"interrupted-{index}", f"session-{index}")
+                with patch("app.services.research_runner.research", research):
+                    await service.start(task, Session(task.session_id), {}, None)
+                    await task.worker
+
+                result = service.snapshot(task.id)
+                self.assertEqual(result["state"], "failed")
+                self.assertEqual(result["files"], [])
+                self.assertIn("缺少官方统计范围", result["events"][-1]["message"])
+
     async def test_completed_tasks_are_read_from_history(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
         service = TaskService(directory, Settings.load(), None)

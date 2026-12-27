@@ -37,7 +37,7 @@ class DelegationTests(TestCase):
         self.results = []
         self.delegations = []
 
-    def run_task(self, question, responses, *, files=None, frames=None, **legacy):
+    def run_task(self, question, responses, *, files=None, frames=None, expected_state="completed", **legacy):
         results = self.results
         delegations = self.delegations
 
@@ -73,8 +73,35 @@ class DelegationTests(TestCase):
                         task = ws.receive_json()
                         if frames is not None:
                             frames.append(task)
-                self.assertEqual(task["state"], "completed", task)
+                self.assertEqual(task["state"], expected_state, task)
                 return task
+
+    def test_critical_public_evidence_gap_is_researched_before_export(self):
+        task = self.run_task("查官方月报的统计范围", [
+            call("task", "first", description="查月报", subagent_type="web-research"),
+            call("search_web", "first-search", query="公开月报"),
+            AIMessage(content="统计范围仍待查。"),
+            AIMessage(content="关键证据未核实：缺少官方统计范围。"),
+            call("task", "second", description="补查统计范围", subagent_type="web-research"),
+            call("search_web", "second-search", query="官方月报 统计范围"),
+            AIMessage(content="取到公开样例 [[E1]]。"),
+            AIMessage(content="# 月报\n\n统计范围已有来源 [[E1]]。"),
+        ])
+        self.assertEqual(self.web.call_count, 2)
+        self.assertIn("统计范围已有来源", task["markdown"])
+        self.assertTrue(any("补查" in event["message"] for event in task["events"]))
+
+    def test_unresolved_critical_evidence_is_not_exported_as_a_report(self):
+        task = self.run_task("查官方月报的统计范围", [
+            call("task", "delegate", description="查月报", subagent_type="web-research"),
+            call("search_web", "web", query="公开月报"),
+            AIMessage(content="统计范围仍待查。"),
+            AIMessage(content="关键证据未核实：缺少官方统计范围。"),
+            AIMessage(content="关键证据未核实：缺少官方统计范围。"),
+        ], expected_state="failed")
+        self.assertEqual(task["files"], [])
+        self.assertEqual(task["markdown"], "")
+        self.assertIn("缺少官方统计范围", task["events"][-1]["message"])
 
     def test_streamed_report_only_shows_root_answer_and_replaces_draft(self):
         tool_call = call("task", "delegate", description="查月报", subagent_type="web-research")

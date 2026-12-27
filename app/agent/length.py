@@ -9,7 +9,7 @@ from ..data_scope import split_report_scope
 from ..documents.reports import visible_length
 from ..evidence import current_evidence
 from ..services.context import current_task
-from .prompts import shorten_prompt, word_limit
+from .prompts import INCOMPLETE_RESEARCH, shorten_prompt, word_limit
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +73,7 @@ def report_length_middleware(model):
         if task is None or not isinstance(draft, AIMessage) or draft.tool_calls:
             return None
         limit = word_limit(task.question)
-        if not limit:
+        if not limit or draft.text.lstrip().startswith(INCOMPLETE_RESEARCH):
             return None
 
         body, rows = split_report_scope(draft.text)
