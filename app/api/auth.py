@@ -32,20 +32,32 @@ def valid_session(token: bytes, cookie: str) -> bool:
 
 
 class WorkspaceAuth:
-    def __init__(self, app: ASGIApp, *, token: str):
+    def __init__(self, app: ASGIApp, *, token: str, proxy_token: str, proxy_host: str | None):
         self.app = app
         self.token = token.encode()
+        self.proxy_token = proxy_token.encode()
+        self.proxy_host = proxy_host
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send):
         kind = scope["type"]
         path = scope.get("path")
-        if kind not in {"http", "websocket"} or (
-            kind == "http" and path == "/api/session" and scope["method"] == "POST"
-        ):
+        if kind not in {"http", "websocket"}:
             await self.app(scope, receive, send)
             return
 
         connection = HTTPConnection(scope)
+        if (self.proxy_token and connection.url.hostname == self.proxy_host and not hmac.compare_digest(
+            connection.headers.get("x-research-proxy-token", "").encode(), self.proxy_token,
+        )):
+            if kind == "websocket":
+                await send({"type": "websocket.close", "code": 1008})
+            else:
+                await JSONResponse({"detail": "代理认证失败"}, status_code=403)(scope, receive, send)
+            return
+        if kind == "http" and path == "/api/session" and scope["method"] == "POST":
+            await self.app(scope, receive, send)
+            return
+
         header = connection.headers.get("x-app-token", "")
         cookie = connection.cookies.get(COOKIE_NAME, "")
         cookie_allowed = (kind == "http" and scope["method"] in {"GET", "HEAD"}) or same_origin(connection)
@@ -69,8 +81,8 @@ class WorkspaceAuth:
             await JSONResponse({"detail": "请先登录工作区"}, status_code=401)(scope, receive, send)
 
 
-def install_auth(app: FastAPI, token: str):
-    app.add_middleware(WorkspaceAuth, token=token)
+def install_auth(app: FastAPI, token: str, *, proxy_token: str, proxy_host: str | None):
+    app.add_middleware(WorkspaceAuth, token=token, proxy_token=proxy_token, proxy_host=proxy_host)
 
     @app.get("/api/session")
     def session():

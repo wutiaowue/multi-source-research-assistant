@@ -57,6 +57,31 @@ class AuthTests(TestCase):
                     self.fail(f"Accepted a socket without authentication: {path}")
             self.assertEqual(rejected.exception.code, 1008)
 
+    def test_public_host_requires_proxy_token_before_workspace_auth(self):
+        folder = self.enterContext(TemporaryDirectory())
+        origin = "https://research.example.com"
+        with patch.dict(os.environ, {
+            "APP_TOKEN": "test-token", "APP_PROXY_TOKEN": "test-proxy-token",
+            "APP_ALLOWED_HOSTS": "research.example.com,localhost", "PUBLIC_BASE_URL": origin,
+        }):
+            app = create_app(data_dir=Path(folder))
+        client = self.enterContext(TestClient(app, base_url=origin))
+        workspace = {"X-App-Token": "test-token", "Origin": origin}
+        proxy = {"X-Research-Proxy-Token": "test-proxy-token"}
+
+        self.assertEqual(client.get("/api/health").status_code, 403)
+        self.assertEqual(client.post("/api/session", headers=workspace).status_code, 403)
+        self.assertEqual(client.get("http://localhost/api/health").status_code, 200)
+        self.assertEqual(client.get("/api/health", headers=proxy).status_code, 200)
+        self.assertEqual(client.get("/api/session", headers=proxy).status_code, 401)
+        self.assertIn("Secure", client.post("/api/session", headers=workspace | proxy).headers["set-cookie"])
+        socket_url = "wss://research.example.com/ws/task"
+        with self.assertRaises(WebSocketDisconnect):
+            with client.websocket_connect(socket_url, headers=workspace):
+                self.fail("Accepted a socket without the proxy token")
+        with client.websocket_connect(socket_url, headers=workspace | proxy):
+            pass
+
     def test_http_boundary_validates_host_and_origin(self):
         headers = {"X-App-Token": "test-token"}
         response = self.client.get("/api/history", headers={**headers, "Host": "other.invalid"})

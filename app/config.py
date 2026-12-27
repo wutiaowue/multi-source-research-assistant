@@ -42,6 +42,7 @@ class Settings:
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost")
     public_base_url: str = ""
     default_model: str = BUILTIN_MODEL
+    proxy_token: str = ""
 
     def __post_init__(self):
         if not 1 <= self.mysql_port <= 65535:
@@ -50,6 +51,8 @@ class Settings:
             raise ValueError("APP_ALLOWED_HOSTS 至少需要一个主机名")
         if self.ragflow_url:
             configured_url(self.ragflow_url, "RAGFLOW_API_URL")
+        if self.proxy_token and not self.public_base_url:
+            raise ValueError("配置 APP_PROXY_TOKEN 时需要设置 PUBLIC_BASE_URL")
         if self.public_base_url:
             url = configured_url(self.public_base_url, "PUBLIC_BASE_URL")
             if url.path not in ("", "/") or url.query or url.fragment:
@@ -89,4 +92,5 @@ class Settings:
                                 if (host := value.strip().lower())),
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip(),
             default_model=os.getenv("MODEL_DEFAULT", BUILTIN_MODEL).strip(),
+            proxy_token=os.getenv("APP_PROXY_TOKEN", "").strip(),
         )

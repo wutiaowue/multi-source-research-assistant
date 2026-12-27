@@ -5,15 +5,14 @@ export default {
       return env.ASSETS.fetch(request)
     }
 
-    if (env.CF_ACCESS_CLIENT_ID && env.CF_ACCESS_CLIENT_SECRET) {
+    if (env.APP_PROXY_TOKEN) {
       const origin = new URL(env.RESEARCH_ORIGIN)
       origin.pathname = url.pathname
       origin.search = url.search
 
       const upstream = new Request(origin, request)
       upstream.headers.delete('host')
-      upstream.headers.set('CF-Access-Client-Id', env.CF_ACCESS_CLIENT_ID)
-      upstream.headers.set('CF-Access-Client-Secret', env.CF_ACCESS_CLIENT_SECRET)
+      upstream.headers.set('X-Research-Proxy-Token', env.APP_PROXY_TOKEN)
 
       try {
         const response = await fetch(upstream, { redirect: 'manual', cache: 'no-store' })
@@ -22,12 +21,6 @@ export default {
         if (![502, 504, 530].includes(response.status)) {
           const result = new Response(response.body, response)
           result.headers.set('Cache-Control', 'private, no-store')
-          result.headers.delete('CF-Access-Token')
-          const cookies = result.headers.getSetCookie()
-          result.headers.delete('Set-Cookie')
-          for (const cookie of cookies) {
-            if (!/^CF_Authorization=/i.test(cookie)) result.headers.append('Set-Cookie', cookie)
-          }
           return result
         }
       } catch (error) {

@@ -2,6 +2,7 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -66,7 +67,8 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
         finally:
             service.release_submission()
 
-    install_auth(app, settings.app_token)
+    install_auth(app, settings.app_token, proxy_token=settings.proxy_token,
+                 proxy_host=urlsplit(settings.public_base_url).hostname)
     install_origin_policy(app, settings.allowed_hosts)
     app.add_api_websocket_route("/ws/voice/transcribe", transcribe_voice)
     app.include_router(health_router(settings, service))
