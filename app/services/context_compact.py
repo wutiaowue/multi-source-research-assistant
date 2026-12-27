@@ -189,8 +189,6 @@ async def compact(service: TaskService, task: ResearchTask, session: Session, cf
             session.legacy_messages = legacy_messages(summary, tail_pairs)
             session.compact_summary, session.compacted_at = summary, task.id
             session.compact_tail = tail_ids
-            if after_turn:
-                task.settle("completed", "报告已生成")
             await service.checkpointer.adelete_thread(session.id)
 
         reset = asyncio.create_task(reset_thread())

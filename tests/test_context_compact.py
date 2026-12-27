@@ -1,12 +1,14 @@
 import asyncio
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, Mock, patch
 
 from httpx import Request, Response
 from langchain_core.messages import AIMessage, AIMessageChunk
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from openai import BadRequestError
 
 from app.config import Settings
@@ -302,8 +304,26 @@ class EndOfTurnCompactionTests(MessageFixture):
             task.add_usage({"input_tokens": 590, "output_tokens": 10})
             return "我把研报整理好了。"
 
-        with patch("app.services.reports.build_chat_reply", side_effect=reply):
-            finished = self.complete(self.submit("本轮跨过阈值的问题"))
+        cleanup_started, release_cleanup = Event(), Event()
+        delete_thread = AsyncSqliteSaver.adelete_thread
+
+        async def delayed_delete(checkpointer, thread_id):
+            if any((self.folder / thread_id).glob("*/report.md")):
+                cleanup_started.set()
+                await asyncio.to_thread(release_cleanup.wait, 6)
+            await delete_thread(checkpointer, thread_id)
+
+        with (
+            patch("app.services.reports.build_chat_reply", side_effect=reply),
+            patch.object(AsyncSqliteSaver, "adelete_thread", delayed_delete),
+        ):
+            task = self.submit("本轮跨过阈值的问题")
+            try:
+                self.assertTrue(cleanup_started.wait(6))
+                self.assertEqual(self.client.get(f"/api/tasks/{task['id']}").json()["state"], "running")
+            finally:
+                release_cleanup.set()
+            finished = self.complete(task)
 
         events = finished["events"]
         reset = next(event for event in events if event.get("baseline_tokens") is not None)
