@@ -6,6 +6,7 @@
 .uv-cache/
 .npm-cache/
 .pnpm-store/
+.wrangler/
 .mineru/
 __pycache__/
 *.py[cod]
