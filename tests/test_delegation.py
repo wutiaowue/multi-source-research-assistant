@@ -103,6 +103,27 @@ class DelegationTests(TestCase):
         self.assertEqual(task["markdown"], "")
         self.assertIn("缺少官方统计范围", task["events"][-1]["message"])
 
+    def test_missing_detail_is_checked_against_registered_original_and_cited(self):
+        with patch.object(TavilyClient, "extract", return_value={"results": [
+            {"url": "https://example.org", "raw_content": "统计范围仅包括国内零售。"},
+        ]}) as extract:
+            task = self.run_task("查官方月报的统计范围", [
+                call("task", "delegate", description="查月报", subagent_type="web-research"),
+                call("search_web", "web", query="公开月报"),
+                AIMessage(content="找到月报 [[E1]]，摘要未提供统计范围。"),
+                AIMessage(content="关键证据未核实：月报统计范围待查。"),
+                call("task", "follow-up", description="查阅月报 [[E1]] 的统计范围", subagent_type="web-research"),
+                call("read_web_source", "read", evidence_id="E1", focus="统计范围"),
+                AIMessage(content="月报原文仅包括国内零售 [[E1]]。"),
+                AIMessage(content="# 月报\n\n## 核心结论\n\n统计范围仅包括国内零售 [[E1]]。"),
+            ])
+        self.web.assert_called_once()
+        extract.assert_called_once()
+        self.assertEqual(task["evidence"]["E1"]["label"], "网页原文")
+        self.assertIn("## 核心结论", task["markdown"])
+        events = [event["message"] for event in task["events"] if event.get("tool") == "read_web_source"]
+        self.assertEqual(events, ["正在查阅网页原文", "已查阅网页原文 · example.org"])
+
     def test_streamed_report_only_shows_root_answer_and_replaces_draft(self):
         tool_call = call("task", "delegate", description="查月报", subagent_type="web-research")
         tool_call.content = "工具调用中的文本"

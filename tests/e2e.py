@@ -81,7 +81,7 @@ def run_api():
         assert task["reply_style"] == "friendly" and task["chat_reply"].startswith("这份我整理好啦。")
         calls = [event["message"].removeprefix("正在调用 ") for event in task["events"] if event["kind"] == "tool"]
         assert calls == [
-            "web-research", "search_web", "database-research", "lookup_monthly_sales",
+            "web-research", "正在检索公开资料", "database-research", "lookup_monthly_sales",
             "knowledge-research", "search_knowledge", "read_uploaded_file", "read_uploaded_file", "read_uploaded_file",
         ], calls
         markdown = client.get(f"/api/tasks/{task['id']}/files/report.md")

@@ -19,7 +19,7 @@ from ..agent.main_agent import build_agent
 from ..agent.prompts import INCOMPLETE_RESEARCH, turn_message, unavailable_sources
 from ..config import ROOT, Settings
 from ..tools.mysql import MONTH
-from ..tools.tavily import MAX_WEB_QUERIES
+from ..tools.tavily import MAX_WEB_QUERIES, MAX_WEB_READS
 from .context import task_context
 from .context_compact import force_compact, is_context_overflow, maybe_compact
 from .reports import deliver_report
@@ -32,6 +32,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 TOOL_FIELDS = {
     "search_web": {"query": "查询", "official_domain": "官方站点"}, "search_knowledge": {"question": "查询"},
+    "read_web_source": {"evidence_id": "来源", "focus": "核对重点"},
     "read_uploaded_file": {"filename": "附件"},
     "lookup_monthly_sales": {"start_month": "开始月份", "end_month": "结束月份"},
 }
@@ -180,7 +181,7 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
     ))
     stream_draft = os.getenv("STREAM_DRAFT", "1").strip() == "1"
     retried = False
-    reviewed_queries = 0
+    reviewed_lookups = 0
     while True:
         draft = DraftStream(task) if stream_draft else None
         try:
@@ -196,17 +197,18 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
             config["configurable"].pop("checkpoint_id", None)
             messages = [*session.legacy_messages, current]
             continue
-        if (not result.lstrip().startswith(INCOMPLETE_RESEARCH)
-                or not reviewed_queries < task.web_queries < MAX_WEB_QUERIES):
+        lookups = task.web_queries + task.web_reads
+        budget_remaining = task.web_queries < MAX_WEB_QUERIES or task.web_reads < MAX_WEB_READS
+        if not result.lstrip().startswith(INCOMPLETE_RESEARCH) or lookups <= reviewed_lookups or not budget_remaining:
             return result
-        reviewed_queries = task.web_queries
+        reviewed_lookups = lookups
         if draft:
             draft.discard()
         task.publish("running", "关键证据尚未核实，正在针对缺口补查官方来源")
         config["configurable"].pop("checkpoint_id", None)
         messages = [{"role": "user", "content": (
-            "继续本轮研究。请就上条发现的关键证据缺口委派网页专家，优先检索官方原文，"
-            "用尚未检索过的发布机构、版本、文件名或条款定向补查。核实后再生成研报。"
+            "继续本轮研究。请就上条发现的关键证据缺口委派网页专家，先用已有证据编号查阅相关原文，"
+            "需要新来源时再按发布机构、版本、文件名或条款定向补查。核实后再生成研报。"
         )}]
 
 
@@ -286,29 +288,37 @@ def record_tool_calls(task: ResearchTask, item: AIMessage, namespace: tuple, pen
         pending[key] = (tool, label, monotonic())
         args = tool_args(name, call["args"], redact)
         progress = TOOL_PROGRESS.get(label)
-        task.publish("tool", f"正在调用 {label}", tool=tool,
+        message = {"search_web": "正在检索公开资料", "read_web_source": "正在查阅网页原文"}.get(tool)
+        task.publish("tool", message or f"正在调用 {label}", tool=tool,
                      **({"args": args} if args else {}), **({"progress": progress} if progress else {}))
 
 
-def web_progress(item: ToolMessage) -> str:
+def web_progress(item: ToolMessage, redact) -> tuple[str, str]:
     try:
         results = json.loads(item.text)
     except ValueError:
-        return ""
-    if not isinstance(results, list):
-        return ""
-    sources = {result["citation"] for result in results if isinstance(result, dict) and result.get("citation")}
+        results = None
+    if item.name == "read_web_source":
+        if isinstance(results, dict) and results.get("original_excerpt"):
+            host = urlsplit(results["url"]).hostname
+            return f"已查阅网页原文 · {redact(host)}", "已取得原文片段，接下来核对关键问题。"
+        return "本次未取得网页原文", ""
+    sources = {result["citation"] for result in results if isinstance(result, dict) and result.get("citation")} \
+        if isinstance(results, list) else set()
     if sources:
-        return f"我找到 {len(sources)} 条可引用来源。接下来核对口径。"
-    return "我还没找到可引用的公开资料。"
+        return f"网页检索完成 · {len(sources)} 条来源", f"我找到 {len(sources)} 条可引用来源。接下来核对口径。"
+    return "本次未取得网页证据", "我还没找到可引用的公开资料。" if isinstance(results, list) else ""
 
 
 def record_tool_result(task: ResearchTask, item: ToolMessage, namespace: tuple, pending: dict, redact):
     if call := pending.pop((namespace, item.tool_call_id), None):
         tool, label, started = call
         duration_ms = round((monotonic() - started) * 1000)
-        progress = web_progress(item) if tool == "search_web" else ""
-        task.publish("tool_result", f"已收到 {label} 的结果", tool=tool, duration_ms=duration_ms,
+        if tool in {"search_web", "read_web_source"}:
+            message, progress = web_progress(item, redact)
+        else:
+            message, progress = f"已收到 {label} 的结果", ""
+        task.publish("tool_result", message, tool=tool, duration_ms=duration_ms,
                      **({"progress": progress} if progress else {}))
         if tool == "task" and item.status == "success" and (finding := redact(item.text)):
             if label == "web-research":

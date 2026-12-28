@@ -1,17 +1,20 @@
 import json
 import logging
 import re
+from urllib.parse import urlsplit
 
 from langchain_core.tools import tool
 from tavily import TavilyClient
 
 from ..config import Settings
 from ..evidence import current_evidence, web_url
+from ..models import endpoint_host
 from ..services.context import cached_query, current_task, evidence_gap, query_cache
 from .queries import neutral_query
 
 logger = logging.getLogger(__name__)
 MAX_WEB_QUERIES = 20
+MAX_WEB_READS = 4
 MAX_RESULTS = 6
 
 
@@ -55,3 +58,53 @@ def web_tool(settings: Settings):
         return json.dumps(results, ensure_ascii=False)
 
     return search_web
+
+
+def extract_original(client: TavilyClient, url: str, focus: str) -> str:
+    target = urlsplit(url)
+    response = client.extract([url], query=focus, chunks_per_source=3, format="markdown", timeout=25)
+    for source in response.get("results", []):
+        returned = urlsplit(source.get("url", ""))
+        if (returned.netloc, returned.path.rstrip("/"), returned.query) == (
+            target.netloc, target.path.rstrip("/"), target.query,
+        ):
+            if isinstance(raw := source.get("raw_content"), str) and raw.strip():
+                return raw.strip()[:6000]
+    raise ValueError("Tavily did not provide original text for the requested source")
+
+
+def web_source_tool(settings: Settings):
+    @tool
+    async def read_web_source(evidence_id: str, focus: str) -> str:
+        """查阅已检索网页中与问题相关的原文。evidence_id 是 E1 等来源编号，focus 是要核对的条款、日期或口径。"""
+        key = evidence_id.strip().removeprefix("[[").removesuffix("]]").upper()
+        evidence = current_evidence.get()
+        source = evidence.entries.get(key)
+        if not source or source[1] not in {"原网页", "网页原文"} or not web_url(source[0]):
+            return "请使用网页检索返回的有效证据编号。"
+        url = source[0]
+        try:
+            endpoint_host(f"https://{urlsplit(url).netloc}")
+        except ValueError:
+            return "该证据编号未指向可查阅的公网网页。"
+        focus = " ".join(focus.split())[:300]
+        if not focus:
+            return "请说明要核对的内容，例如条款、日期或统计口径。"
+        task = current_task.get()
+        cache_key = ("web-read", key, focus.casefold())
+        if cache_key not in query_cache.get():
+            if task.web_reads >= MAX_WEB_READS:
+                return evidence_gap("本轮已达到网页原文查阅次数上限。")
+            task.web_reads += 1
+        try:
+            excerpt = await cached_query(cache_key, extract_original, TavilyClient(api_key=settings.tavily_key),
+                                         url, focus)
+        except ValueError:
+            return evidence_gap(f"未取得证据 {key} 的原文片段，可换用发布方的其他原始文件。")
+        except Exception:
+            logger.warning("Tavily extraction failed")
+            return evidence_gap(f"查阅证据 {key} 的网页原文失败，请检查 Tavily 配置、额度或网络。")
+        citation = evidence.add(url, "网页原文", excerpt, primary=True)
+        return json.dumps({"url": url, "citation": citation, "original_excerpt": excerpt}, ensure_ascii=False)
+
+    return read_web_source

@@ -16,13 +16,14 @@ from app.documents.reports import visible_length
 from app.services.context import task_context
 from app.services.state import ResearchTask, Session
 from app.tools.mysql import database_tool
-from app.tools.tavily import web_tool
+from app.tools.tavily import web_source_tool, web_tool
 
 
 class SearchTests(IsolatedAsyncioTestCase):
     def setUp(self):
         settings = replace(Settings.load(), tavily_key="fixture", mysql_password="fixture")
         self.web = web_tool(settings)
+        self.read_source = web_source_tool(settings)
         self.database = database_tool(settings)
         self.search = self.enterContext(patch.object(TavilyClient, "search", return_value={"results": [
             {"title": "年报", "url": "https://example.org", "content": "销量"},
@@ -102,6 +103,51 @@ class SearchTests(IsolatedAsyncioTestCase):
         self.assertIn("统计范围仅包括国内零售", json.loads(result)[0]["original_excerpt"])
         self.assertEqual(result, await self.web.ainvoke({"query": query, "official_domain": "example.org"}))
         self.assertEqual(self.search.call_count, 2)
+
+    async def test_read_registered_source_with_separate_budget_after_search_cap(self):
+        await self.web.ainvoke("官方月报")
+        self.task.web_queries = 20
+        request = ModelRequest(model=AsyncMock(), messages=[HumanMessage(content="核对月报")],
+                               tools=[self.web, self.read_source])
+        handler = AsyncMock()
+        await finish_web_lookup.awrap_model_call(request, handler)
+        self.assertEqual(handler.call_args.args[0].tools, [self.read_source])
+
+        with patch.object(TavilyClient, "extract", return_value={"results": [
+            {"url": "https://example.org/", "raw_content": "统计范围仅包括国内零售。"},
+        ]}) as extract:
+            params = {"evidence_id": "[[E1]]", "focus": "统计范围"}
+            first, duplicate = await asyncio.gather(self.read_source.ainvoke(params), self.read_source.ainvoke(params))
+            self.assertEqual(first, duplicate)
+            self.assertEqual(json.loads(first)["citation"], "[[E1]]")
+            self.assertIn("国内零售", json.loads(first)["original_excerpt"])
+            self.assertIn("编号", await self.read_source.ainvoke({**params, "evidence_id": "E99"}))
+            extract.assert_called_once_with(["https://example.org"], query="统计范围", chunks_per_source=3,
+                                            format="markdown", timeout=25)
+            self.assertEqual(self.task.web_queries, 20)
+            self.assertEqual(self.task.web_reads, 1)
+            _, sources = self.session.evidence.resolve("[[E1]]")
+            self.assertEqual(sources["E1"]["label"], "网页原文")
+            self.assertEqual(sources["E1"]["excerpt"], "统计范围仅包括国内零售。")
+            self.task.web_reads = 4
+            self.assertIn("上限", await self.read_source.ainvoke({**params, "focus": "发布时间"}))
+            extract.assert_called_once()
+
+        reading = ToolMessage(content=first, name="read_web_source", tool_call_id="read")
+        await finish_web_lookup.awrap_model_call(request.override(messages=[*request.messages, reading]), handler)
+        self.assertEqual(handler.call_args.args[0].tools, [])
+        self.assertIn("国内零售", handler.call_args.args[0].messages[-1].text)
+
+    async def test_extraction_without_original_text_does_not_upgrade_citation(self):
+        await self.web.ainvoke("官方月报")
+        params = {"evidence_id": "E1", "focus": "统计范围"}
+        with patch.object(TavilyClient, "extract", side_effect=[
+            {"results": [{"url": "https://other.example.org", "raw_content": "其他来源"}]},
+            {"results": [{"url": "https://example.org", "raw_content": "国内零售"}]},
+        ]):
+            self.assertIn("未取得", await self.read_source.ainvoke(params))
+            self.assertEqual(self.session.evidence.resolve("[[E1]]")[1]["E1"]["label"], "原网页")
+            self.assertEqual(json.loads(await self.read_source.ainvoke(params))["original_excerpt"], "国内零售")
 
     async def test_all_segments_cover_concurrent_queries_but_not_other_months(self):
         with patch("app.tools.mysql.MySQLConnectionPool") as connect:

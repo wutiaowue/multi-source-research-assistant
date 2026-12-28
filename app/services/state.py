@@ -22,6 +22,7 @@ PROGRESS = {
 TOOL_PROGRESS = {
     "web-research": "我在查公开资料，稍后核对口径。",
     "search_web": "我在查公开资料，稍后核对口径。",
+    "read_web_source": "我在查阅原文里与问题相关的段落。",
     "lookup_monthly_sales": "我在按月取数，稍后核对统计范围。",
     "search_knowledge": "我在查找知识库原文，稍后比对口径。",
     "read_uploaded_file": "我在读取附件，稍后整理要点。",
@@ -67,6 +68,7 @@ class ResearchTask:
     evidence: dict[str, dict[str, str]] = field(default_factory=dict)
     usage: dict[str, int] = field(default_factory=dict)
     web_queries: int = 0
+    web_reads: int = 0
     web_finding: str = ""
     compacting: bool = False
     waiting_for_usage: bool = False

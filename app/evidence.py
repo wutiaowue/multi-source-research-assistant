@@ -25,14 +25,19 @@ class Evidence:
         self.material_ids: dict[tuple[str, str], str] = {}
         self.excerpts: dict[str, list[str]] = {}
 
-    def add(self, url: str, label: str, excerpt: str = "") -> str:
+    def add(self, url: str, label: str, excerpt: str = "", *, primary: bool = False) -> str:
         key = self.ids.get(url)
         if key is None:
             key = f"E{len(self.entries) + 1}"
             self.entries[key] = (url, label)
             self.ids[url] = key
         samples = self.excerpts.setdefault(key, [])
-        if excerpt and excerpt not in samples:
+        if primary and excerpt:
+            self.entries[key] = (url, label)
+            if excerpt in samples:
+                samples.remove(excerpt)
+            samples.insert(0, excerpt)
+        elif excerpt and excerpt not in samples:
             samples.append(excerpt)
         return f"[[{key}]]"
 
