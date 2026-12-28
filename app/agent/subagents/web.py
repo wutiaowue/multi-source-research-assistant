@@ -1,7 +1,7 @@
 import asyncio
 
-from langchain.agents.middleware import wrap_model_call
-from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain.agents.middleware import ModelResponse, wrap_model_call
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from ...config import Settings
 from ...services.context import current_task
@@ -26,9 +26,13 @@ async def finish_web_lookup(request, handler):
             if not lookup.expired():
                 raise
 
-    if loop.time() >= task.web_deadline:
-        task.publish("running", "网页查找阶段已结束，正在用已取得的证据核对结论和缺口")
     results = [m.text for m in request.messages if isinstance(m, ToolMessage) and m.name in limits]
+    if loop.time() >= task.web_deadline:
+        if not results:
+            return ModelResponse(result=[AIMessage(content=(
+                "网页查找阶段已结束。请根据本轮此前已取得的证据回答，只说明用户问题仍有的关键缺口。"
+            ))])
+        task.publish("running", "网页查找阶段已结束，正在用已取得的证据核对结论和缺口")
     questions = [m.text for m in request.messages if isinstance(m, HumanMessage)]
     return await handler(request.override(
         tools=[], system_message=SystemMessage(content=WEB_SUMMARY),

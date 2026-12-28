@@ -112,6 +112,15 @@ class SearchTests(IsolatedAsyncioTestCase):
         self.assertEqual(result.tools, [])
         self.assertIn("国内零售 [[E1]]", result.messages[-1].text)
 
+    async def test_new_web_delegation_after_deadline_does_not_start_another_model_call(self):
+        self.task.web_deadline = asyncio.get_running_loop().time() - 1
+        request = ModelRequest(model=AsyncMock(), messages=[HumanMessage(content="补查月报")],
+                               tools=[self.web, self.read_source])
+        handler = AsyncMock()
+        result = await finish_web_lookup.awrap_model_call(request, handler)
+        handler.assert_not_called()
+        self.assertIn("网页查找阶段已结束", result.result[0].text)
+
     def test_explicit_upper_bound_and_visible_characters(self):
         for text in ("限 120 字", "不超过120字", "120 字以内", "控制在 120 字"):
             self.assertEqual(word_limit(text), 120)
