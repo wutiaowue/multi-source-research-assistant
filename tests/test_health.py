@@ -30,8 +30,11 @@ class SourceHealthTests(TestCase):
         def provider(request):
             if request.url.path == "/usage":
                 self.assertEqual(request.headers["authorization"], "Bearer private-web")
+                if request.extensions["timeout"]["read"] < 3:
+                    raise httpx.ReadTimeout("A slow Tavily response timed out", request=request)
                 return httpx.Response(200, json={"key": {"usage": 3}})
             self.assertEqual(request.url.path, "/api/v1/chats")
+            self.assertEqual(request.extensions["timeout"]["read"], 2)
             self.assertEqual(request.url.params["page_size"], "1")
             self.assertEqual(request.headers["authorization"], "Bearer private-rag")
             return ragflow
