@@ -30,6 +30,7 @@ if TYPE_CHECKING:
     from .tasks import TaskService
 
 logger = logging.getLogger(__name__)
+WEB_LOOKUP_SECONDS = 190
 TOOL_FIELDS = {
     "search_web": {"query": "查询", "official_domain": "官方站点"}, "search_knowledge": {"question": "查询"},
     "read_web_source": {"evidence_id": "来源", "focus": "核对重点"},
@@ -106,6 +107,7 @@ def interruption_message(task: ResearchTask, exc: Exception) -> str:
 
 async def execute(service: TaskService, task: ResearchTask, session: Session):
     task.state = "running"
+    task.web_deadline = asyncio.get_running_loop().time() + WEB_LOOKUP_SECONDS
     missing = unavailable_sources(service.settings)
     notice = f"。{missing}不可用，无法补充这些来源的证据。" if missing else ""
     task.publish("running", "开始分析研究问题" + notice)
@@ -198,7 +200,9 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
             messages = [*session.legacy_messages, current]
             continue
         lookups = task.web_queries + task.web_reads
-        budget_remaining = task.web_queries < MAX_WEB_QUERIES or task.web_reads < MAX_WEB_READS
+        budget_remaining = asyncio.get_running_loop().time() < task.web_deadline and (
+            task.web_queries < MAX_WEB_QUERIES or task.web_reads < MAX_WEB_READS
+        )
         if not result.lstrip().startswith(INCOMPLETE_RESEARCH) or lookups <= reviewed_lookups or not budget_remaining:
             return result
         reviewed_lookups = lookups

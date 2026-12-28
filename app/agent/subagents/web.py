@@ -1,3 +1,5 @@
+import asyncio
+
 from langchain.agents.middleware import wrap_model_call
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
@@ -13,17 +15,25 @@ async def finish_web_lookup(request, handler):
     if not task:
         return await handler(request)
     limits = {"search_web": task.web_queries >= MAX_WEB_QUERIES, "read_web_source": task.web_reads >= MAX_WEB_READS}
-    tools = [item for item in request.tools if not limits.get(item.name)]
-    if request.tools and not tools:
-        results = [m.text for m in request.messages if isinstance(m, ToolMessage) and m.name in limits]
-        questions = [m.text for m in request.messages if isinstance(m, HumanMessage)]
-        request = request.override(
-            tools=[], system_message=SystemMessage(content=WEB_SUMMARY),
-            messages=[HumanMessage(content="\n\n".join(questions + results))],
-        )
-    elif len(tools) != len(request.tools):
-        request = request.override(tools=tools)
-    return await handler(request)
+    tools = [item for item in request.tools if item.name in limits and not limits[item.name]]
+    loop = asyncio.get_running_loop()
+    if tools and loop.time() < task.web_deadline:
+        lookup = asyncio.timeout_at(task.web_deadline)
+        try:
+            async with lookup:
+                return await handler(request.override(tools=tools))
+        except TimeoutError:
+            if not lookup.expired():
+                raise
+
+    if loop.time() >= task.web_deadline:
+        task.publish("running", "网页查找阶段已结束，正在用已取得的证据核对结论和缺口")
+    results = [m.text for m in request.messages if isinstance(m, ToolMessage) and m.name in limits]
+    questions = [m.text for m in request.messages if isinstance(m, HumanMessage)]
+    return await handler(request.override(
+        tools=[], system_message=SystemMessage(content=WEB_SUMMARY),
+        messages=[HumanMessage(content="\n\n".join(questions + results))],
+    ))
 
 
 def web_expert(settings: Settings):

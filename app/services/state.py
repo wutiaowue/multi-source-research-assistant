@@ -69,6 +69,7 @@ class ResearchTask:
     usage: dict[str, int] = field(default_factory=dict)
     web_queries: int = 0
     web_reads: int = 0
+    web_deadline: float = float("inf")
     web_finding: str = ""
     compacting: bool = False
     waiting_for_usage: bool = False

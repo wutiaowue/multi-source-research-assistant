@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import re
@@ -5,6 +6,7 @@ from urllib.parse import urlsplit
 
 from langchain_core.tools import tool
 from tavily import TavilyClient
+from tavily.errors import TimeoutError as TavilyTimeoutError
 
 from ..config import Settings
 from ..evidence import current_evidence, web_url
@@ -16,6 +18,11 @@ logger = logging.getLogger(__name__)
 MAX_WEB_QUERIES = 20
 MAX_WEB_READS = 4
 MAX_RESULTS = 6
+WEB_CALL_TIMEOUT = 25
+
+
+def web_call_deadline() -> float:
+    return min(current_task.get().web_deadline, asyncio.get_running_loop().time() + WEB_CALL_TIMEOUT)
 
 
 def web_tool(settings: Settings):
@@ -38,7 +45,7 @@ def web_tool(settings: Settings):
             options = {"include_domains": [domain], "include_raw_content": "markdown"} if domain else {}
             response = await cached_query(
                 key, TavilyClient(api_key=settings.tavily_key).search, query, max_results=MAX_RESULTS, timeout=25,
-                **options,
+                deadline=web_call_deadline(), **options,
             )
             results = []
             for source in response.get("results", [])[:MAX_RESULTS]:
@@ -46,9 +53,11 @@ def web_tool(settings: Settings):
                 if domain and isinstance(raw := source.get("raw_content"), str) and raw.strip():
                     result["original_excerpt"] = raw[:4000]
                 results.append(result)
-        except Exception:
-            logger.warning("Tavily search failed")
-            return evidence_gap("公开资料检索失败，请检查 Tavily 配置、额度或网络。")
+        except Exception as exc:
+            logger.warning("Tavily search failed (%s)", type(exc).__name__)
+            timed_out = isinstance(exc, (TimeoutError, TavilyTimeoutError))
+            return evidence_gap("公开资料检索失败：Tavily 请求超时。" if timed_out
+                                else "公开资料检索失败，请检查 Tavily 配置、额度或网络。")
         for result in results:
             if isinstance(result["url"], str) and web_url(result["url"]):
                 excerpt = f"{result['title']}\n{result['excerpt']}"
@@ -98,9 +107,12 @@ def web_source_tool(settings: Settings):
             task.web_reads += 1
         try:
             excerpt = await cached_query(cache_key, extract_original, TavilyClient(api_key=settings.tavily_key),
-                                         url, focus)
+                                         url, focus, deadline=web_call_deadline())
         except ValueError:
             return evidence_gap(f"未取得证据 {key} 的原文片段，可换用发布方的其他原始文件。")
+        except (TimeoutError, TavilyTimeoutError):
+            logger.warning("Tavily extraction timed out")
+            return evidence_gap(f"查阅证据 {key} 的网页原文超时。")
         except Exception:
             logger.warning("Tavily extraction failed")
             return evidence_gap(f"查阅证据 {key} 的网页原文失败，请检查 Tavily 配置、额度或网络。")

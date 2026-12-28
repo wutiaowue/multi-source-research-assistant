@@ -26,11 +26,15 @@ def task_context(task: ResearchTask, session: Session):
         attachments.reset(files_token)
 
 
-async def cached_query(key: tuple, query, *args, **kwargs):
+async def cached_query(key: tuple, query, *args, deadline: float | None = None, **kwargs):
     """Share in-flight I/O within one turn, without retaining a failed result."""
+    async def fetch():
+        async with asyncio.timeout_at(deadline):
+            return await asyncio.to_thread(query, *args, **kwargs)
+
     cache = query_cache.get()
     if key not in cache:
-        cache[key] = asyncio.create_task(asyncio.to_thread(query, *args, **kwargs))
+        cache[key] = asyncio.create_task(fetch())
     pending = cache[key]
     try:
         return await pending

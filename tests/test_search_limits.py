@@ -1,6 +1,8 @@
 import asyncio
 import json
 from dataclasses import replace
+from threading import Event
+from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, patch
 
@@ -69,6 +71,46 @@ class SearchTests(IsolatedAsyncioTestCase):
             self.assertIn("检索失败", await self.web.ainvoke("月度销量"))
         self.assertIn("[[E1]]", await self.web.ainvoke("月度销量"))
         self.assertEqual(self.search.call_count, 2)
+
+    async def test_slow_provider_releases_shared_search_and_later_retry(self):
+        released = Event()
+
+        def slow_search(*args, **kwargs):
+            released.wait(2)
+            return self.search.return_value
+
+        self.search.side_effect = slow_search
+        try:
+            with patch("app.tools.tavily.WEB_CALL_TIMEOUT", 0.04), self.assertLogs("app.tools.tavily", level="WARNING"):
+                result = await asyncio.wait_for(asyncio.gather(
+                    self.web.ainvoke("官方月报"), self.web.ainvoke("官方月报"),
+                ), timeout=0.5)
+                self.assertTrue(all("超时" in item for item in result))
+            self.search.assert_called_once()
+        finally:
+            released.set()
+        self.search.side_effect = None
+        self.assertIn("[[E1]]", await self.web.ainvoke("官方月报"))
+
+    async def test_web_model_hands_back_available_evidence_at_lookup_deadline(self):
+        messages = [HumanMessage(content="核对月报"), ToolMessage(
+            content="统计范围包括国内零售 [[E1]]", name="search_web", tool_call_id="first",
+        )]
+        request = ModelRequest(model=AsyncMock(), messages=messages,
+                               tools=[self.web, self.read_source, SimpleNamespace(name="ls")])
+        self.task.web_deadline = asyncio.get_running_loop().time() + 0.04
+
+        async def handler(model_request):
+            if model_request.tools:
+                await asyncio.sleep(2)
+            return model_request
+
+        handle = AsyncMock(side_effect=handler)
+        result = await asyncio.wait_for(finish_web_lookup.awrap_model_call(request, handle), timeout=0.5)
+        self.assertEqual([tool.name for tool in handle.call_args_list[0].args[0].tools],
+                         ["search_web", "read_web_source"])
+        self.assertEqual(result.tools, [])
+        self.assertIn("国内零售 [[E1]]", result.messages[-1].text)
 
     def test_explicit_upper_bound_and_visible_characters(self):
         for text in ("限 120 字", "不超过120字", "120 字以内", "控制在 120 字"):
