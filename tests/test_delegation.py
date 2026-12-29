@@ -103,6 +103,38 @@ class DelegationTests(TestCase):
         self.assertEqual(task["markdown"], "")
         self.assertIn("缺少官方统计范围", task["events"][-1]["message"])
 
+    def test_unspecified_heyball_rules_use_a_citable_official_edition(self):
+        pages = {1: "Rules of Heyball\nEffective 2025-08-16", 8: "The table is open after the break."}
+        with patch("app.services.rulebooks.fetch_heyball_pages", new_callable=AsyncMock, return_value=pages) as read:
+            task = self.run_task("中式八球台球规则", [
+                AIMessage(content="# 中式八球规则\n\n按 WPA 2025-08-16 版，开球后仍为开放台 [[E2]]。"),
+            ])
+        read.assert_awaited_once()
+        self.web.assert_not_called()
+        self.assertIn("2025-08-16", task["markdown"])
+        source = task["evidence"]["E2"]
+        self.assertEqual(source["url"], "https://wpapool.com/wp-content/uploads/2025/08/250816-Rules-of-Heyball.pdf#page=8")
+        self.assertIn("The table is open", source["excerpt"])
+
+    def test_explicit_heyball_scope_does_not_preselect_wpa(self):
+        questions = ("中国台球协会的中式八球台球规则", "乔氏 2024 年中式八球规则", "中式八球台球规则，对比两个协会")
+        with patch("app.services.rulebooks.fetch_heyball_pages", new_callable=AsyncMock) as read:
+            for question in questions:
+                with self.subTest(question=question):
+                    self.run_task(question, [AIMessage(content="# 规则\n\n按指定范围查阅。")])
+        read.assert_not_awaited()
+
+    def test_unavailable_rulebook_can_be_researched_normally(self):
+        with patch("app.services.rulebooks.fetch_heyball_pages", side_effect=TimeoutError):
+            task = self.run_task("中式八球台球规则", [
+                call("task", "delegate", description="查中式八球规则", subagent_type="web-research"),
+                call("search_web", "web", query="中式八球官方规则"),
+                AIMessage(content="找到适用规则 [[E1]]。"),
+                AIMessage(content="# 规则\n\n核心规则 [[E1]]。"),
+            ])
+        self.web.assert_called_once()
+        self.assertEqual(task["evidence"]["E1"]["url"], "https://example.org")
+
     def test_missing_detail_is_checked_against_registered_original_and_cited(self):
         with patch.object(TavilyClient, "extract", return_value={"results": [
             {"url": "https://example.org", "raw_content": "统计范围仅包括国内零售。"},

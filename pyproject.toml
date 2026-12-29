@@ -18,6 +18,7 @@ dependencies = [
     "openpyxl==3.1.5",
     "pandas==3.1.2",
     "pydantic==2.14.4",
+    "pypdf==7.3.0",
     "python-dotenv==1.2.4",
     "python-multipart==0.0.34",
     "ragflow-sdk==1.1.0",
@@ -30,7 +31,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pypdf==7.3.0", "python-docx==1.2.0", "ruff==0.17.8"]
+dev = ["python-docx==1.2.0", "ruff==0.17.8"]
 
 [tool.ruff]
 target-version = "py313"

@@ -657,6 +657,7 @@ dependencies = [
     { name = "openpyxl" },
     { name = "pandas" },
     { name = "pydantic" },
+    { name = "pypdf" },
     { name = "python-dotenv" },
     { name = "python-multipart" },
     { name = "ragflow-sdk" },
@@ -670,7 +671,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "pypdf" },
     { name = "python-docx" },
     { name = "ruff" },
 ]
@@ -691,6 +691,7 @@ requires-dist = [
     { name = "openpyxl", specifier = "==3.1.5" },
     { name = "pandas", specifier = "==3.1.2" },
     { name = "pydantic", specifier = "==2.14.4" },
+    { name = "pypdf", specifier = "==7.3.0" },
     { name = "python-dotenv", specifier = "==1.2.4" },
     { name = "python-multipart", specifier = "==0.0.34" },
     { name = "ragflow-sdk", specifier = "==1.1.0" },
@@ -704,7 +705,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "pypdf", specifier = "==7.3.0" },
     { name = "python-docx", specifier = "==1.2.0" },
     { name = "ruff", specifier = "==0.17.8" },
 ]

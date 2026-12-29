@@ -23,6 +23,7 @@ from ..tools.tavily import MAX_WEB_QUERIES, MAX_WEB_READS
 from .context import task_context
 from .context_compact import force_compact, is_context_overflow, maybe_compact
 from .reports import deliver_report
+from .rulebooks import rulebook_context
 from .session_state import session_context
 from .state import TOOL_PROGRESS, ResearchTask, Session
 
@@ -165,6 +166,8 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
     compacted = task.model_config is not None and await maybe_compact(service, task, session, task.model_config)
     previous = [name for name in session.files if name not in task.attachments]
     message = turn_message(task.question, task.attachments, previous)
+    if service.settings.services["web"] and (rulebook := await rulebook_context(task, session.evidence)):
+        message += "\n\n" + rulebook
     if task.edited:
         message = "上一条问题已修改，以本次问题为准。仅复用符合本次要求的已完成操作和证据。\n" + message
     # Keep the research step budget after adding a pair of model middleware nodes per loop.
