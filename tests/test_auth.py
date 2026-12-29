@@ -92,6 +92,35 @@ class AuthTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
 
+    def test_proxy_upstream_preserves_public_origin_and_requires_both_credentials(self):
+        folder = self.enterContext(TemporaryDirectory())
+        origin = "https://research.example.com"
+        upstream = "https://connector.example.ts.net"
+        with patch.dict(os.environ, {
+            "APP_TOKEN": "test-token", "APP_PROXY_TOKEN": "test-proxy-token",
+            "APP_ALLOWED_HOSTS": "research.example.com,localhost", "PUBLIC_BASE_URL": origin,
+            "APP_PROXY_ORIGIN_HOST": "connector.example.ts.net",
+        }):
+            app = create_app(data_dir=Path(folder))
+        client = self.enterContext(TestClient(app, base_url=upstream))
+        workspace = {"X-App-Token": "test-token", "Origin": origin}
+        proxy = {"X-Research-Proxy-Token": "test-proxy-token"}
+
+        self.assertEqual(client.get("/api/health").status_code, 403)
+        self.assertEqual(client.post("/api/session", headers=workspace).status_code, 403)
+        self.assertEqual(client.post("/api/session", headers=proxy | {"Origin": origin}).status_code, 401)
+        self.assertEqual(client.post("/api/session", headers=workspace | proxy | {"Origin": upstream}).status_code, 403)
+        session = client.post("/api/session", headers=workspace | proxy)
+        self.assertEqual(session.json(), {"authenticated": True})
+        self.assertIn("Secure", session.headers["set-cookie"])
+        self.assertEqual(client.get("/api/session", headers=proxy).status_code, 200)
+        socket = "wss://connector.example.ts.net/ws/task"
+        with client.websocket_connect(socket, headers=proxy | {"Origin": origin}):
+            pass
+        with self.assertRaises(WebSocketDisconnect):
+            with client.websocket_connect(socket, headers={"Origin": origin}):
+                self.fail("Accepted a request to the upstream without the proxy token")
+
     def test_progress_socket_validates_browser_origin(self):
         headers = {"X-App-Token": "test-token", "Origin": "https://other.invalid"}
         with self.assertRaises(WebSocketDisconnect) as rejected:

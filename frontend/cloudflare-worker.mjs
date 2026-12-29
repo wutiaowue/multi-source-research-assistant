@@ -6,7 +6,7 @@ export default {
     }
 
     if (env.APP_PROXY_TOKEN) {
-      const origin = new URL(env.RESEARCH_ORIGIN)
+      const origin = new URL(env.RESEARCH_FUNNEL_ORIGIN || env.RESEARCH_ORIGIN)
       origin.pathname = url.pathname
       origin.search = url.search
 

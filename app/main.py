@@ -15,7 +15,7 @@ from .api.files import file_router
 from .api.health import health_router
 from .api.history import HistoryCompression, history_router
 from .api.models import model_router
-from .api.origin import install_origin_policy
+from .api.origin import ProxyOriginHost, install_origin_policy
 from .api.task_uploads import UploadSizeLimit
 from .api.tasks import task_router
 from .config import ROOT, Settings
@@ -67,9 +67,11 @@ def create_app(*, data_dir: Path = ROOT / "workspace-data", agent_factory=build_
         finally:
             service.release_submission()
 
-    install_auth(app, settings.app_token, proxy_token=settings.proxy_token,
-                 proxy_host=urlsplit(settings.public_base_url).hostname)
+    public_base = urlsplit(settings.public_base_url)
+    install_auth(app, settings.app_token, proxy_token=settings.proxy_token, proxy_host=public_base.hostname)
     install_origin_policy(app, settings.allowed_hosts)
+    if settings.proxy_origin_host:
+        app.add_middleware(ProxyOriginHost, upstream_host=settings.proxy_origin_host, public_host=public_base.netloc)
     app.add_api_websocket_route("/ws/voice/transcribe", transcribe_voice)
     app.include_router(health_router(settings, service))
     app.include_router(history_router(service))

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 from dotenv import load_dotenv
 
 from .evidence import web_url
-from .models import BUILTIN_MODEL
+from .models import BUILTIN_MODEL, endpoint_host
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -43,6 +43,7 @@ class Settings:
     public_base_url: str = ""
     default_model: str = BUILTIN_MODEL
     proxy_token: str = ""
+    proxy_origin_host: str = ""
 
     def __post_init__(self):
         if not 1 <= self.mysql_port <= 65535:
@@ -53,6 +54,9 @@ class Settings:
             configured_url(self.ragflow_url, "RAGFLOW_API_URL")
         if self.proxy_token and not self.public_base_url:
             raise ValueError("配置 APP_PROXY_TOKEN 时需要设置 PUBLIC_BASE_URL")
+        if self.proxy_origin_host:
+            if not self.proxy_token or endpoint_host(f"https://{self.proxy_origin_host}") != self.proxy_origin_host:
+                raise ValueError("APP_PROXY_ORIGIN_HOST 需要公网主机名和 APP_PROXY_TOKEN")
         if self.public_base_url:
             url = configured_url(self.public_base_url, "PUBLIC_BASE_URL")
             if url.path not in ("", "/") or url.query or url.fragment:
@@ -93,4 +97,5 @@ class Settings:
             public_base_url=os.getenv("PUBLIC_BASE_URL", "").strip(),
             default_model=os.getenv("MODEL_DEFAULT", BUILTIN_MODEL).strip(),
             proxy_token=os.getenv("APP_PROXY_TOKEN", "").strip(),
+            proxy_origin_host=os.getenv("APP_PROXY_ORIGIN_HOST", "").strip().lower(),
         )
