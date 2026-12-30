@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { HistoryIcon } from './ConversationMenu'
@@ -54,8 +54,6 @@ function TaskProgress({ task, reconnecting }: { task: ResearchTask; reconnecting
 const AssistantMessage = memo(function AssistantMessage({ task, onPreview, reconnecting }: {
   task: ResearchTask; onPreview: Props['onPreview']; reconnecting: boolean
 }) {
-  const [expanded, setExpanded] = useState(false)
-  const fullId = useId()
   const markdown = task.state === 'completed' && typeof task.markdown === 'string' ? task.markdown : ''
   const report = task.mode !== 'answer'
   const summary = report && Array.from(markdown.replace(/\]\(<[^>]+>\)/gu, ']')).length > 800 ? reportSummary(markdown).text : ''
@@ -70,13 +68,6 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview, recon
           <div className="chat-markdown">
             <Markdown remarkPlugins={plugins}>{summary || markdown || '已完成。'}</Markdown>
           </div>
-          {summary && <>
-            <button type="button" className="report-link" aria-expanded={expanded} aria-controls={fullId}
-              onClick={() => setExpanded(!expanded)}>{expanded ? '收起全文' : '展开全文'}</button>{' '}
-            <div id={fullId} className="chat-markdown markdown" hidden={!expanded}>
-              {expanded && <Markdown remarkPlugins={plugins}>{markdown}</Markdown>}
-            </div>
-          </>}
           <MaterialEvidence evidence={task.evidence} />
           {report && task.chat_reply && <p className="chat-reply">{task.chat_reply}</p>}
           <small className="task-usage">
