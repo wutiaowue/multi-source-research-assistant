@@ -328,7 +328,7 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 
 @media print {
   body:has(.report[open] .markdown) { min-width: 0; background: white; }
-  .turn-outline, .scroll-to-latest, .thread-shell[data-jump="visible"]::after, .skip-link, .report-navigation, .connection-banner,
+  .turn-outline, .turn-outline-preview, .scroll-to-latest, .thread-shell[data-jump="visible"]::after, .skip-link, .report-navigation, .connection-banner,
   .workspace-settings > .history, .settings-page button, .settings-nav, body:has(.report[open] .markdown) .masthead,
   .workspace:has(.report[open] .markdown) :is(.chat, .history, .report-header) { display: none; }
   .workspace-settings, .workspace:has(.report[open] .markdown) { display: block; height: auto; }
