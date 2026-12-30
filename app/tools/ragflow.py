@@ -50,7 +50,7 @@ def knowledge_tool(settings: Settings):
         """向 RAGFlow 知识库查询内部制度、定义、口径或历史资料。"""
         question = neutral_query(question)
         if not question:
-            return "请提供待查的文档、主题或指标。"
+            return evidence_gap("请提供待查的文档、主题或指标。")
         try:
             result = await cached_query(("knowledge", question.casefold()), ask_knowledge, question)
             if "error" in result:

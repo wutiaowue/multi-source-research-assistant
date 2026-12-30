@@ -13,20 +13,6 @@ REPORT_FILES = {"report.md", "report.pdf"}
 ReplyStyle = Literal["warm", "concise", "professional", "friendly", "calm"]
 DEFAULT_REPLY_STYLE: ReplyStyle = "warm"
 REPLY_STYLES = frozenset(get_args(ReplyStyle))
-PROGRESS = {
-    "think": "我在梳理证据，接下来核对来源。",
-    "finding": "我已收到专家发现，接下来汇总证据。",
-    "scope": "我在核对数字和口径，很快就开始整理。",
-    "export": "我在整理全文，稍后就能打开研报。",
-}
-TOOL_PROGRESS = {
-    "web-research": "我在查公开资料，稍后核对口径。",
-    "search_web": "我在查公开资料，稍后核对口径。",
-    "read_web_source": "我在查阅原文里与问题相关的段落。",
-    "lookup_monthly_sales": "我在按月取数，稍后核对统计范围。",
-    "search_knowledge": "我在查找知识库原文，稍后比对口径。",
-    "read_uploaded_file": "我在读取附件，稍后整理要点。",
-}
 
 
 @dataclass
@@ -54,6 +40,9 @@ class ResearchTask:
     worker: asyncio.Task | None = None
     markdown: str = ""
     draft: str = ""
+    mode: Literal["answer", "research"] | None = None
+    revision: int = 0
+    notice: str = ""
     chat_reply: str = ""
     reply_style: str = DEFAULT_REPLY_STYLE
     model: str = BUILTIN_MODEL
@@ -70,7 +59,6 @@ class ResearchTask:
     web_queries: int = 0
     web_reads: int = 0
     web_deadline: float = float("inf")
-    web_finding: str = ""
     compacting: bool = False
     waiting_for_usage: bool = False
     history_context_tokens: int = 0
@@ -90,25 +78,30 @@ class ResearchTask:
             self.model_usage_ids.add(message_id)
         self.add_usage(usage)
         if usage["input_tokens"] + usage["output_tokens"] > 0:
-            self.changed.set()
+            self.refresh()
 
     def add_usage(self, usage, *, summary: bool = False):
         for key in ("input_tokens", "output_tokens"):
             self.usage[key] = self.usage.get(key, 0) + usage[key]
         if self.waiting_for_usage and not summary and usage["input_tokens"] + usage["output_tokens"] > 0:
             self.waiting_for_usage = False
+            self.refresh()
+
+    def refresh(self, *, notify: bool = True):
+        self.revision += 1
+        if notify:
             self.changed.set()
 
     def publish(self, kind: str, message: str, **details: str | int):
-        progress = PROGRESS.get(kind)
-        if kind == "queued":
-            progress = "好，我先读你上传的附件。" if self.attachments else "好，我先梳理问题，接下来核对来源。"
-        if kind == "file" and details.get("phase") == "parsing":
-            progress = TOOL_PROGRESS["read_uploaded_file"]
-        if progress:
-            details.setdefault("progress", progress)
-        self.events.append({"kind": kind, "message": message, "at": datetime.now(UTC).isoformat(), **details})
-        self.changed.set()
+        if self.state not in FINAL_STATES or kind == self.state:
+            self.events.append({"kind": kind, "message": message, "at": datetime.now(UTC).isoformat(), **details})
+            self.refresh()
+
+    def start_source(self, tool: str, message: str) -> int:
+        self.mode = "research"
+        step_id = len(self.events)
+        self.publish("tool", message, tool=tool, step_id=step_id)
+        return step_id
 
     def settle(self, state: str, message: str):
         if self.state not in FINAL_STATES:
@@ -119,9 +112,12 @@ class ResearchTask:
     def snapshot(self, *, include_draft: bool = True):
         usage = {} if self.state == "running" and self.waiting_for_usage else self.usage
         return {
-            "id": self.id, "session_id": self.session_id, "state": self.state, "events": self.events,
+            "id": self.id, "session_id": self.session_id, "state": self.state, "events": list(self.events),
+            "revision": self.revision,
+            **({"mode": self.mode} if self.mode else {}),
+            **({"notice": self.notice} if self.notice else {}),
             "markdown": self.markdown if self.state == "completed" else "",
-            "files": sorted(REPORT_FILES) if self.state == "completed" else [],
+            "files": sorted(REPORT_FILES) if self.state == "completed" and self.mode != "answer" else [],
             "evidence": self.evidence, "sent_at": self.sent_at,
             **({"usage": usage} if usage else {}),
             "reply_style": self.reply_style,

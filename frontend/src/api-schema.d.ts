@@ -39,7 +39,7 @@ export interface components {
         /** EvidenceResponse */
         EvidenceResponse: {
             /** Url */
-            url: string;
+            url?: string;
             /** Label */
             label: string;
             /** Excerpt */
@@ -111,6 +111,15 @@ export interface components {
             state: "queued" | "running" | "completed" | "cancelled" | "failed";
             /** Events */
             events: components["schemas"]["TaskEventResponse"][];
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode?: "answer" | "research";
+            /** Revision */
+            revision?: number;
+            /** Notice */
+            notice?: string;
             /** Markdown */
             markdown: string;
             /** Chat Reply */
@@ -142,8 +151,6 @@ export interface components {
             kind: string;
             /** Message */
             message: string;
-            /** Filename */
-            filename?: string;
             /**
              * Phase
              * @enum {string}
@@ -151,14 +158,14 @@ export interface components {
             phase?: "parsing" | "done" | "failed";
             /** Tool */
             tool?: string;
-            /** Args */
-            args?: string;
+            /** Step Id */
+            step_id?: number;
+            /** Sources Count */
+            sources_count?: number;
             /** Duration Ms */
             duration_ms?: number;
             /** At */
             at?: string;
-            /** Progress */
-            progress?: string;
             /** Summary Chars */
             summary_chars?: number;
             /** Summary Tokens */

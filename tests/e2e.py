@@ -30,7 +30,7 @@ def receive_until_draft(ws):
 def complete_streamed_task(client, task):
     with client.websocket_connect(f"/ws/{task['id']}") as ws:
         frame = ws.receive_json()
-        while not any(event["kind"] in {"finding", "think"} for event in frame["events"]):
+        while not any(event["kind"] == "tool_result" for event in frame["events"]):
             assert frame["state"] in {"queued", "running"} and "draft" not in frame
             frame = ws.receive_json()
         assert "draft" not in frame
@@ -44,7 +44,7 @@ def complete_streamed_task(client, task):
             frame = ws.receive_json()
     assert frame["state"] == "completed" and "draft" not in frame
     assert frame["chat_reply"] and frame["chat_reply"] not in frame["markdown"]
-    print("PASS: finding/think then draft then completed. A fresh socket resumes the same draft.")
+    print("PASS: source result then draft then completed. A fresh socket resumes the same draft.")
     return frame
 
 
@@ -79,10 +79,10 @@ def run_api():
         task = complete_streamed_task(client, response.json())
         assert task["state"] == "completed", task
         assert task["reply_style"] == "friendly" and task["chat_reply"].startswith("这份我整理好啦。")
-        calls = [event["message"].removeprefix("正在调用 ") for event in task["events"] if event["kind"] == "tool"]
+        calls = [event["tool"] for event in task["events"] if event["kind"] == "tool"]
         assert calls == [
-            "web-research", "正在检索公开资料", "database-research", "lookup_monthly_sales",
-            "knowledge-research", "search_knowledge", "read_uploaded_file", "read_uploaded_file", "read_uploaded_file",
+            "search_web", "lookup_monthly_sales", "search_knowledge",
+            "read_uploaded_file", "read_uploaded_file", "read_uploaded_file",
         ], calls
         markdown = client.get(f"/api/tasks/{task['id']}/files/report.md")
         pdf = client.get(f"/api/tasks/{task['id']}/files/report.pdf")

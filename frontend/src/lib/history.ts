@@ -1,5 +1,6 @@
 import type { Conversation, History, ResearchTask, Status } from '../types'
 import { demoMode } from './api'
+import { newestTaskSnapshot } from './task-progress'
 
 const HISTORY_KEY = demoMode ? 'research-assistant.demo.conversations.v1' : 'research-assistant.conversations.v1'
 export const active = (task?: ResearchTask) => task?.state === 'running' || task?.state === 'queued'
@@ -19,7 +20,8 @@ export function mergeHistory(current: History, saved: Conversation[], { summary 
       byId.delete(turn.task.id)
       if (summary && cached && !previous?.summary && cached.task.state === turn.task.state) return { ...turn, task: cached.task }
       if (summary) incomplete = true
-      return cached && active(turn.task) && cached.task.events.length > turn.task.events.length ? cached : turn
+      return cached && (active(turn.task) || cached.task.state !== turn.task.state) &&
+        newestTaskSnapshot(cached.task, turn.task) === cached.task ? cached : turn
     })
     const next: Conversation = { ...item, fromServer: true, summary: incomplete, turns: [...turns, ...byId.values()] }
     return [item.id, next]

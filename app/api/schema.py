@@ -6,13 +6,12 @@ from ..services.state import ReplyStyle
 class TaskEventResponse(TypedDict):
     kind: str
     message: str
-    filename: NotRequired[str]
     phase: NotRequired[Literal["parsing", "done", "failed"]]
     tool: NotRequired[str]
-    args: NotRequired[str]
+    step_id: NotRequired[int]
+    sources_count: NotRequired[int]
     duration_ms: NotRequired[int]
     at: NotRequired[str]
-    progress: NotRequired[str]
     summary_chars: NotRequired[int]
     summary_tokens: NotRequired[int]
     tail_turns: NotRequired[int]
@@ -23,7 +22,7 @@ class TaskEventResponse(TypedDict):
 
 
 class EvidenceResponse(TypedDict):
-    url: str
+    url: NotRequired[str]
     label: str
     excerpt: NotRequired[str]
 
@@ -38,6 +37,9 @@ class ResearchTaskResponse(TypedDict):
     session_id: str
     state: Literal["queued", "running", "completed", "cancelled", "failed"]
     events: list[TaskEventResponse]
+    mode: NotRequired[Literal["answer", "research"]]
+    revision: NotRequired[int]
+    notice: NotRequired[str]
     markdown: str
     chat_reply: NotRequired[str]
     reply_style: NotRequired[ReplyStyle]

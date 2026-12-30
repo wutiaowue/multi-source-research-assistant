@@ -42,7 +42,7 @@ def report_excerpt(turn: dict, session: Session) -> str:
     report = re.sub(r"\[证据 (\d+) · [^\n]*?\]\(<[^\n]*?>\)", r"[[E\1]]", report)
     for key, label in session.evidence.materials.items():
         escaped = re.sub(r"([\\|`*_\[\]<>])", r"\\\1", label)
-        report = report.replace(f"（{escaped}）", f"[[{key}]]")
+        report = report.replace(f"（证据 {key} · {escaped}）", f"[[{key}]]").replace(f"（{escaped}）", f"[[{key}]]")
     paragraphs = [re.sub(r"(?m)^#{1,6} .+\n?", "", paragraph).strip() for paragraph in report.split("\n\n")]
     paragraphs = [paragraph for paragraph in paragraphs if paragraph]
     conclusion = paragraphs[0] if paragraphs else ""

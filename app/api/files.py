@@ -24,7 +24,8 @@ def file_router(service: TaskService):
             raise HTTPException(404, "报告文件不存在")
         task = service.snapshot(task_id)
         if task is not None:
-            if task["state"] != "completed" or (session_id is not None and session_id != task["session_id"]):
+            if (task["state"] != "completed" or task.get("mode") == "answer"
+                    or (session_id is not None and session_id != task["session_id"])):
                 raise HTTPException(404, "报告文件不存在")
             session_id = task["session_id"]
         if not IDENTIFIER.fullmatch(task_id) or not IDENTIFIER.fullmatch(session_id or ""):

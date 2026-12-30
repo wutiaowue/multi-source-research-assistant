@@ -18,9 +18,19 @@ def load_turn(raw: str) -> dict:
     if version == 1:
         turn.setdefault("attachments", [])
     task = turn["task"]
+    if "revision" not in task and "events" in task:
+        events = []
+        for event in task["events"]:
+            kind = event.get("kind")
+            if kind in {"think", "finding"} or event.get("tool") == "task":
+                continue
+            if kind == "file":
+                event["message"] = "附件读取"
+            events.append({key: value for key, value in event.items() if key not in {"args", "filename", "progress"}})
+        task["events"] = events
     prefix = f"/api/evidence/{task['session_id']}/"
     for item in (task.get("evidence") or {}).values():
-        url = item["url"]
+        url = item.get("url", "")
         if not web_url(url):
             continue
         parts = urlsplit(url)

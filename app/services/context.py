@@ -9,6 +9,7 @@ from .state import ResearchTask, Session
 attachments: ContextVar[dict[str, Path]] = ContextVar("attachments")
 current_task: ContextVar[ResearchTask] = ContextVar("current_task")
 query_cache: ContextVar[dict[tuple, asyncio.Task]] = ContextVar("query_cache")
+EVIDENCE_GAP_PREFIX = "证据获取未完成："
 
 
 @contextmanager
@@ -45,5 +46,4 @@ async def cached_query(key: tuple, query, *args, deadline: float | None = None, 
 
 
 def evidence_gap(message: str) -> str:
-    current_task.get().publish("tool_result", message)
-    return message
+    return EVIDENCE_GAP_PREFIX + message

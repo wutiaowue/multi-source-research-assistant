@@ -60,11 +60,27 @@ export function reportSummary(markdown: string) {
   if (conclusion >= 0 && !bullets.length && selected.length < 3) {
     selected.push(...lines.slice(0, conclusion).filter((line) => line && isContent(line) && !point.test(line)).slice(-(3 - selected.length)).reverse())
   }
-  const text = selected.filter(Boolean).join('\n\n').replace(/\[([^\]\n]+)\]\((?:<[^>\n]+>|[^)\n]+)\)/gu, '$1')
-  const points = Array.from(text)
+  const bodyText = selected.filter(Boolean).join('\n\n')
+  const links = /\[([^\]\n]+)\]\((?:<[^>\n]+>|[^)\n]+)\)/gu
+  let text = ''
+  let remaining = 620
+  let start = 0
+  function append(plain: string) {
+    const characters = Array.from(plain)
+    text += characters.slice(0, characters.length > remaining ? Math.max(0, remaining - 1) : remaining).join('')
+    remaining -= characters.length
+  }
+  for (const link of bodyText.matchAll(links)) {
+    append(bodyText.slice(start, link.index))
+    remaining -= Array.from(link[1] ?? '').length
+    if (remaining < 0) break
+    text += link[0]
+    start = link.index + link[0].length
+  }
+  if (remaining >= 0) append(bodyText.slice(start))
   return {
-    text: points.length > 620 ? `${points.slice(0, 619).join('')}…` : text,
-    truncated: points.length > 620 || bullets.length > 3 || paragraphs.length > selected.length ||
+    text: remaining < 0 ? `${text.trimEnd()}…` : text,
+    truncated: remaining < 0 || bullets.length > 3 || paragraphs.length > selected.length ||
       (conclusion >= 0 && lines.some((line, index) => (index < conclusion || (end >= 0 && index >= end)) && line && isContent(line))),
   }
 }

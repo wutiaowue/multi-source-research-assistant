@@ -175,12 +175,10 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .task-usage { display: block; color: var(--muted); font-size: 11px; }
 .report-link { color: var(--accent); padding: 4px 0; font-size: 13px; font-weight: 650; }
 .report-link:hover, .downloads a:hover, .downloads button:hover { text-decoration: underline; text-underline-offset: 3px; }
-.progress-box { margin: 7px 0 9px; padding: 10px 13px; border-left: 2px solid var(--focus-line); background: var(--tint); }
-.progress-label { display: flex; align-items: center; gap: 8px; color: var(--accent); font-size: 13px; font-weight: 670; }
-.progress-box p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
-.steps { margin-top: 5px; color: var(--muted); font-size: 12px; }
-.steps summary { cursor: pointer; width: fit-content; }
-.steps summary span { margin-left: 4px; }
+.steps, .material-evidence { margin: 6px 0; color: var(--muted); font-size: 12px; }
+.steps summary, .material-evidence summary { cursor: pointer; width: fit-content; }
+.steps .busy-dot { margin-right: 6px; }
+.steps summary time, .steps > span time { margin-left: 6px; }
 .steps > summary { list-style: none; }
 .steps > summary::-webkit-details-marker { display: none; }
 .steps > summary::after { content: ' ▾'; }
@@ -189,8 +187,8 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .steps li { display: grid; grid-template-columns: 1em minmax(0, 1fr) auto; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; overflow-wrap: anywhere; }
 .steps li > span { text-align: center; color: var(--accent); }
 .steps time { font-variant-numeric: tabular-nums; }
-.step-args { margin-top: 3px; }
-.step-args summary { color: var(--accent); }
+.material-evidence dt { font-weight: 650; }
+.material-evidence dd { margin: 0 0 5px; overflow-wrap: anywhere; }
 .composer-area { width: 100%; max-width: 880px; margin-inline: auto; padding: 12px clamp(16px, 3.2vw, 54px) 22px; }
 .composer-templates {
   display: inline-flex; align-items: center; gap: 8px; min-height: 36px;

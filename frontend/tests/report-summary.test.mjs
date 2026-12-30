@@ -48,3 +48,11 @@ test('omits metadata and keeps the first conclusion point when there is no lead 
   assert.equal(text, '1. 第一条结论。\n\n2. 第二条结论。\n\n3. 第三条结论。')
   assert.equal(truncated, true)
 })
+
+test('keeps complete citations in the summary within the visible character budget', () => {
+  const citation = '[证据 1 · 原网页](<https://example.org/report>)'
+  const { text } = reportSummary(`# 核对\n\n## 核心结论\n\n销量为 42 辆 ${citation}。${'补充。'.repeat(201)} ${citation}`)
+  assert.ok(text.startsWith(`销量为 42 辆 ${citation}。`))
+  assert.equal(text.match(/https:\/\/example\.org/gu)?.length, 1)
+  assert.ok(text.endsWith('…'))
+})

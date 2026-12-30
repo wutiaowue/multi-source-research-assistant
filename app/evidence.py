@@ -51,13 +51,17 @@ class Evidence:
             self.excerpts[key] = [excerpt]
         return f"[[{key}]]"
 
-    def resolve(self, markdown: str) -> tuple[str, dict[str, dict[str, str]]]:
+    def resolve(self, markdown: str, *, include_materials: bool = False) -> tuple[str, dict[str, dict[str, str]]]:
         index: dict[str, dict[str, str]] = {}
 
         def replace(match: re.Match) -> str:
             key = match[1]
             if key in self.materials:
-                label = re.sub(r"([\\|`*_\[\]<>])", r"\\\1", self.materials[key])
+                material = self.materials[key]
+                label = re.sub(r"([\\|`*_\[\]<>])", r"\\\1", material)
+                if include_materials:
+                    index[key] = {"label": material, "excerpt": self.excerpts[key][0][:400]}
+                    return f"（证据 {key} · {label}）"
                 return f"（{label}）"
             if key not in self.entries:
                 return "（证据未核实）"

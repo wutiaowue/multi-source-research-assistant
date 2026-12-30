@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 from io import BytesIO
+from time import monotonic
 
 import httpx
 from pypdf import PdfReader
@@ -43,7 +44,8 @@ async def fetch_heyball_pages() -> dict[int, str]:
 async def rulebook_context(task: ResearchTask, evidence: Evidence) -> str:
     if not HEYBALL_OVERVIEW.fullmatch(task.question.strip()):
         return ""
-    task.publish("running", "正在读取世界台球协会（WPA）的中式八球官方规则")
+    step_id = task.start_source("read_web_source", "正在读取世界台球协会（WPA）的中式八球官方规则")
+    started = monotonic()
     try:
         pages = await fetch_heyball_pages()
         first = pages.get(1, "")
@@ -52,7 +54,8 @@ async def rulebook_context(task: ResearchTask, evidence: Evidence) -> str:
             raise ValueError("Published title or effective date was not found")
     except (httpx.HTTPError, TimeoutError, PdfReadError, ValueError) as exc:
         logger.warning("Could not read the WPA rulebook (%s)", type(exc).__name__)
-        task.publish("running", "官方 PDF 直读未成功，改用网页查证")
+        task.publish("tool_result", "未能直接读取官方 PDF", tool="read_web_source", step_id=step_id, phase="failed",
+                     duration_ms=round((monotonic() - started) * 1000))
         return "本轮未指定协会。可用 Heyball 定位 wpapool.com 的 Rules of Heyball，或改查其他适用的官方原文。"
 
     edition = f"世界台球协会（WPA）《Rules of Heyball》，{version[1]} 生效版"
@@ -63,7 +66,8 @@ async def rulebook_context(task: ResearchTask, evidence: Evidence) -> str:
         url = HEYBALL_RULEBOOK if number == 1 else f"{HEYBALL_RULEBOOK}#page={number}"
         citation = evidence.add(url, f"WPA 官方原文 · 第 {number} 页", page, primary=True)
         sections.append(f"第 {number} 页 {citation}\n{page}")
-    task.publish("finding", f"已读取{edition}")
+    task.publish("tool_result", f"已读取{edition}", tool="read_web_source", step_id=step_id, phase="done",
+                 duration_ms=round((monotonic() - started) * 1000), sources_count=1)
     return (
         f"本轮已从发布机构官网读取适用的规则原文，选用 {edition}。"
         "请用中文归纳这一版的开球、球组、犯规和胜负，注明版本和适用范围，逐项使用原样页码证据编号。"

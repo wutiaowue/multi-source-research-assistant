@@ -18,7 +18,7 @@ export function exportConversation(item: Conversation, format: 'md' | 'pdf') {
     literal(question).split('\n').map((line) => '> ' + line).join('\n'),
     timeRange && '时间范围：' + literal(timeRange),
     attachments.length && '附件：' + literal(attachments.join('、')),
-    task.markdown || task.events.at(-1)?.message,
+    task.markdown || task.notice || task.events.at(-1)?.message,
   ].filter(Boolean).join('\n\n'))
   const content = '# ' + literal(title) + '\n\n' + sections.join('\n\n---\n\n')
   if (format === 'md') {

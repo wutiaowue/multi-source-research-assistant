@@ -1,6 +1,8 @@
 import asyncio
+import json
 import os
 from dataclasses import replace
+from io import BytesIO
 from itertools import pairwise
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,6 +12,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import FakeMessagesListChatModel
 from langchain_core.messages import AIMessage, ToolMessage
+from openpyxl import Workbook
 from tavily import TavilyClient
 
 from app.agent.llm import create_llm
@@ -37,7 +40,8 @@ class DelegationTests(TestCase):
         self.results = []
         self.delegations = []
 
-    def run_task(self, question, responses, *, files=None, frames=None, expected_state="completed", **legacy):
+    def run_task(self, question, responses, *, files=None, frames=None, expected_state="completed",
+                 follow_up=None, **legacy):
         results = self.results
         delegations = self.delegations
 
@@ -74,7 +78,71 @@ class DelegationTests(TestCase):
                         if frames is not None:
                             frames.append(task)
                 self.assertEqual(task["state"], expected_state, task)
+                if follow_up:
+                    self.assertEqual(client.get(f"/api/tasks/{task['id']}/files/report.md").text, task["markdown"])
+                    response = client.post("/api/tasks", data={"question": follow_up, "session_id": task["session_id"]})
+                    self.assertEqual(response.status_code, 202, response.text)
+                    answer = response.json()
+                    with client.websocket_connect(f"/ws/{answer['id']}") as ws:
+                        while answer["state"] in {"queued", "running"}:
+                            answer = ws.receive_json()
+                    history = client.get(f"/api/history/{task['session_id']}").json()["turns"]
+                    self.assertEqual([turn["task"] for turn in history], [task, answer])
+                    self.assertEqual(client.get(f"/api/tasks/{answer['id']}/files/report.md").status_code, 404)
+                    return task, answer
                 return task
+
+    def test_simple_answer_streams_without_research_or_report(self):
+        frames = []
+        answer = ("毛利率是毛利占营业收入的比例。用收入减去对应的营业成本，再用差额除以收入。"
+                  "例如某件商品卖 100 元，成本是 60 元，毛利为 40 元，毛利率就是 40%。"
+                  "这 40 元还要覆盖销售和管理等费用。")
+        with patch.dict(os.environ, {"STREAM_DRAFT": "0"}):
+            task = self.run_task("毛利率是什么意思", [
+                AIMessage(content="【直接回答】\n" + answer),
+            ], frames=frames)
+        self.assertEqual(task["mode"], "answer")
+        self.assertEqual(task["markdown"], answer)
+        self.assertTrue(any(frame.get("draft") for frame in frames))
+        self.assertTrue(all("【直接回答】" not in frame.get("draft", "") for frame in frames))
+        self.assertEqual(task["files"], [])
+        self.assertEqual(self.results, [])
+        self.assertFalse(any(event["kind"] in {"tool", "scope", "export"} for event in task["events"]))
+
+    def test_attachment_database_report_then_direct_follow_up(self):
+        workbook = Workbook()
+        workbook.active.append(["月份", "口径", "销量（辆）"])
+        workbook.active.append(["2026-10", "国内零售", 120])
+        upload = BytesIO()
+        workbook.save(upload)
+        rows = [dict(group="国内零售销量", period="2026-10", basis="国内零售", definition="", unit="辆",
+                     value=value, evidence=source) for value, source in [("120", "E2"), ("100", "M1")]]
+        cursor = self.database.return_value.get_connection.return_value.__enter__.return_value
+        cursor.cursor.return_value.__enter__.return_value.fetchall.return_value = [
+            {"period": "2026-10", "segment": "样例", "units": 100, "scope": "国内零售"},
+        ]
+        task, answer = self.run_task("将附件里的 10 月销量和业务库核对", [
+            call("read_uploaded_file", "attachment-id", filename="敏感销量.xlsx"),
+            call("task", "delegate", description="内部查询", subagent_type="database-research"),
+            call("lookup_monthly_sales", "db-id", start_month="2026-10", end_month="2026-10"),
+            AIMessage(content="业务库 100 辆 [[M1]]"),
+            AIMessage(content="# 销量核对\n\n10 月相差 20 辆，附件 120 辆 [[E2]]，业务库 100 辆 [[M1]]。"
+                      f"\n\n```scope-check\n{json.dumps(rows, ensure_ascii=False)}\n```"),
+            AIMessage(content="【直接回答】\n差异出在 10 月，附件比业务库多 20 辆 [[E2]] [[M1]]。"),
+        ], files={"files": ("敏感销量.xlsx", upload.getvalue())},
+            follow_up="刚才的差异主要出在哪个月")
+        starts = [event for event in task["events"] if event["kind"] == "tool"]
+        finishes = [event for event in task["events"] if event["kind"] == "tool_result"]
+        self.assertEqual([event["tool"] for event in starts], ["read_uploaded_file", "lookup_monthly_sales"])
+        self.assertEqual([event["step_id"] for event in starts], [event["step_id"] for event in finishes])
+        self.assertNotIn("敏感销量", str(task["events"]))
+        self.assertIn("相差 20 辆", task["markdown"])
+        self.assertIn("来源片段有对应信息", task["markdown"])
+        self.assertEqual(set(task["evidence"]), {"E2", "M1"})
+        self.assertEqual(answer["mode"], "answer")
+        self.assertEqual(set(answer["evidence"]), {"E2", "M1"})
+        self.assertEqual(answer["files"], [])
+        self.assertFalse(any(event["kind"] == "tool" for event in answer["events"]))
 
     def test_critical_public_evidence_gap_is_researched_before_export(self):
         task = self.run_task("查官方月报的统计范围", [
@@ -101,7 +169,8 @@ class DelegationTests(TestCase):
         ], expected_state="failed")
         self.assertEqual(task["files"], [])
         self.assertEqual(task["markdown"], "")
-        self.assertIn("缺少官方统计范围", task["events"][-1]["message"])
+        self.assertIn("缺少官方统计范围", task["notice"])
+        self.assertEqual(task["events"][-1]["message"], "关键证据未核实")
 
     def test_unspecified_heyball_rules_use_a_citable_official_edition(self):
         pages = {1: "Rules of Heyball\nEffective 2025-08-16", 8: "The table is open after the break."}
@@ -194,14 +263,12 @@ class DelegationTests(TestCase):
         self.assertIn("公开样例", self.results[0][1])
         self.assertEqual(task["evidence"]["E1"]["url"], "https://example.org")
         starts = [event for event in task["events"] if event["kind"] == "tool"]
-        self.assertEqual([event["tool"] for event in starts], ["task", "search_web"])
-        self.assertEqual(starts[1]["args"], "查询：2026 年 10 月月报")
+        self.assertEqual([event["tool"] for event in starts], ["search_web"])
         finishes = [event for event in task["events"] if event["kind"] == "tool_result" and "tool" in event]
-        self.assertEqual([event["tool"] for event in finishes], ["search_web", "task"])
-        self.assertTrue(all(event["duration_ms"] >= 0 for event in finishes))
-        self.assertTrue(any(event["kind"] == "finding" and "公开样例" in event["message"] for event in task["events"]))
-        self.assertIn("我在查公开资料，稍后核对口径。", [event.get("progress") for event in task["events"]])
-        self.assertIn("我找到 1 条可引用来源。接下来核对口径。", [event.get("progress") for event in task["events"]])
+        self.assertEqual([event["tool"] for event in finishes], ["search_web"])
+        self.assertEqual(starts[0]["step_id"], finishes[0]["step_id"])
+        self.assertEqual(finishes[0]["sources_count"], 1)
+        self.assertGreaterEqual(finishes[0]["duration_ms"], 0)
         self.assertTrue(task["chat_reply"].startswith("我把研报整理好了。"))
         self.assertIn("摘要和全文都可以查看。", task["chat_reply"])
         self.assertNotIn(task["chat_reply"], task["markdown"])
@@ -209,24 +276,20 @@ class DelegationTests(TestCase):
         self.database.assert_not_called()
         self.knowledge.assert_not_called()
 
-    def test_tool_progress_redacts_args_and_marks_reasoning(self):
+    def test_tool_progress_excludes_arguments_reasoning_and_raw_findings(self):
         query = r"销量 fixture C:\private\config.txt https://example.org/path?token=leak api_key=another " + "数" * 250
         model_call = call("search_web", "web", query=query)
         model_call.additional_kwargs["reasoning_content"] = "原始推理内容不应下发"
         task = self.run_task("查公开月报", [
             call("task", "delegate", description="查月报", subagent_type="web-research"),
             model_call,
-            AIMessage(content="找到公开样例 [[E1]]"),
+            AIMessage(content="未经脱敏的专家结果 [[E1]]"),
             AIMessage(content="# 月报\n\n公开样例 [[E1]]"),
         ])
-        event = next(event for event in task["events"] if event.get("tool") == "search_web" and "args" in event)
-        self.assertLessEqual(len(event["args"]), 200)
-        self.assertIn("https://example.org", event["args"])
-        self.assertIn("[密钥]", event["args"])
-        self.assertIn("[路径]", event["args"])
-        for secret in ("fixture", "private", "leak", "another", "原始推理内容不应下发"):
+        self.assertTrue(all("args" not in event for event in task["events"]))
+        for secret in ("fixture", "private", "leak", "another", "原始推理内容不应下发", "未经脱敏的专家结果"):
             self.assertNotIn(secret, str(task["events"]))
-        self.assertTrue(any(event["kind"] == "think" for event in task["events"]))
+        self.assertFalse(any(event["kind"] in {"think", "finding"} for event in task["events"]))
 
     def test_reasoning_round_trips_to_deepseek_with_tool_results(self):
         model = create_llm(replace(self.settings, deepseek_key="fixture"))
@@ -242,7 +305,7 @@ class DelegationTests(TestCase):
             call("read_uploaded_file", "read", filename="纪要.txt"),
             AIMessage(content="# 纪要\n\n会议定于周三 [[M1]]"),
         ], files={"files": ("纪要.txt", "会议定于周三".encode())})
-        self.assertEqual(task["events"][0]["progress"], "好，我先读你上传的附件。")
+        self.assertEqual(task["events"][0]["kind"], "queued")
         self.assertEqual([name for name, _ in self.results], ["read_uploaded_file"])
         self.assertIn("会议定于周三", self.results[0][1])
         self.web.assert_not_called()
@@ -322,7 +385,7 @@ class DelegationTests(TestCase):
             AIMessage(content="# 口径\n\n缺少知识库证据。"),
         ])
         self.assertEqual([name for name, _ in self.results], ["search_knowledge", "task"])
-        self.assertTrue(any("未找到可用的 RAGFlow" in e["message"] for e in task["events"]))
+        self.assertTrue(any(e.get("tool") == "search_knowledge" and e.get("phase") == "failed" for e in task["events"]))
         self.knowledge.assert_called_once()
         self.database.assert_not_called()
         self.web.assert_not_called()

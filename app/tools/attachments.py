@@ -7,7 +7,7 @@ from ..config import Settings
 from ..documents.attachments import pdf_page_evidence, read_attachment, read_workbook, write_attachment_cache
 from ..documents.mineru_cloud import MinerUCloudError
 from ..evidence import current_evidence
-from ..services.context import attachments, current_task, evidence_gap
+from ..services.context import attachments, evidence_gap
 
 logger = logging.getLogger(__name__)
 MAX_ATTACHMENT_TEXT_CHARS = 24000
@@ -21,9 +21,7 @@ def attachment_tool(settings: Settings):
         """按附件清单中的准确文件名，读取本次任务或当前会话的附件。"""
         path = attachments.get().get(filename)
         if path is None:
-            return "找不到该附件，请使用任务所列的文件名。"
-        task = current_task.get()
-        task.publish("file", f"正在读取附件 {filename}", filename=filename, phase="parsing")
+            return evidence_gap("找不到该附件，请使用任务所列的文件名。")
         try:
             structured = path.with_name(f"{path.name}.structure.json")
             cached = path.with_name(f"{path.name}.text.md")
@@ -44,13 +42,10 @@ def attachment_tool(settings: Settings):
                 marker = current_evidence.get().add_material(f"附件 {filename}", text[:23000])
                 text = f"附件来源编号 {marker}\n{text}"
         except MinerUCloudError as exc:
-            task.publish("file", f"附件读取失败：{filename}", filename=filename, phase="failed")
             return evidence_gap(str(exc))
         except Exception:
             logger.warning("Attachment parsing failed for format %s", path.suffix)
-            task.publish("file", f"附件读取失败：{filename}", filename=filename, phase="failed")
             return evidence_gap("附件读取失败，请检查文件格式和内容。")
-        task.publish("file", f"已读取附件 {filename}", filename=filename, phase="done")
         suffix = "\n[内容超出读取上限]" if len(text) > MAX_ATTACHMENT_TEXT_CHARS else ""
         return text[:MAX_ATTACHMENT_TEXT_CHARS] + suffix
 

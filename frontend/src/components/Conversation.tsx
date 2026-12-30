@@ -3,17 +3,16 @@ import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { HistoryIcon } from './ConversationMenu'
 import { EmptyState } from './EmptyState'
+import { MaterialEvidence } from './MaterialEvidence'
 import { RobotAvatar } from './RobotAvatar'
 import { UserMessage } from './UserMessage'
 import { active, statusText } from '../lib/history'
 import { remarkReportFields, reportSummary } from '../lib/report-format'
 import { shouldShowScrollToLatest } from '../lib/scroll-to-latest'
-import type { ResearchTask, TaskEvent, Turn } from '../types'
+import { taskTimeline } from '../lib/task-progress'
+import type { ResearchTask, Turn } from '../types'
 
-const stepIcons: Partial<Record<string, string>> = {
-  think: '◈', tool: '›', tool_result: '✓', finding: '✦', file: '▤', scope: '◎', export: '↓',
-  completed: '✓', failed: '!', cancelled: '×', compact: '⇣',
-}
+const stepIcons = { running: '›', done: '✓', failed: '!', stopped: '×' }
 
 function elapsedLabel(duration: number) {
   if (duration < 1000) return `${duration}ms`
@@ -21,71 +20,72 @@ function elapsedLabel(duration: number) {
   return `${seconds >= 60 ? `${Math.floor(seconds / 60)}m` : ''}${seconds % 60}s`
 }
 
-const Steps = memo(function Steps({ events, sentAt, state }: {
-  events: TaskEvent[]; sentAt?: string; state: ResearchTask['state']
-}) {
-  const elapsed = Date.parse(events.at(-1)?.at ?? '') - Date.parse(sentAt ?? '')
-  const duration = elapsed > 0 ? elapsed : events.reduce((total, event) => total + (event.duration_ms ?? 0), 0)
-  const label = state === 'completed' ? '已完成' : state === 'queued' || state === 'running' ? '执行进度' : '执行记录'
-  return <details className="steps">
-    <summary>{label}{duration > 0 && <span>{elapsedLabel(duration)}</span>}</summary>
-    <ol>{events.map((event, index) => <li key={index}>
-      <span aria-hidden>{stepIcons[event.kind] ?? '·'}</span>
-      <div>
-        <div>{event.kind === 'finding' && <strong>专家发现 · </strong>}{event.message}</div>
-        {event.args && <details className="step-args">
-          <summary>调用参数</summary>
-          <div>{event.args}</div>
-        </details>}
-      </div>
-      {event.duration_ms !== undefined && <time>{elapsedLabel(event.duration_ms)}</time>}
+function TaskProgress({ task, reconnecting }: { task: ResearchTask; reconnecting: boolean }) {
+  const running = active(task)
+  const steps = taskTimeline(task.events, task.state)
+  if (task.state === 'completed' && task.mode === 'answer' && !steps.some((step) => step.key !== 'queued')) return null
+  const elapsed = Date.parse(task.events.at(-1)?.at ?? '') - Date.parse(task.sent_at ?? task.events[0]?.at ?? '')
+  const latest = steps.filter((step) => step.state === 'running').at(-1)
+    ?? steps.filter((step) => step.key !== 'queued').at(-1)
+  const label = reconnecting && running ? '进度连接中断，正在恢复'
+    : !running ? statusText[task.state]
+      : task.state === 'queued' ? '等待执行'
+        : task.mode === 'answer' ? '正在回答'
+          : latest?.label ?? '正在处理问题'
+  const status = <span role="status">{running && <span className="busy-dot" aria-hidden />}{label}
+    {!running && elapsed >= 0 && <time>{elapsedLabel(elapsed)}</time>}
+  </span>
+  if ((running && !steps.some((step) => step.key !== 'queued')) || !steps.length) {
+    return <div className="steps">{status}</div>
+  }
+  return <details className="steps" key={running ? 'active' : 'settled'}>
+    <summary>{status}</summary>
+    <ol aria-label="执行步骤">{steps.map((step) => <li key={step.key}>
+      <span aria-hidden>{stepIcons[step.state]}</span>
+      <div>{step.label}{step.sources !== undefined && ` · ${step.sources} 条来源`}</div>
+      {step.duration !== undefined && <time>{elapsedLabel(step.duration)}</time>}
     </li>)}</ol>
   </details>
-}, (before, after) => {
-  const last = after.events.at(-1)
-  return before.state === after.state && before.sentAt === after.sentAt && (before.events === after.events ||
-    (last?.at !== undefined && before.events.length === after.events.length && before.events.at(-1)?.at === last.at))
-})
+}
 
-const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { task: ResearchTask; onPreview: (task: ResearchTask) => void }) {
+const AssistantMessage = memo(function AssistantMessage({ task, onPreview, reconnecting }: {
+  task: ResearchTask; onPreview: (task: ResearchTask) => void; reconnecting: boolean
+}) {
   const [expanded, setExpanded] = useState(false)
   const fullId = useId()
   const markdown = task.state === 'completed' && typeof task.markdown === 'string' ? task.markdown : ''
-  const summary = markdown ? reportSummary(markdown).text : ''
+  const report = task.mode !== 'answer'
+  const summary = report && Array.from(markdown.replace(/\]\(<[^>]+>\)/gu, ']')).length > 800 ? reportSummary(markdown).text : ''
+  const plugins = !report || task.markdown_normalized ? [remarkGfm] : [remarkGfm, remarkReportFields]
   return (
     <div className="message assistant-message">
       <RobotAvatar className="assistant-mark" />
       <div className="assistant-copy">
         <span className="message-name">多源研报助手</span>
-        {active(task) ? <div className="progress-box" role="status">
-          <div className="progress-label"><span className="busy-dot" aria-hidden />{statusText[task.state]}</div>
-          <p>{task.events.at(-1)?.progress || task.events.at(-1)?.message || '正在等待任务开始'}</p>
-        </div> : task.state === 'completed' ? <>
-          {task.chat_reply && <p className="chat-reply">{task.chat_reply}</p>}
+        <TaskProgress task={task} reconnecting={reconnecting} />
+        {task.state === 'completed' && <>
           <div className="chat-markdown">
-            <Markdown>{summary || '研报已生成。'}</Markdown>
+            <Markdown remarkPlugins={plugins}>{summary || markdown || '已完成。'}</Markdown>
           </div>
-          {markdown && <>
+          {summary && <>
             <button type="button" className="report-link" aria-expanded={expanded} aria-controls={fullId}
               onClick={() => setExpanded(!expanded)}>{expanded ? '收起全文' : '展开全文'}</button>{' '}
             <div id={fullId} className="chat-markdown markdown" hidden={!expanded}>
-              {expanded && <Markdown remarkPlugins={task.markdown_normalized ? [remarkGfm] : [remarkGfm, remarkReportFields]}>
-                {markdown}
-              </Markdown>}
+              {expanded && <Markdown remarkPlugins={plugins}>{markdown}</Markdown>}
             </div>
           </>}
+          <MaterialEvidence evidence={task.evidence} />
+          {report && task.chat_reply && <p className="chat-reply">{task.chat_reply}</p>}
           <small className="task-usage">
             {task.model || '默认模型'}{task.usage && <> · Token · 输入 {task.usage.input_tokens.toLocaleString('zh-CN')}，输出 {task.usage.output_tokens.toLocaleString('zh-CN')}</>}
           </small>
-          <button type="button" className="report-link" onClick={() => onPreview(task)}>查看研报 <span aria-hidden>↗</span></button>
-        </> : <p className="notice" role={task.state === 'failed' ? undefined : 'status'}>
-          {task.events.at(-1)?.message || statusText[task.state]}
-        </p>}
-        {task.state === 'running' && task.draft && <section className="chat-draft" aria-label="研报草稿">
+          {report && markdown && <button type="button" className="report-link" onClick={() => onPreview(task)}>查看研报 <span aria-hidden>↗</span></button>}
+        </>}
+        {task.state === 'failed' && <p className="notice">{task.notice || task.events.at(-1)?.message || '任务执行失败'}</p>}
+        {task.state === 'running' && task.draft && (report ? <section className="chat-draft" aria-label="研报草稿">
           <small>草稿 · 口径核对中</small>
           <div>{task.draft}</div>
-        </section>}
-        {task.events.length > 1 && <Steps events={task.events} sentAt={task.sent_at} state={task.state} />}
+        </section> : <div className="chat-markdown"><Markdown remarkPlugins={[remarkGfm]}>{task.draft}</Markdown></div>)}
       </div>
     </div>
   )
@@ -94,12 +94,13 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview }: { t
 type Props = {
   turns: Turn[]
   pending: boolean
+  reconnecting: ReadonlySet<string>
   onPreview: (task: ResearchTask) => void
   onEdit: (turn: Turn, question: string) => Promise<boolean>
   onRecall: (turn: Turn) => void
 }
 
-export function Conversation({ turns, pending, onPreview, onEdit, onRecall }: Props) {
+export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, onRecall }: Props) {
   const [editing, setEditing] = useState<string>()
   const [showJump, setShowJump] = useState(false)
   const thread = useRef<HTMLDivElement>(null)
@@ -188,7 +189,7 @@ export function Conversation({ turns, pending, onPreview, onEdit, onRecall }: Pr
             <UserMessage turn={turn} pending={pending} editing={editing === turn.task.id}
               blocked={active(task) && task?.id !== turn.task.id}
               onToggle={(open) => setEditing(open ? turn.task.id : undefined)} onEdit={onEdit} onRecall={onRecall} />
-            <AssistantMessage task={turn.task} onPreview={onPreview} />
+            <AssistantMessage task={turn.task} onPreview={onPreview} reconnecting={reconnecting.has(turn.task.id)} />
           </article>)}
         </div>}
       </div>

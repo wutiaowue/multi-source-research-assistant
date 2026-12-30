@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { cancelTask, demoMode, request, RequestError, submitTask } from '../lib/api'
 import { active, loadHistory, mergeHistory } from '../lib/history'
 import type { ReplyStyle } from '../lib/reply-styles'
+import { newestTaskSnapshot } from '../lib/task-progress'
 import type { Conversation, ConversationSettings, DraftFile, HistoryResponse, HistoryStatus, ResearchTask, Turn } from '../types'
 
 import { useHistoryPersistence } from './useHistoryPersistence'
@@ -26,7 +27,11 @@ export function useTasks(replyStyle: ReplyStyle, model?: string) {
       ...current,
       conversations: current.conversations.map((item) => item.id !== next.session_id ? item : {
         ...item,
-        turns: item.turns.map((turn) => turn.task.id !== next.id || !active(turn.task) ? turn : { ...turn, task: next }),
+        turns: item.turns.map((turn) => {
+          if (turn.task.id !== next.id) return turn
+          const task = newestTaskSnapshot(turn.task, next)
+          return task === turn.task ? turn : { ...turn, task }
+        }),
       }),
     }))
   }).current

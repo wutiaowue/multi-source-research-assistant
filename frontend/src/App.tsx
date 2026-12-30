@@ -56,6 +56,7 @@ export function App() {
   const [draftKey, setDraftKey] = useState(0)
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
+  const [reconnecting, setReconnecting] = useState<ReadonlySet<string>>(() => new Set())
   const [dailyOpen, setDailyOpen] = useState(false)
   const [route, setRoute] = useState<AppRoute>(() => parseRoute(location.hash))
   const settingsOpen = route.view === 'settings'
@@ -69,7 +70,8 @@ export function App() {
   const settingsOrigin = useRef<HTMLElement | null | undefined>(undefined)
   const composer = useRef<ComposerHandle>(null)
   const currentConversation = history.conversations.find((item) => item.id === history.selected)
-  const latest = pendingConversation ? undefined : [...turns].reverse().find((turn) => turn.task.state === 'completed')?.task
+  const latest = pendingConversation ? undefined
+    : turns.filter((turn) => turn.task.state === 'completed' && turn.task.mode !== 'answer').at(-1)?.task
   const report = selection && selection.latest === latest?.id
     ? turns.find((turn) => turn.task.id === selection.id)?.task ?? latest
     : latest
@@ -129,12 +131,22 @@ export function App() {
 
   const reportTaskUpdate = useCallback((next: ResearchTask) => {
     updateTask(next)
-    if (next.state === 'completed' || next.state === 'failed') {
+    if ((next.state === 'completed' && next.mode !== 'answer') || next.state === 'failed') {
       const urgent = next.state === 'failed'
       const message = urgent ? next.events.at(-1)?.message || '研报任务失败' : '研报已生成'
       notify({ key: `task:${next.id}:${next.state}`, message, urgent, sessionId: next.session_id })
     }
   }, [notify, updateTask])
+
+  const reportReconnect = useCallback((id: string, disconnected: boolean) => {
+    setReconnecting((current) => {
+      if (current.has(id) === disconnected) return current
+      const next = new Set(current)
+      if (disconnected) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
 
   const reportDailyFailure = useCallback((message: string) => {
     notify({ key: 'daily:fetch-failed', message, urgent: true })
@@ -209,7 +221,8 @@ export function App() {
         event.preventDefault()
         document.getElementById('settings-title')?.focus()
       } : undefined}>{settingsOpen ? '跳到工作台设置' : '跳到输入框'}</a>
-      {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task} onUpdate={reportTaskUpdate} />)}
+      {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task}
+        onUpdate={reportTaskUpdate} onReconnect={reportReconnect} />)}
       <WorkbenchHeader status={status} themeButton={themeButton}
         onCommands={() => setWorkbenchPanel('commands')} />
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
@@ -241,7 +254,7 @@ export function App() {
         </ErrorBoundary>
         <section ref={chatPanel} className="chat" aria-label="研究对话" tabIndex={-1}>
           {pendingConversation ? <p className="notice" role="status">{detailError || '正在读取会话…'}</p>
-            : <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling}
+            : <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling} reconnecting={reconnecting}
               onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />}
           <Composer key={draftKey} ref={composer} draft={draft} autoFocus={draftKey > 0} task={task}
             availability={model && status === 'online' ? { deepseek: model.has_key } : availability}

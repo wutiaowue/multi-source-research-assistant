@@ -5,6 +5,7 @@ import { remarkReportFields } from '../lib/report-format'
 import { demoMode } from '../lib/api'
 import type { ResearchTask } from '../types'
 import { EmptyState } from './EmptyState'
+import { MaterialEvidence } from './MaterialEvidence'
 import { ReportNavigation } from './ReportNavigation'
 
 type Props = { report?: ResearchTask; ref: Ref<HTMLElement> }
@@ -47,7 +48,9 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
           if (!citation?.[1]) return <a {...props}>{children}</a>
           return <ReportCitation href={props.href} label={citation.input} name={citation[1]}
             excerpt={report.evidence?.[`E${citation[2]}`]?.excerpt} />
-        } }}>{report.markdown}</Markdown></div>
+        } }}>{report.markdown}</Markdown>
+          <MaterialEvidence evidence={report.evidence} />
+        </div>
       </Fragment>
         : <EmptyState className="empty-report" icon={<span className="document-icon" aria-hidden>▤</span>}
           description="生成的研报会显示在这里" />}

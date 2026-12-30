@@ -19,13 +19,12 @@ from tests.e2e_fixtures import AUTH_HEADERS, TEST_TOKEN
 
 
 class TaskRetentionTests(IsolatedAsyncioTestCase):
-    async def test_model_connection_failure_preserves_web_findings_without_export(self):
+    async def test_model_connection_failure_reports_search_count_without_export(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
         service = TaskService(directory, Settings.load(), None)
         await self.enterAsyncContext(service.lifespan())
         async def research(_service, task, _session):
             task.web_queries = 20
-            task.web_finding = "关键证据未核实：缺少官方统计范围。"
             raise error
 
         request = httpx.Request("GET", "https://example.org")
@@ -39,7 +38,7 @@ class TaskRetentionTests(IsolatedAsyncioTestCase):
                 result = service.snapshot(task.id)
                 self.assertEqual(result["state"], "failed")
                 self.assertEqual(result["files"], [])
-                self.assertIn("缺少官方统计范围", result["events"][-1]["message"])
+                self.assertIn("已执行 20 次网页检索", result["events"][-1]["message"])
 
     async def test_completed_tasks_are_read_from_history(self):
         directory = Path(self.enterContext(TemporaryDirectory()))
