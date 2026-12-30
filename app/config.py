@@ -44,6 +44,7 @@ class Settings:
     default_model: str = BUILTIN_MODEL
     proxy_token: str = ""
     proxy_origin_host: str = ""
+    tavily_proxy: str | None = None
 
     def __post_init__(self):
         if not 1 <= self.mysql_port <= 65535:
@@ -52,6 +53,8 @@ class Settings:
             raise ValueError("APP_ALLOWED_HOSTS 至少需要一个主机名")
         if self.ragflow_url:
             configured_url(self.ragflow_url, "RAGFLOW_API_URL")
+        if self.tavily_proxy:
+            configured_url(self.tavily_proxy, "TAVILY_HTTPS_PROXY")
         if self.proxy_token and not self.public_base_url:
             raise ValueError("配置 APP_PROXY_TOKEN 时需要设置 PUBLIC_BASE_URL")
         if self.proxy_origin_host:
@@ -82,6 +85,7 @@ class Settings:
             deepseek_key=os.getenv("DEEPSEEK_API_KEY", ""),
             mineru_token=os.getenv("MINERU_API_TOKEN", "").strip(),
             tavily_key=os.getenv("TAVILY_API_KEY", ""),
+            tavily_proxy=os.getenv("TAVILY_HTTPS_PROXY", "").strip() or None,
             ragflow_url=os.getenv("RAGFLOW_API_URL", "").strip().rstrip("/"),
             ragflow_key=os.getenv("RAGFLOW_API_KEY", ""),
             ragflow_chat_id=os.getenv("RAGFLOW_CHAT_ID", ""),

@@ -21,6 +21,14 @@ MAX_RESULTS = 6
 WEB_CALL_TIMEOUT = 25
 
 
+def tavily_client(settings: Settings) -> TavilyClient:
+    if not settings.tavily_proxy:
+        return TavilyClient(api_key=settings.tavily_key)
+    client = TavilyClient(api_key=settings.tavily_key, proxies={"https": settings.tavily_proxy})
+    client.session.trust_env = False
+    return client
+
+
 def web_call_deadline() -> float:
     return min(current_task.get().web_deadline, asyncio.get_running_loop().time() + WEB_CALL_TIMEOUT)
 
@@ -44,7 +52,7 @@ def web_tool(settings: Settings):
         try:
             options = {"include_domains": [domain], "include_raw_content": "markdown"} if domain else {}
             response = await cached_query(
-                key, TavilyClient(api_key=settings.tavily_key).search, query, max_results=MAX_RESULTS, timeout=25,
+                key, tavily_client(settings).search, query, max_results=MAX_RESULTS, timeout=25,
                 deadline=web_call_deadline(), **options,
             )
             results = []
@@ -106,7 +114,7 @@ def web_source_tool(settings: Settings):
                 return evidence_gap("本轮已达到网页原文查阅次数上限。")
             task.web_reads += 1
         try:
-            excerpt = await cached_query(cache_key, extract_original, TavilyClient(api_key=settings.tavily_key),
+            excerpt = await cached_query(cache_key, extract_original, tavily_client(settings),
                                          url, focus, deadline=web_call_deadline())
         except ValueError:
             return evidence_gap(f"未取得证据 {key} 的原文片段，可换用发布方的其他原始文件。")

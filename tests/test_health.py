@@ -13,11 +13,39 @@ from app.main import create_app
 
 
 class SourceHealthTests(TestCase):
+    def test_only_tavily_health_check_uses_the_explicit_proxy(self):
+        folder = self.enterContext(TemporaryDirectory())
+        proxy = "http://127.0.0.1:7897"
+        settings = replace(
+            Settings.load(), app_token="workspace-test", allowed_hosts=("testserver",), mysql_password="",
+            tavily_key="private-web", tavily_proxy=proxy, ragflow_url="https://rag.example", ragflow_key="private-rag",
+        )
+        seen = {}
+
+        def make_client(**options):
+            def provider(request):
+                seen[request.url.path] = options.copy()
+                payload = {"key": {}} if request.url.path == "/usage" else {"code": 0, "data": []}
+                return httpx.Response(200, json=payload)
+
+            return httpx.AsyncClient(timeout=options["timeout"], transport=httpx.MockTransport(provider))
+
+        with TestClient(create_app(data_dir=Path(folder), settings=settings)) as client, patch(
+            "app.api.health.AsyncClient", side_effect=make_client,
+        ):
+            response = client.get("/api/health?detail=1&probe=1", headers=self.headers)
+        self.assertTrue(response.json()["sources"]["tavily"]["ok"])
+        self.assertTrue(response.json()["sources"]["ragflow"]["ok"])
+        self.assertEqual(seen["/usage"].get("proxy"), proxy)
+        self.assertIs(seen["/usage"].get("trust_env"), False)
+        self.assertIsNone(seen["/api/v1/chats"].get("proxy"))
+        self.assertIs(seen["/api/v1/chats"].get("trust_env", True), True)
+
     def setUp(self):
         folder = self.enterContext(TemporaryDirectory())
         settings = replace(
             Settings.load(), app_token="workspace-test", allowed_hosts=("testserver",),
-            mysql_password="private-db", tavily_key="private-web", mineru_token="private-mineru",
+            mysql_password="private-db", tavily_key="private-web", tavily_proxy=None, mineru_token="private-mineru",
             ragflow_url="https://rag.example", ragflow_key="private-rag",
         )
         self.client = self.enterContext(TestClient(create_app(data_dir=Path(folder), settings=settings)))

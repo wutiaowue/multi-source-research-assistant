@@ -32,9 +32,12 @@ def probe_mysql(settings: Settings) -> str | None:
 
 
 async def probe_provider(url: str, key: str, valid: Callable[[dict], bool], params: dict | None = None, *,
-                         timeout: float = 2) -> str | None:
+                         timeout: float = 2, proxy: str | None = None) -> str | None:
     try:
-        async with asyncio.timeout(timeout + 1), AsyncClient(timeout=timeout) as client:
+        async with (
+            asyncio.timeout(timeout + 1),
+            AsyncClient(timeout=timeout, proxy=proxy, trust_env=proxy is None) as client,
+        ):
             response = await client.get(url, headers={"Authorization": f"Bearer {key}"}, params=params)
             response.raise_for_status()
             payload = response.json()
@@ -81,7 +84,7 @@ async def probe_sources(settings: Settings, configured: dict[str, bool], sources
         checks.append(probe_result("tavily", sources["tavily"], probe_provider(
             "https://api.tavily.com/usage", settings.tavily_key,
             lambda data: any(isinstance(data.get(field), dict) for field in ("key", "account")),
-            timeout=5,
+            timeout=5, proxy=settings.tavily_proxy,
         )))
     if configured["knowledge"]:
         checks.append(probe_result("ragflow", sources["ragflow"], probe_provider(

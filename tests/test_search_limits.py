@@ -34,6 +34,29 @@ class SearchTests(IsolatedAsyncioTestCase):
         self.task = ResearchTask("first", self.session.id, question="2024 年的新能源汽车销量是多少？")
         self.enterContext(task_context(self.task, self.session))
 
+    async def test_search_and_extract_use_the_explicit_tavily_proxy(self):
+        proxy = "http://127.0.0.1:7897"
+        settings = replace(Settings.load(), tavily_key="fixture", tavily_proxy=proxy)
+        source = "https://example.org"
+        clients = []
+
+        def make_client(**options):
+            client = TavilyClient(**options)
+            clients.append(client)
+            return client
+
+        with (
+            patch("app.tools.tavily.TavilyClient", side_effect=make_client),
+            patch.object(TavilyClient, "extract", return_value={"results": [{"url": source, "raw_content": "原文"}]}),
+        ):
+            self.assertIn("[[E1]]", await web_tool(settings).ainvoke("年报"))
+            result = await web_source_tool(settings).ainvoke({"evidence_id": "E1", "focus": "统计期"})
+        self.assertEqual(json.loads(result)["original_excerpt"], "原文")
+        self.assertEqual(len(clients), 2)
+        for client in clients:
+            self.assertEqual(client.session.proxies, {"https": proxy})
+            self.assertFalse(client.session.trust_env)
+
     async def test_neutral_queries_share_inflight_results_only_in_one_turn(self):
         first, second = await asyncio.gather(
             self.web.ainvoke("中汽协 2024年 新能源汽车销量 1286.6万辆 35.5%"),
