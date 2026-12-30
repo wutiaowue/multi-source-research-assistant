@@ -26,7 +26,7 @@ function ReportCitation({ href, label, name, excerpt }: { href?: string; label: 
 function ReportClose({ onClose }: { onClose: () => void }) {
   return <button type="button" className="command-entry" aria-label="收起研报预览" title="收起研报预览"
     style={{ order: 1, margin: '0 0 0 auto' }}
-    aria-expanded="true" aria-controls="report-preview" onClick={onClose}><HistoryIcon name="chevron" /></button>
+    aria-expanded="true" aria-controls="report-preview" onClick={onClose}><HistoryIcon name="panelRightClose" /></button>
 }
 
 const ReportContent = memo(function ReportContent({ report, body, onClose }: {

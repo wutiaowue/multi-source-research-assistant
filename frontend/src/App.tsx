@@ -262,7 +262,7 @@ export function App() {
             aria-expanded={reportOpen} aria-controls="report-preview" onClick={(event) => {
               event.currentTarget.focus({ preventScroll: true })
               setReportOpen(true)
-            }}><HistoryIcon name="back" /></button>
+            }}><HistoryIcon name="panelRightOpen" /></button>
           {pendingConversation ? <p className="notice" role="status">{detailError || '正在读取会话…'}</p>
             : <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling} reconnecting={reconnecting}
               onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />}
