@@ -15,6 +15,19 @@ type Step = {
   state: 'running' | 'done' | 'failed' | 'stopped'
   duration?: number
   sources?: number
+  source?: { href: string; label: string }
+}
+
+function sourceLink(href?: string) {
+  if (!href) return
+  try {
+    const url = new URL(href)
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
+      return { href, label: url.hostname }
+    }
+  } catch {
+    return
+  }
 }
 
 export function taskTimeline(events: TaskEvent[], state: ResearchTask['state']) {
@@ -46,6 +59,7 @@ export function taskTimeline(events: TaskEvent[], state: ResearchTask['state']) 
         state: started ? 'running' : event.phase === 'failed' ? 'failed' : 'done',
         duration: event.duration_ms,
         sources: event.sources_count,
+        source: tool === 'read_web_source' && !started && event.phase !== 'failed' ? sourceLink(event.source_url) : undefined,
       })
     }
     if (event.kind === 'file' && !hasFileTool) {

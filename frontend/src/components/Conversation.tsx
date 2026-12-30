@@ -42,7 +42,10 @@ function TaskProgress({ task, reconnecting }: { task: ResearchTask; reconnecting
     <summary>{status}</summary>
     <ol aria-label="执行步骤">{steps.map((step) => <li key={step.key}>
       <span aria-hidden>{stepIcons[step.state]}</span>
-      <div>{step.label}{step.sources !== undefined && ` · ${step.sources} 条来源`}</div>
+      <div>
+        {step.label}{step.sources !== undefined && ` · ${step.sources} 条来源`}
+        {step.source && <> · <a href={step.source.href} target="_blank" rel="noopener noreferrer">{step.source.label}</a></>}
+      </div>
       {step.duration !== undefined && <time>{elapsedLabel(step.duration)}</time>}
     </li>)}</ol>
   </details>

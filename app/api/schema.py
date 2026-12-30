@@ -10,6 +10,7 @@ class TaskEventResponse(TypedDict):
     tool: NotRequired[str]
     step_id: NotRequired[int]
     sources_count: NotRequired[int]
+    source_url: NotRequired[str]
     duration_ms: NotRequired[int]
     at: NotRequired[str]
     summary_chars: NotRequired[int]

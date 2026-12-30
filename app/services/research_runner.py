@@ -6,10 +6,9 @@ import logging
 import os
 import re
 from collections.abc import Awaitable, Callable
-from functools import partial
 from time import monotonic
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import httpx
 from dotenv import dotenv_values
@@ -26,6 +25,7 @@ from ..agent.prompts import (
     unavailable_sources,
 )
 from ..config import ROOT, Settings
+from ..evidence import web_url
 from ..tools.tavily import MAX_WEB_QUERIES, MAX_WEB_READS
 from .context import EVIDENCE_GAP_PREFIX, task_context
 from .context_compact import force_compact, is_context_overflow, maybe_compact
@@ -234,9 +234,9 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
         if not compacted:
             await service.checkpointer.adelete_thread(session.id)
         messages = [*session.legacy_messages, *messages]
-    redact = partial(redact_event_text, sensitive=event_secrets(
+    sensitive = event_secrets(
         service.settings, task.model_config.api_key if task.model_config else "",
-    ))
+    )
     stream_draft = os.getenv("STREAM_DRAFT", "1").strip() == "1"
     retried = False
     reviewed_lookups = 0
@@ -244,7 +244,7 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
         draft = DraftStream(task, stream_draft)
         try:
             agent = service.agent_for(task.model, task.model_config)
-            result = await stream_research(agent, task, messages, config, draft, redact)
+            result = await stream_research(agent, task, messages, config, draft, sensitive)
         except Exception as exc:
             if retried or task.model_config is None or not is_context_overflow(exc):
                 raise
@@ -270,7 +270,8 @@ async def research(service: TaskService, task: ResearchTask, session: Session) -
         )}]
 
 
-async def stream_research(agent, task: ResearchTask, messages, config, draft: DraftStream, redact) -> str:
+async def stream_research(agent, task: ResearchTask, messages, config, draft: DraftStream,
+                          sensitive: re.Pattern) -> str:
     result = ""
     counted_messages: set[str] = set()
     pending_tools: dict[tuple, tuple[str, int, float]] = {}
@@ -283,7 +284,7 @@ async def stream_research(agent, task: ResearchTask, messages, config, draft: Dr
             if isinstance(chunk, AIMessageChunk) and metadata.get("langgraph_node") == "model":
                 draft.offer(chunk)
         elif part["type"] == "updates":
-            record_updates(task, part["data"], part["ns"], counted_messages, pending_tools, redact)
+            record_updates(task, part["data"], part["ns"], counted_messages, pending_tools, sensitive)
         elif part["type"] == "values" and not part["ns"]:
             output = part["data"].get("messages", [])
             if output and isinstance(output[-1], AIMessage):
@@ -332,7 +333,18 @@ def record_tool_calls(task: ResearchTask, item: AIMessage, namespace: tuple, pen
         pending[key] = (name, step_id, monotonic())
 
 
-def source_result(item: ToolMessage, tool: str, redact) -> tuple[str, str, dict]:
+def original_source_result(url: object, label: str, sensitive: re.Pattern) -> tuple[str, str, dict]:
+    if not isinstance(url, str) or not web_url(url):
+        return label, "done", {}
+    if not any(pattern.search(value) for value in (url, unquote(url)) for pattern in (sensitive, SECRETS)):
+        return label, "done", {"source_url": url}
+    host = urlsplit(url).hostname or ""
+    if re.fullmatch(r"[a-z0-9.-]{1,253}", host):
+        label = f"{label} · {redact_event_text(host, sensitive=sensitive)}"
+    return label, "done", {}
+
+
+def source_result(item: ToolMessage, tool: str, sensitive: re.Pattern) -> tuple[str, str, dict]:
     _, success, missing = SOURCE_ACTIONS[tool]
     if item.status == "error" or item.text.startswith(EVIDENCE_GAP_PREFIX):
         if tool == "search_web" and "Tavily 请求超时" in item.text:
@@ -351,9 +363,7 @@ def source_result(item: ToolMessage, tool: str, redact) -> tuple[str, str, dict]
             return (success if results else "查询完成，指定范围内没有记录"), "done", {}
     elif tool == "read_web_source":
         if isinstance(results, dict) and results.get("original_excerpt"):
-            host = urlsplit(results["url"]).hostname or ""
-            source = redact(host) if re.fullmatch(r"[a-z0-9.-]{1,253}", host) else ""
-            return (f"{success} · {source}" if source else success), "done", {}
+            return original_source_result(results.get("url"), success, sensitive)
     elif isinstance(results, list):
         citations = {result["citation"] for result in results if isinstance(result, dict) and result.get("citation")}
         if citations:
@@ -361,23 +371,23 @@ def source_result(item: ToolMessage, tool: str, redact) -> tuple[str, str, dict]
     return missing, "failed", {}
 
 
-def record_tool_result(task: ResearchTask, item: ToolMessage, namespace: tuple, pending: dict, redact):
+def record_tool_result(task: ResearchTask, item: ToolMessage, namespace: tuple, pending: dict, sensitive: re.Pattern):
     if call := pending.pop((namespace, item.tool_call_id), None):
         tool, step_id, started = call
         duration_ms = round((monotonic() - started) * 1000)
-        message, phase, details = source_result(item, tool, redact)
+        message, phase, details = source_result(item, tool, sensitive)
         task.publish("tool_result", message, tool=tool, step_id=step_id, duration_ms=duration_ms,
                      phase=phase, **details)
 
 
 def record_updates(task: ResearchTask, updates: dict, namespace: tuple, counted_messages: set[str],
-                   pending: dict, redact):
+                   pending: dict, sensitive: re.Pattern):
     for update in updates.values():
         if not isinstance(update, dict):
             continue
         for item in update.get("messages", []):
             if isinstance(item, ToolMessage):
-                record_tool_result(task, item, namespace, pending, redact)
+                record_tool_result(task, item, namespace, pending, sensitive)
             if not isinstance(item, AIMessage) or item.id in counted_messages:
                 continue
             if item.usage_metadata:

@@ -35,6 +35,23 @@ test('reconstructs safe legacy steps and marks unfinished sources after cancella
   }])
 })
 
+test('keeps exact original pages distinct and ignores missing or unsafe source URLs', () => {
+  const first = 'https://example.org/rules?version=2#scope'
+  const second = 'https://example.org/appendix'
+  const urls = [first, second, undefined, 'javascript:alert(1)', 'https://user:pass@example.org/']
+  const events = urls.map((source_url, step_id) => ({
+    kind: 'tool_result', tool: 'read_web_source', step_id,
+    message: source_url ? '已查阅网页原文' : '已查阅网页原文 · example.org', source_url,
+  }))
+  const steps = taskTimeline(events, 'completed')
+  assert.deepEqual(steps.map((step) => step.source), [
+    { href: first, label: 'example.org' },
+    { href: second, label: 'example.org' },
+    undefined, undefined, undefined,
+  ])
+  assert.equal(steps[2].label, '已查阅网页原文 · example.org')
+})
+
 test('keeps the newest draft across reconnect and accepts each terminal status once', () => {
   const running = { state: 'running', revision: 3, draft: '旧正文', events: [] }
   const reset = { state: 'running', revision: 4, events: [] }

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 from dataclasses import replace
 from io import BytesIO
 from itertools import pairwise
@@ -20,6 +21,7 @@ from app.agent.main_agent import build_agent
 from app.config import Settings
 from app.main import create_app
 from app.services.reports import build_chat_reply
+from app.services.research_runner import source_result
 from app.services.state import ResearchTask
 from app.tools.ragflow import TimedRAGFlow
 from tests.e2e_fixtures import AUTH_HEADERS, TEST_TOKEN, call, stream_message
@@ -205,8 +207,10 @@ class DelegationTests(TestCase):
         self.assertEqual(task["evidence"]["E1"]["url"], "https://example.org")
 
     def test_missing_detail_is_checked_against_registered_original_and_cited(self):
+        source_url = "https://example.org/monthly/report?edition=10#scope"
+        self.web.return_value["results"][0]["url"] = source_url
         with patch.object(TavilyClient, "extract", return_value={"results": [
-            {"url": "https://example.org", "raw_content": "统计范围仅包括国内零售。"},
+            {"url": source_url, "raw_content": "统计范围仅包括国内零售。"},
         ]}) as extract:
             task = self.run_task("查官方月报的统计范围", [
                 call("task", "delegate", description="查月报", subagent_type="web-research"),
@@ -222,8 +226,19 @@ class DelegationTests(TestCase):
         extract.assert_called_once()
         self.assertEqual(task["evidence"]["E1"]["label"], "网页原文")
         self.assertIn("## 核心结论", task["markdown"])
-        events = [event["message"] for event in task["events"] if event.get("tool") == "read_web_source"]
-        self.assertEqual(events, ["正在查阅网页原文", "已查阅网页原文 · example.org"])
+        events = [event for event in task["events"] if event.get("tool") == "read_web_source"]
+        self.assertEqual([event["message"] for event in events], ["正在查阅网页原文", "已查阅网页原文"])
+        self.assertNotIn("source_url", events[0])
+        self.assertEqual(events[1]["source_url"], source_url)
+
+    def test_original_source_event_omits_links_with_credentials(self):
+        for url in ("https://example.org/signed?token=opaque", "https://example.org/fixture%2Dsecret"):
+            with self.subTest(url=url):
+                item = ToolMessage(
+                    content=json.dumps({"url": url, "original_excerpt": "原文"}), tool_call_id="read",
+                )
+                message, phase, details = source_result(item, "read_web_source", re.compile("fixture-secret"))
+                self.assertEqual((message, phase, details), ("已查阅网页原文 · example.org", "done", {}))
 
     def test_streamed_report_only_shows_root_answer_and_replaces_draft(self):
         tool_call = call("task", "delegate", description="查月报", subagent_type="web-research")

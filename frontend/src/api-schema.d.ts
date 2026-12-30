@@ -162,6 +162,8 @@ export interface components {
             step_id?: number;
             /** Sources Count */
             sources_count?: number;
+            /** Source Url */
+            source_url?: string;
             /** Duration Ms */
             duration_ms?: number;
             /** At */
