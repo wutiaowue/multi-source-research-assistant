@@ -5,7 +5,7 @@ import { HistoryIcon } from './ConversationMenu'
 import { EmptyState } from './EmptyState'
 import { MaterialEvidence } from './MaterialEvidence'
 import { RobotAvatar } from './RobotAvatar'
-import { OUTLINE_LEFT, OUTLINE_WIDTH, TurnOutline } from './TurnOutline'
+import { OUTLINE_MIN_THREAD_WIDTH, TurnOutline } from './TurnOutline'
 import { UserMessage } from './UserMessage'
 import { active, statusText } from '../lib/history'
 import { remarkReportFields, reportSummary } from '../lib/report-format'
@@ -136,8 +136,6 @@ type Props = {
   onRecall: (turn: Turn) => void
   onFollowUp: (text: string) => void
 }
-
-const OUTLINE_MIN_THREAD_WIDTH = 880 + 2 * (OUTLINE_WIDTH + OUTLINE_LEFT + 8)
 
 export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, onRecall, onFollowUp }: Props) {
   const [editing, setEditing] = useState<string>()

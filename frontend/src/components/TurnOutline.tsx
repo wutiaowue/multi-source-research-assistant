@@ -1,23 +1,21 @@
-import { memo, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { active } from '../lib/history'
 import { styleVariable } from '../lib/style-names'
 import { turnLabel } from '../lib/turn-outline'
 import type { Turn } from '../types'
 
-export const OUTLINE_WIDTH = 168
-export const OUTLINE_LEFT = 12
+const OUTLINE_WIDTH = 44
+const OUTLINE_LEFT = 14
+export const OUTLINE_MIN_THREAD_WIDTH = 880 + 2 * (OUTLINE_WIDTH + OUTLINE_LEFT + 8)
 
-const line = styleVariable('--line')
+const accent = styleVariable('--accent')
+const alert = styleVariable('--alert')
+const control = styleVariable('--control')
 const muted = styleVariable('--muted')
+const motionPreference = '(prefers-reduced-motion: reduce)'
 const buttonStyle: CSSProperties = {
-  display: 'grid', gridTemplateColumns: '1.4em minmax(0, 1fr) auto', alignItems: 'center', gap: 6,
-  width: '100%', minHeight: 32, padding: '5px 8px', borderRadius: 8,
-  borderWidth: 1, borderStyle: 'solid', borderColor: 'transparent',
-  fontSize: 12.5, lineHeight: 1.4, textAlign: 'left',
-}
-const selectedStyle: CSSProperties = {
-  ...buttonStyle, background: styleVariable('--selected'), color: styleVariable('--accent'),
-  fontWeight: 650, borderColor: line,
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-start',
+  width: OUTLINE_WIDTH, padding: '4px 6px', outlineOffset: -2, borderRadius: 4,
 }
 
 export const TurnOutline = memo(function TurnOutline({ turns, activeId, onJump }: {
@@ -25,6 +23,17 @@ export const TurnOutline = memo(function TurnOutline({ turns, activeId, onJump }
 }) {
   const rail = useRef<HTMLElement>(null)
   const current = useRef<HTMLButtonElement>(null)
+  const [hoveredId, setHoveredId] = useState<string>()
+  const [reduceMotion, setReduceMotion] = useState(() => matchMedia(motionPreference).matches)
+  const hitHeight = matchMedia('(pointer: coarse)').matches ? 44 : 15
+
+  useEffect(() => {
+    const media = matchMedia(motionPreference)
+    const update = () => setReduceMotion(media.matches)
+    media.addEventListener('change', update)
+    update()
+    return () => media.removeEventListener('change', update)
+  }, [])
 
   useLayoutEffect(() => {
     const nav = rail.current
@@ -37,25 +46,28 @@ export const TurnOutline = memo(function TurnOutline({ turns, activeId, onJump }
   }, [activeId])
 
   return <nav ref={rail} className="turn-outline" aria-label="会话轮次导航" style={{
-    position: 'absolute', left: OUTLINE_LEFT, top: 16, zIndex: 2,
-    width: OUTLINE_WIDTH, maxHeight: 'min(60%, 420px)', overflowY: 'auto', overscrollBehavior: 'contain',
-    padding: 8, borderRadius: 12, boxShadow: '0 8px 24px #152d2020', color: muted,
+    position: 'absolute', left: OUTLINE_LEFT, top: '50%', transform: 'translateY(-50%)', zIndex: 2,
+    width: OUTLINE_WIDTH, maxHeight: 'min(70%, 480px)', overflowY: 'auto', overscrollBehavior: 'contain',
+    paddingBlock: 4, scrollbarWidth: 'none',
   }}>
-    <ol style={{ display: 'grid', gap: 2 }}>{turns.map((turn, index) => {
+    <ol style={{ display: 'grid', gap: 4 }}>{turns.map((turn, index) => {
       const selected = turn.task.id === activeId
-      return <li key={turn.task.id}>
+      const hovered = turn.task.id === hoveredId
+      const running = active(turn.task)
+      const failed = turn.task.state === 'failed'
+      return <li key={turn.task.id} style={{ display: 'grid' }}>
         <button type="button" className="turn-outline-item" ref={selected ? current : undefined}
+          aria-label={`跳到第 ${index + 1} 轮：${turnLabel(turn.question, 24)}`}
           aria-current={selected ? 'true' : undefined} title={turn.question}
-          style={selected ? selectedStyle : buttonStyle} onClick={() => onJump(turn.task.id)}>
-          <span className="turn-outline-index" aria-hidden style={{ color: muted, fontVariantNumeric: 'tabular-nums', fontSize: 11 }}>
-            {index + 1}
-          </span>
-          <span className="turn-outline-label" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {turnLabel(turn.question)}
-          </span>
-          {active(turn.task) && <span className="busy-dot" role="img" aria-label="正在调研" style={{ width: 6, height: 6 }} />}
-          {turn.task.state === 'failed' && <span className="turn-outline-dot" data-state="failed" role="img" aria-label="失败"
-            style={{ width: 6, height: 6, borderRadius: '50%', background: styleVariable('--alert') }} />}
+          data-running={running || undefined} data-state={failed ? 'failed' : undefined}
+          style={{ ...buttonStyle, minHeight: hitHeight }}
+          onPointerEnter={(event) => { if (event.pointerType !== 'touch') setHoveredId(turn.task.id) }}
+          onPointerLeave={() => setHoveredId(undefined)} onClick={() => onJump(turn.task.id)}>
+          <span className="turn-outline-bar" aria-hidden style={{
+            display: 'block', width: selected ? 32 : hovered ? 28 : 22, height: selected ? 4 : 3, borderRadius: 2,
+            background: failed ? alert : selected || running ? accent : hovered ? muted : control,
+            transition: reduceMotion ? undefined : 'width .15s ease, background .15s ease',
+          }} />
         </button>
       </li>
     })}</ol>
