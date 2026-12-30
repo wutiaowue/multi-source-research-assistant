@@ -1,4 +1,4 @@
-import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import Markdown from 'react-markdown'
 import { active, statusText } from '../lib/history'
 import { reportSummary } from '../lib/report-format'
@@ -31,14 +31,17 @@ export const TurnOutline = memo(function TurnOutline({ turns, activeId, onJump }
   const rail = useRef<HTMLElement>(null)
   const current = useRef<HTMLButtonElement>(null)
   const preview = useRef<HTMLDivElement>(null)
+  const pointer = useRef<{ x: number; y: number }>(undefined)
   const previewId = useId()
   const [hovered, setHovered] = useState<RailTarget>()
   const [focused, setFocused] = useState<RailTarget>()
+  const [visibleTarget, setVisibleTarget] = useState<RailTarget>()
   const [reduceMotion, setReduceMotion] = useState(() => matchMedia(motionPreference).matches)
   const hitHeight = matchMedia('(pointer: coarse)').matches ? 44 : 15
   const target = hovered ?? focused
   const previewTurn = target && turns.find((turn) => turn.task.id === target.id)
   const previewTarget = previewTurn ? target : undefined
+  const previewVisible = previewTarget !== undefined && visibleTarget === previewTarget
   const task = previewTurn?.task
   const body = task?.state === 'completed' ? (task.markdown || task.chat_reply || '') : ''
   const excerpt = task?.mode === 'answer' || !body ? body : reportSummary(body).text || body
@@ -71,11 +74,18 @@ export const TurnOutline = memo(function TurnOutline({ turns, activeId, onJump }
       const railBox = nav.getBoundingClientRect()
       const button = anchor.getBoundingClientRect()
       const frame = shell.getBoundingClientRect()
-      const topEdge = Math.max(frame.top, 0) + 8
-      const bottomEdge = Math.min(frame.bottom, window.innerHeight) - card.offsetHeight - 8
-      const center = (button.top + button.bottom - card.offsetHeight) / 2
-      card.style.visibility = button.bottom > railBox.top && button.top < railBox.bottom ? 'visible' : 'hidden'
-      card.style.top = `${Math.max(topEdge, Math.min(center, bottomEdge)) - frame.top}px`
+      const frameTop = Math.max(frame.top, 0)
+      const frameBottom = Math.min(frame.bottom, window.innerHeight)
+      const height = card.offsetHeight
+      const topEdge = frameTop + 8
+      const bottomEdge = frameBottom - height - 8
+      const visible = height > 0 && topEdge <= bottomEdge &&
+        button.bottom > Math.max(railBox.top, frameTop) && button.top < Math.min(railBox.bottom, frameBottom)
+      if (visible) {
+        const center = (button.top + button.bottom - height) / 2
+        card.style.top = `${Math.max(topEdge, Math.min(center, bottomEdge)) - frame.top}px`
+      }
+      setVisibleTarget(visible ? previewTarget : undefined)
     }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -88,21 +98,41 @@ export const TurnOutline = memo(function TurnOutline({ turns, activeId, onJump }
     observer.observe(nav)
     observer.observe(card)
     nav.addEventListener('scroll', positionCard)
+    window.addEventListener('scroll', positionCard)
     window.addEventListener('resize', positionCard)
     window.addEventListener('keydown', closeOnEscape)
     positionCard()
     return () => {
       observer.disconnect()
       nav.removeEventListener('scroll', positionCard)
+      window.removeEventListener('scroll', positionCard)
       window.removeEventListener('resize', positionCard)
       window.removeEventListener('keydown', closeOnEscape)
     }
   }, [previewTarget])
 
+  function updateHovered(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType === 'touch') return
+    const { clientX: x, clientY: y } = event
+    // Scrolling can move a different button under a stationary pointer.
+    if (pointer.current?.x === x && pointer.current.y === y) return
+    pointer.current = { x, y }
+    const button = (event.target as Element).closest<HTMLButtonElement>('[data-outline-id]')
+    const id = button?.dataset.outlineId
+    if (!button || !id) {
+      setHovered(undefined)
+      return
+    }
+    setHovered((previous) => previous?.button === button ? previous : { id, button })
+  }
+
   return <><nav ref={rail} className="turn-outline" aria-label="会话轮次导航" style={{
     position: 'absolute', left: OUTLINE_LEFT, top: '50%', transform: 'translateY(-50%)', zIndex: 2,
     width: OUTLINE_WIDTH, maxHeight: 'min(70%, 480px)', overflowY: 'auto', overscrollBehavior: 'contain',
     paddingBlock: 4, scrollbarWidth: 'none',
+  }} onPointerEnter={updateHovered} onPointerMove={updateHovered} onPointerLeave={() => {
+    pointer.current = undefined
+    setHovered(undefined)
   }}>
     <ol style={{ display: 'grid', gap: 4 }}>{turns.map((turn, index) => {
       const selected = turn.task.id === activeId
@@ -110,16 +140,12 @@ export const TurnOutline = memo(function TurnOutline({ turns, activeId, onJump }
       const running = active(turn.task)
       const failed = turn.task.state === 'failed'
       return <li key={turn.task.id} style={{ display: 'grid' }}>
-        <button type="button" className="turn-outline-item" ref={selected ? current : undefined}
+        <button type="button" className="turn-outline-item" data-outline-id={turn.task.id} ref={selected ? current : undefined}
           aria-label={`跳到第 ${index + 1} 轮：${turnLabel(turn.question, 24)}`}
           aria-current={selected ? 'true' : undefined}
-          aria-describedby={turn.task.id === previewTurn?.task.id ? previewId : undefined}
+          aria-describedby={previewVisible && turn.task.id === previewTurn?.task.id ? previewId : undefined}
           data-running={running || undefined} data-state={failed ? 'failed' : undefined}
           style={{ ...buttonStyle, minHeight: hitHeight }}
-          onPointerEnter={(event) => {
-            if (event.pointerType !== 'touch') setHovered({ id: turn.task.id, button: event.currentTarget })
-          }}
-          onPointerLeave={() => setHovered(undefined)}
           onFocus={(event) => {
             if (event.currentTarget.matches(':focus-visible')) setFocused({ id: turn.task.id, button: event.currentTarget })
           }}
@@ -135,6 +161,7 @@ export const TurnOutline = memo(function TurnOutline({ turns, activeId, onJump }
   </nav>
     {previewTurn && task && <div ref={preview} id={previewId} role="tooltip" className="turn-outline-preview" style={{
       position: 'absolute', left: OUTLINE_LEFT + OUTLINE_WIDTH + 8, zIndex: 3, pointerEvents: 'none',
+      visibility: previewVisible ? 'visible' : 'hidden',
       width: 300, maxHeight: 'calc(100% - 16px)', overflow: 'hidden', padding: '9px 11px',
       background: styleVariable('--paper'), color: styleVariable('--ink'),
       border: `1px solid ${styleVariable('--line')}`, borderRadius: 10, boxShadow: '0 4px 16px #152d2020',
