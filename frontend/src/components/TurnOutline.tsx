@@ -11,7 +11,8 @@ const line = styleVariable('--line')
 const muted = styleVariable('--muted')
 const buttonStyle: CSSProperties = {
   display: 'grid', gridTemplateColumns: '1.4em minmax(0, 1fr) auto', alignItems: 'center', gap: 6,
-  width: '100%', minHeight: 32, padding: '5px 8px', border: '1px solid transparent', borderRadius: 8,
+  width: '100%', minHeight: 32, padding: '5px 8px', borderRadius: 8,
+  borderWidth: 1, borderStyle: 'solid', borderColor: 'transparent',
   fontSize: 12.5, lineHeight: 1.4, textAlign: 'left',
 }
 const selectedStyle: CSSProperties = {
