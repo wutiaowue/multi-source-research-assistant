@@ -132,7 +132,7 @@ async def compact(service: TaskService, task: ResearchTask, session: Session, cf
     finished = task.turn() if after_turn else None
     if finished is not None:
         finished["task"].update(state="completed", markdown=task.markdown, chat_reply=task.chat_reply,
-                                files=sorted(REPORT_FILES))
+                                files=sorted(REPORT_FILES), **task.reply_extras_snapshot())
         turns = [turn for turn in turns if turn["task"]["id"] != task.id] + [finished]
     used = session_tokens([turn for turn in turns if after_turn or turn["task"]["id"] != task.id])
     task.history_context_tokens = task.history_context_tokens if force or after_turn else used

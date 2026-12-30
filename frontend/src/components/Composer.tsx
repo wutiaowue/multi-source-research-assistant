@@ -9,6 +9,7 @@ import { ModelSwitch, type ModelSwitchProps } from './ModelSwitch'
 
 export type ComposerHandle = {
   applyTemplate: (question: string) => boolean
+  fillQuestion: (text: string) => boolean
   attachFromCatalog: (attachment: CatalogAttachment) => boolean
 }
 
@@ -53,11 +54,12 @@ export function Composer({
     stopping: '正在完成转写…',
   }[voice.phase]
 
-  useImperativeHandle(ref, () => ({
-    applyTemplate(text) {
+  useImperativeHandle(ref, () => {
+    function fill(text: string, template = false) {
       const input = textarea.current
       if (busy || !input) return false
-      if (input.value && !window.confirm('替换当前输入？')) return false
+      const shouldConfirm = template ? input.value : input.value.trim() && input.value !== text
+      if (shouldConfirm && !window.confirm('替换当前输入？')) return false
       cancelVoice()
       setQuestion(text.slice(0, QUESTION_MAX_CHARS))
       requestAnimationFrame(() => {
@@ -67,13 +69,17 @@ export function Composer({
         input.setSelectionRange(input.value.length, input.value.length)
       })
       return true
-    },
-    attachFromCatalog(attachment) {
-      if (busy || files.some((file) => file.name === attachment.name)) return false
-      setFiles((current) => [...current, attachment])
-      return true
-    },
-  }), [busy, cancelVoice, files])
+    }
+    return {
+      applyTemplate: (text) => fill(text, true),
+      fillQuestion: (text) => fill(text),
+      attachFromCatalog(attachment) {
+        if (busy || files.some((file) => file.name === attachment.name)) return false
+        setFiles((current) => [...current, attachment])
+        return true
+      },
+    }
+  }, [busy, cancelVoice, files])
 
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

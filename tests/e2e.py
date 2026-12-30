@@ -14,6 +14,7 @@ from pypdf import PdfReader
 from tavily import TavilyClient
 
 from app.history import TaskHistory
+from app.services.reply_extras import FALLBACK_FOLLOW_UPS
 from app.tools.ragflow import TimedRAGFlow
 from tests.e2e_fixtures import AUTH_HEADERS, TEST_PUBLIC_URL, TEST_ROOT, KnowledgeFixture, make_app, make_fixtures
 from tests.e2e_mineru import mineru_test_transport
@@ -79,6 +80,9 @@ def run_api():
         task = complete_streamed_task(client, response.json())
         assert task["state"] == "completed", task
         assert task["reply_style"] == "friendly" and task["chat_reply"].startswith("这份我整理好啦。")
+        assert task["reply_points"][:2] == ["已核对附件与业务数据库的销量。", "统计口径有差异，数值分别列示。"]
+        assert "口径存在差异" in task["reply_caveat"]
+        assert task["reply_follow_ups"] == list(FALLBACK_FOLLOW_UPS)
         calls = [event["tool"] for event in task["events"] if event["kind"] == "tool"]
         assert calls == [
             "search_web", "lookup_monthly_sales", "search_knowledge",
@@ -153,6 +157,17 @@ def run_api():
         assert follow_up_task["chat_reply"].startswith("我已完成研报整理。")
         assert urls[1] in follow_up_task["markdown"]
         assert not any(event["kind"] == "tool" for event in follow_up_task["events"])
+        answer = client.post("/api/tasks", data={
+            "question": "毛利率是什么意思", "session_id": task["session_id"],
+        }).raise_for_status().json()
+        with client.websocket_connect(f"/ws/{answer['id']}") as ws:
+            while answer["state"] in {"queued", "running"}:
+                answer = ws.receive_json()
+        assert answer["state"] == "completed" and answer["mode"] == "answer" and answer["chat_reply"]
+        assert answer["reply_points"] == ["营业收入扣除营业成本可得毛利。", "用毛利除以营业收入得到毛利率。"]
+        assert "证据缺口" in answer["reply_caveat"]
+        assert answer["reply_follow_ups"] == list(FALLBACK_FOLLOW_UPS)
+        assert not answer["files"]
         cancel = client.post("/api/tasks", data={"question": "取消测试"}).json()
         blocked = client.post("/api/tasks", data={"question": "并发追问", "session_id": cancel["session_id"]})
         assert blocked.status_code == 409
@@ -180,7 +195,8 @@ def run_api():
         assert conversations[0]["turns"][0]["sources"] == ["web"]
         assert restarted.get(f"/api/tasks/{interrupted}").json()["state"] == "failed"
         turns = conversations[2]["turns"]
-        assert [turn["task"]["id"] for turn in turns] == [task["id"], follow_up_task["id"]]
+        assert [turn["task"]["id"] for turn in turns] == [task["id"], follow_up_task["id"], answer["id"]]
+        assert turns[2]["task"] == answer
         assert turns[0]["question"] == "生成 2026 年 10 月国内零售销量持久化测试研报"
         assert all("timeRange" not in turn and "sources" not in turn for turn in turns)
         assert turns[0]["attachments"] == ["样例.docx", "扫描样例.pdf", "销量.xlsx"]
@@ -200,6 +216,7 @@ def run_api():
         assert restarted.get(urls[1]).status_code == restarted.get(urls[2]).status_code == 200
     print("PASS: Specialists, uploads, citations, exports, follow-up, cancellation and SQLite history without drafts")
     print("PASS: Friendly and professional reply styles are saved independently across follow-up and restart")
+    print("PASS: Research and direct answer reply extras use verified-body fallbacks and survive restart")
 
 
 if __name__ == "__main__":

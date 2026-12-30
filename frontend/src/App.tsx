@@ -265,7 +265,8 @@ export function App() {
             }}><HistoryIcon name="panelRightOpen" /></button>
           {pendingConversation ? <p className="notice" role="status">{detailError || '正在读取会话…'}</p>
             : <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling} reconnecting={reconnecting}
-              onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />}
+              onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw}
+              onFollowUp={(text) => { composer.current?.fillQuestion(text) }} />}
           <Composer key={draftKey} ref={composer} draft={draft} autoFocus={draftKey > 0} task={task}
             availability={model && status === 'online' ? { deepseek: model.has_key } : availability}
             submitting={submitting || pendingConversation} cancelling={cancelling} error={error}

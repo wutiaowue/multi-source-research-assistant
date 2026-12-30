@@ -170,7 +170,6 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .chat-markdown, .chat-draft { overflow-wrap: anywhere; }
 .chat-markdown { margin-top: 6px; }
 .chat-markdown p { margin: 0 0 8px; }
-.chat-reply { margin: 6px 0 8px; }
 .chat-draft { margin: 8px 0; }
 .chat-draft small { display: block; color: var(--muted); }
 .chat-draft > div { white-space: pre-wrap; }
@@ -208,7 +207,7 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .attachment-button:disabled { opacity: .64; }
 .model-switch { gap: 6px; min-width: 0; }
 .model-usage { display: grid; place-items: center; width: 24px; align-self: stretch; border-radius: 4px; }
-.attachment-button:hover:enabled, .model-switch:hover, .model-options button:is(:hover, [aria-current]), .model-manage:hover { background: var(--selected); }
+.attachment-button:hover:enabled, .model-switch:hover, .model-options button:is(:hover, [aria-current]), .model-manage:hover, .follow-up:hover:enabled { background: var(--selected); }
 .model-switch-label { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
 .model-ring { flex: none; color: var(--accent); }
 .model-ring[data-state=warn] { color: var(--alert); }

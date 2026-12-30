@@ -26,13 +26,15 @@ from ..agent.prompts import (
 )
 from ..config import ROOT, Settings
 from ..evidence import web_url
+from ..models import ModelConfig
 from ..tools.tavily import MAX_WEB_QUERIES, MAX_WEB_READS
 from .context import EVIDENCE_GAP_PREFIX, task_context
 from .context_compact import force_compact, is_context_overflow, maybe_compact
-from .reports import deliver_report
+from .reply_extras import build_reply_extras
+from .reports import build_chat_reply, deliver_report
 from .rulebooks import rulebook_context
 from .session_state import session_context
-from .state import ResearchTask, Session
+from .state import DEFAULT_REPLY_STYLE, ResearchTask, Session
 
 if TYPE_CHECKING:
     from .tasks import TaskService
@@ -166,7 +168,8 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
             elif result.lstrip().startswith(CLARIFICATION) or (
                 result.lstrip().startswith(DIRECT_ANSWER) and task.mode != "research"
             ):
-                await deliver_answer(task, result, session, finish_context)
+                await deliver_answer(task, result, session, finish_context, chat_settings, task.reply_style,
+                                     task.model_config)
             else:
                 result = result.lstrip().removeprefix(DIRECT_ANSWER).lstrip()
                 await deliver_report(task, result, session.evidence, service.settings.public_base_url, service.data_dir,
@@ -192,15 +195,21 @@ async def execute(service: TaskService, task: ResearchTask, session: Session):
 
 
 async def deliver_answer(task: ResearchTask, result: str, session: Session,
-                         finish_context: Callable[[], Awaitable[None]]):
+                         finish_context: Callable[[], Awaitable[None]], chat_settings: Settings | None = None,
+                         reply_style: str = DEFAULT_REPLY_STYLE, model: ModelConfig | None = None):
     body = result.lstrip().removeprefix(DIRECT_ANSWER).removeprefix(CLARIFICATION).strip()
     if scope := DRAFT_SCOPE.search(body):
         body = body[:scope.start()].rstrip()
     if not body:
         raise ValueError("模型未返回答案正文")
+    body, index = session.evidence.resolve(body, include_materials=True)
+    chat_reply = await build_chat_reply(task, body, [], chat_settings, reply_style, model)
+    extras = await build_reply_extras(task, body, [], chat_settings, reply_style, model)
+    task.reply_points, task.reply_caveat, task.reply_follow_ups = extras.points, extras.caveat, extras.follow_ups
     await finish_context()
     task.mode = "answer"
-    task.markdown, task.evidence = session.evidence.resolve(body, include_materials=True)
+    task.markdown, task.evidence = body, index
+    task.chat_reply = chat_reply
     task.settle("completed", "已回答")
 
 

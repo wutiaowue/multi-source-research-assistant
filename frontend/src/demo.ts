@@ -3,7 +3,7 @@ import { compactThreshold, sessionContextTokens } from './lib/context-ring'
 import type { ModelInput } from './lib/models'
 import { demoChatReplies, normalizeReplyStyle } from './lib/reply-styles'
 import type { ActiveTask, ModelList, ResearchTask, TaskEvent, Upload, UploadCatalogResponse } from './types'
-import { demoStatus, samples } from './demo-data'
+import { demoAnswer, demoResearchExtras, demoStatus, samples } from './demo-data'
 
 const modelCatalog: ModelList = {
   default: 'deepseek-flash',
@@ -82,7 +82,9 @@ function advanceQueue() {
       delete task.draft
       task.markdown = entry.result
       task.usage = { input_tokens: 14000, output_tokens: 560 }
-      task.chat_reply = demoChatReplies[normalizeReplyStyle(task.reply_style)]
+      task.chat_reply = task.mode === 'answer' ? '我先说明毛利率的含义，再给出计算方法。'
+        : demoChatReplies[normalizeReplyStyle(task.reply_style)]
+      Object.assign(task, task.mode === 'answer' ? demoAnswer : demoResearchExtras)
     } else {
       task.state = 'running'
       if (elapsed >= draftAt) task.draft = entry.result.slice(0, Math.ceil((elapsed - draftAt + 1) * entry.result.length / 2200))
@@ -164,12 +166,14 @@ function startTask(body: FormData) {
       attachments.push(name)
     }
   }
+  const direct = attachments.length === 0 && /^(?:什么是毛利率|毛利率是什么意思)[？?。]?$/.test(prompt.trim())
   const sample = /附件|上传的文件/.test(prompt) ? samples.document
     : /销量|销售/.test(prompt) ? samples.sales
       : /搜索产品|竞品/.test(prompt) ? samples.competitors : samples.industry
   const task: ResearchTask = {
     id: demoId(),
     model: config.id,
+    mode: direct ? 'answer' : 'research',
     reply_style: replyStyle,
     sent_at: new Date().toISOString(),
     session_id: typeof previousSession === 'string' ? previousSession : demoId(),
@@ -178,7 +182,7 @@ function startTask(body: FormData) {
     markdown: '',
     files: [],
   }
-  const result = `# ${sample.title} · 样例研报
+  const result = direct ? demoAnswer.markdown : `# ${sample.title} · 样例研报
 
 > 演示使用虚构样例。主智能体按问题决定是否委派专家。附件仅展示文件名。
 
@@ -198,7 +202,10 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
     : sample === samples.sales ? 'lookup_monthly_sales' : 'search_web'
   const action = tool === 'read_uploaded_file' ? '读取样例附件'
     : tool === 'lookup_monthly_sales' ? '查询样例业务数据' : '检索样例资料'
-  const progress: TaskEvent[] = [
+  const progress: TaskEvent[] = direct ? [
+    { kind: 'running', message: '开始演示' },
+    { kind: 'completed', message: '已回答' },
+  ] : [
     { kind: 'running', message: '开始演示' },
     { kind: 'tool', tool, step_id: 1, message: `正在${action}` },
     { kind: 'tool_result', tool, step_id: 1, phase: 'done', duration_ms: 600, message: `${action}完成` },
@@ -210,11 +217,11 @@ ${typeof previousSession === 'string' ? '这是同一会话中的一次追问演
   const used = sessionContextTokens(earlier)
   const threshold = compactThreshold(config.context_window, config.compact_threshold)
   const total = used + 14560
-  if (used + 10000 >= threshold) progress.splice(3, 0, {
+  if (!direct && used + 10000 >= threshold) progress.splice(3, 0, {
     kind: 'compact', message: '本轮样例上下文已压缩，继续核对资料。',
     summary_chars: 60, summary_tokens: 64, baseline_tokens: 112, usage_before_reset: 10000,
   })
-  else if (total >= threshold) progress.splice(-1, 0,
+  else if (!direct && total >= threshold) progress.splice(-1, 0,
     { kind: 'compact', after_turn: true,
       message: `上下文已用 ${total.toLocaleString()} / 阈值 ${threshold.toLocaleString()}，开始压缩前情` },
     { kind: 'compact', message: '已压缩样例上下文。历史报告仍可查看。',

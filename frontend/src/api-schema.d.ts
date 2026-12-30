@@ -124,6 +124,12 @@ export interface components {
             markdown: string;
             /** Chat Reply */
             chat_reply?: string;
+            /** Reply Points */
+            reply_points?: string[];
+            /** Reply Caveat */
+            reply_caveat?: string;
+            /** Reply Follow Ups */
+            reply_follow_ups?: string[];
             /**
              * Reply Style
              * @enum {string}

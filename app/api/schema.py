@@ -43,6 +43,9 @@ class ResearchTaskResponse(TypedDict):
     notice: NotRequired[str]
     markdown: str
     chat_reply: NotRequired[str]
+    reply_points: NotRequired[list[str]]
+    reply_caveat: NotRequired[str]
+    reply_follow_ups: NotRequired[list[str]]
     reply_style: NotRequired[ReplyStyle]
     model: NotRequired[str]
     draft: NotRequired[str]

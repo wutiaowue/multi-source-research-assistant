@@ -1,5 +1,20 @@
 import type { HealthSources } from './lib/source-health'
-import type { DailyNewsResponse } from './types'
+import type { DailyNewsResponse, ResearchTask } from './types'
+
+type DemoExtras = Pick<ResearchTask, 'reply_points' | 'reply_caveat' | 'reply_follow_ups'>
+
+export const demoResearchExtras: DemoExtras = {
+  reply_points: ['结论依据为静态样例资料。', '样例观察与待核对事项已分别列出。'],
+  reply_caveat: '演示使用虚构样例。',
+  reply_follow_ups: ['把这份结果整理成记录', '换个来源再核对一次', '继续追问更细的数据'],
+}
+
+export const demoAnswer: DemoExtras & Pick<ResearchTask, 'markdown'> = {
+  markdown: '毛利率是**毛利占营业收入的比例**。计算时，先用营业收入减去营业成本，再除以营业收入。\n\n它衡量每笔收入扣除营业成本后能留下多少，未扣除期间费用。',
+  reply_points: ['毛利率以营业收入为分母。', '毛利由营业收入减去营业成本得到。'],
+  reply_caveat: '计算毛利率时未扣除期间费用。',
+  reply_follow_ups: ['用一个例子算毛利率', '比较毛利率和净利率', '解释毛利率下降的常见原因'],
+}
 
 const sampleSources: HealthSources = {
   tavily: { configured: true, ok: true, latency_ms: 118 },

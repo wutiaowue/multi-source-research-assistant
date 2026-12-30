@@ -44,6 +44,9 @@ class ResearchTask:
     revision: int = 0
     notice: str = ""
     chat_reply: str = ""
+    reply_points: list[str] = field(default_factory=list)
+    reply_caveat: str = ""
+    reply_follow_ups: list[str] = field(default_factory=list)
     reply_style: str = DEFAULT_REPLY_STYLE
     model: str = BUILTIN_MODEL
     model_config: ModelConfig | None = field(default=None, repr=False)
@@ -109,6 +112,13 @@ class ResearchTask:
             self.state = state
             self.publish(state, message)
 
+    def reply_extras_snapshot(self):
+        return {key: value for key, value in (
+            ("reply_points", self.reply_points),
+            ("reply_caveat", self.reply_caveat),
+            ("reply_follow_ups", self.reply_follow_ups),
+        ) if value}
+
     def snapshot(self, *, include_draft: bool = True):
         usage = {} if self.state == "running" and self.waiting_for_usage else self.usage
         return {
@@ -123,6 +133,7 @@ class ResearchTask:
             "reply_style": self.reply_style,
             "model": self.model,
             **({"chat_reply": self.chat_reply} if self.chat_reply and self.state == "completed" else {}),
+            **(self.reply_extras_snapshot() if self.state == "completed" else {}),
             **({"draft": self.draft} if include_draft and self.state == "running" and self.draft else {}),
             **({"markdown_normalized": True} if self.markdown_normalized else {}),
         }

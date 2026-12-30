@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { HistoryIcon } from './ConversationMenu'
@@ -9,10 +9,22 @@ import { UserMessage } from './UserMessage'
 import { active, statusText } from '../lib/history'
 import { remarkReportFields, reportSummary } from '../lib/report-format'
 import { shouldShowScrollToLatest } from '../lib/scroll-to-latest'
+import { styleVariable } from '../lib/style-names'
 import { taskTimeline } from '../lib/task-progress'
 import type { ResearchTask, Turn } from '../types'
 
 const stepIcons = { running: '›', done: '✓', failed: '!', stopped: '×' }
+const shanghaiTime = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+const ink = styleVariable('--ink')
+const accent = styleVariable('--accent')
+const followUpStyle: CSSProperties = {
+  display: 'inline-flex', alignItems: 'center', gap: 6,
+  minHeight: 'clamp(36px, 604px - 100vw, 44px)', minWidth: 0, padding: '6px 12px',
+  border: `1px solid ${styleVariable('--line')}`, borderRadius: 999,
+  color: ink, fontSize: 13, textAlign: 'left',
+}
 
 function elapsedLabel(duration: number) {
   if (duration < 1000) return `${duration}ms`
@@ -51,37 +63,64 @@ function TaskProgress({ task, reconnecting }: { task: ResearchTask; reconnecting
   </details>
 }
 
-const AssistantMessage = memo(function AssistantMessage({ task, onPreview, reconnecting }: {
+const AssistantMessage = memo(function AssistantMessage({ task, onPreview, reconnecting, isLatest, pending, onFollowUp }: {
   task: ResearchTask; onPreview: Props['onPreview']; reconnecting: boolean
+  isLatest: boolean; pending: boolean; onFollowUp: Props['onFollowUp']
 }) {
   const markdown = task.state === 'completed' && typeof task.markdown === 'string' ? task.markdown : ''
   const report = task.mode !== 'answer'
   const summary = report && Array.from(markdown.replace(/\]\(<[^>]+>\)/gu, ']')).length > 800 ? reportSummary(markdown).text : ''
   const plugins = !report || task.markdown_normalized ? [remarkGfm] : [remarkGfm, remarkReportFields]
+  const sentAt = Date.parse(task.sent_at ?? '')
+  const followUps = task.state === 'completed' && isLatest ? task.reply_follow_ups?.slice(0, 3) : undefined
   return (
-    <div className="message assistant-message">
-      <RobotAvatar className="assistant-mark" />
-      <div className="assistant-copy">
-        <span className="message-name">多源研报助手</span>
-        <TaskProgress task={task} reconnecting={reconnecting} />
-        {task.state === 'completed' && <>
-          <div className="chat-markdown">
-            <Markdown remarkPlugins={plugins}>{summary || markdown || '已完成。'}</Markdown>
-          </div>
-          <MaterialEvidence evidence={task.evidence} />
-          {report && task.chat_reply && <p className="chat-reply">{task.chat_reply}</p>}
-          <small className="task-usage">
-            {task.model || '默认模型'}{task.usage && <> · Token · 输入 {task.usage.input_tokens.toLocaleString('zh-CN')}，输出 {task.usage.output_tokens.toLocaleString('zh-CN')}</>}
-          </small>
-          {report && markdown && <button type="button" className="report-link" aria-controls="report-preview"
-            onClick={(event) => onPreview(task, event.currentTarget)}>查看研报 <span aria-hidden>↗</span></button>}
-        </>}
-        {task.state === 'failed' && <p className="notice">{task.notice || task.events.at(-1)?.message || '任务执行失败'}</p>}
-        {task.state === 'running' && task.draft && (report ? <section className="chat-draft" aria-label="研报草稿">
-          <small>草稿 · 口径核对中</small>
-          <div>{task.draft}</div>
-        </section> : <div className="chat-markdown"><Markdown remarkPlugins={[remarkGfm]}>{task.draft}</Markdown></div>)}
+    <div>
+      <div className="message assistant-message">
+        <RobotAvatar className="assistant-mark" />
+        <div className="assistant-copy">
+          <span className="message-name">多源研报助手</span>
+          {task.state === 'completed' && task.chat_reply && <p className="chat-reply" style={{ margin: '6px 0 8px' }}>{task.chat_reply}</p>}
+          <TaskProgress task={task} reconnecting={reconnecting} />
+          {task.state === 'completed' && <>
+            <div className="chat-markdown">
+              <Markdown remarkPlugins={plugins}>{summary || markdown || '已完成。'}</Markdown>
+            </div>
+            <MaterialEvidence evidence={task.evidence} />
+            {!!task.reply_points?.length && <section className="reply-points-section" aria-label="核验结果">
+              <p style={{ margin: '10px 0 4px', fontSize: 13, fontWeight: 650, color: ink }}>核验结果</p>
+              <ul className="reply-points" style={{
+                margin: '0 0 8px', paddingInlineStart: '1.25em', listStyle: 'disc', lineHeight: 1.75,
+                fontSize: 'clamp(13.5px, 100vw - 546.5px, 14px)', color: accent,
+              }}>
+                {task.reply_points.map((point) => <li key={point} style={{ margin: '2px 0' }}><span style={{ color: ink }}>{point}</span></li>)}
+              </ul>
+            </section>}
+            {task.reply_caveat && <p className="reply-caveat" style={{ margin: '8px 0 6px', fontSize: 13, lineHeight: 1.7, color: ink }}>
+              <strong>小提示：</strong>{task.reply_caveat}
+            </p>}
+            <small className="task-usage">
+              {task.model || '默认模型'}{task.usage && <> · Token · 输入 {task.usage.input_tokens.toLocaleString('zh-CN')}，输出 {task.usage.output_tokens.toLocaleString('zh-CN')}</>}
+              {Number.isFinite(sentAt) && <> · <time dateTime={task.sent_at}>{shanghaiTime.format(sentAt)}</time></>}
+            </small>
+            {report && markdown && <button type="button" className="report-link" aria-controls="report-preview"
+              onClick={(event) => onPreview(task, event.currentTarget)}>查看研报 <span aria-hidden>↗</span></button>}
+          </>}
+          {task.state === 'failed' && <p className="notice">{task.notice || task.events.at(-1)?.message || '任务执行失败'}</p>}
+          {task.state === 'running' && task.draft && (report ? <section className="chat-draft" aria-label="研报草稿">
+            <small>草稿 · 口径核对中</small>
+            <div>{task.draft}</div>
+          </section> : <div className="chat-markdown"><Markdown remarkPlugins={[remarkGfm]}>{task.draft}</Markdown></div>)}
+        </div>
       </div>
+      {!!followUps?.length && <div className="follow-ups" role="group" aria-label="建议追问" style={{
+        display: 'flex', flexWrap: 'wrap', gap: 8, margin: '8px 0 4px',
+        paddingInlineStart: 'clamp(0px, 100vw - 560px, 36px)',
+      }}>
+        {followUps.map((text) => <button key={text} type="button" className="follow-up"
+          style={{ ...followUpStyle, opacity: pending ? .6 : undefined }} disabled={pending} onClick={() => onFollowUp(text)}>
+          <span style={{ overflowWrap: 'anywhere' }}>{text}</span><span aria-hidden style={{ color: accent }}>↗</span>
+        </button>)}
+      </div>}
     </div>
   )
 })
@@ -93,9 +132,10 @@ type Props = {
   onPreview: (task: ResearchTask, opener: HTMLButtonElement) => void
   onEdit: (turn: Turn, question: string) => Promise<boolean>
   onRecall: (turn: Turn) => void
+  onFollowUp: (text: string) => void
 }
 
-export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, onRecall }: Props) {
+export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, onRecall, onFollowUp }: Props) {
   const [editing, setEditing] = useState<string>()
   const [showJump, setShowJump] = useState(false)
   const thread = useRef<HTMLDivElement>(null)
@@ -184,7 +224,8 @@ export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, 
             <UserMessage turn={turn} pending={pending} editing={editing === turn.task.id}
               blocked={active(task) && task?.id !== turn.task.id}
               onToggle={(open) => setEditing(open ? turn.task.id : undefined)} onEdit={onEdit} onRecall={onRecall} />
-            <AssistantMessage task={turn.task} onPreview={onPreview} reconnecting={reconnecting.has(turn.task.id)} />
+            <AssistantMessage task={turn.task} onPreview={onPreview} reconnecting={reconnecting.has(turn.task.id)}
+              isLatest={turn.task.id === task?.id} pending={pending} onFollowUp={onFollowUp} />
           </article>)}
         </div>}
       </div>

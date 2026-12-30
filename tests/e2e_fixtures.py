@@ -110,6 +110,8 @@ def factory(settings, checkpointer):
             "## 核心结论\n\n"
             "**销量**：见下表。\n"
             "**口径**：与附件一致。\n\n"
+            "- 已核对附件与业务数据库的销量。\n"
+            "- 统计口径有差异，数值分别列示。\n\n"
             "公开资料 [[E1]]、扫描件 [[E2]]、原始行 [[E5]]。未知编号 [[E999]]。\n\n"
             "| 月份 | 销量 |\n|---|---:|\n| 10 月 | 42 |\n\n"
             "```scope-check\n"
@@ -119,6 +121,11 @@ def factory(settings, checkpointer):
             '"definition":"中国境内终端消费者的购车数量","evidence":"E2"}]\n```'
         ), usage_metadata={"input_tokens": 300, "output_tokens": 100, "total_tokens": 400}),
         AIMessage(content="# 追问结果\n\n已复核。[[E2]]"),
+        AIMessage(content=(
+            "【直接回答】\n毛利率是毛利占营业收入的比例。\n\n"
+            "## 计算依据\n\n- 营业收入扣除营业成本可得毛利。\n- 用毛利除以营业收入得到毛利率。\n\n"
+            "现有证据不足以核实具体业务的成本明细。"
+        )),
     ]
     return build_agent(settings, checkpointer, model=Model(responses=responses))
 
