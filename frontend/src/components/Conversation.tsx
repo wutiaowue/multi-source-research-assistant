@@ -52,7 +52,7 @@ function TaskProgress({ task, reconnecting }: { task: ResearchTask; reconnecting
 }
 
 const AssistantMessage = memo(function AssistantMessage({ task, onPreview, reconnecting }: {
-  task: ResearchTask; onPreview: (task: ResearchTask) => void; reconnecting: boolean
+  task: ResearchTask; onPreview: Props['onPreview']; reconnecting: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
   const fullId = useId()
@@ -82,7 +82,8 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview, recon
           <small className="task-usage">
             {task.model || '默认模型'}{task.usage && <> · Token · 输入 {task.usage.input_tokens.toLocaleString('zh-CN')}，输出 {task.usage.output_tokens.toLocaleString('zh-CN')}</>}
           </small>
-          {report && markdown && <button type="button" className="report-link" onClick={() => onPreview(task)}>查看研报 <span aria-hidden>↗</span></button>}
+          {report && markdown && <button type="button" className="report-link" aria-controls="report-preview"
+            onClick={(event) => onPreview(task, event.currentTarget)}>查看研报 <span aria-hidden>↗</span></button>}
         </>}
         {task.state === 'failed' && <p className="notice">{task.notice || task.events.at(-1)?.message || '任务执行失败'}</p>}
         {task.state === 'running' && task.draft && (report ? <section className="chat-draft" aria-label="研报草稿">
@@ -98,7 +99,7 @@ type Props = {
   turns: Turn[]
   pending: boolean
   reconnecting: ReadonlySet<string>
-  onPreview: (task: ResearchTask) => void
+  onPreview: (task: ResearchTask, opener: HTMLButtonElement) => void
   onEdit: (turn: Turn, question: string) => Promise<boolean>
   onRecall: (turn: Turn) => void
 }

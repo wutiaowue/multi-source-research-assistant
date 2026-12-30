@@ -1,14 +1,14 @@
-import { Fragment, memo, useId, useRef, useState, type Ref } from 'react'
+import { Fragment, memo, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { remarkReportFields } from '../lib/report-format'
 import { demoMode } from '../lib/api'
 import type { ResearchTask } from '../types'
 import { EmptyState } from './EmptyState'
+import { ErrorBoundary } from './ErrorBoundary'
+import { HistoryIcon } from './ConversationMenu'
 import { MaterialEvidence } from './MaterialEvidence'
 import { ReportNavigation } from './ReportNavigation'
-
-type Props = { report?: ResearchTask; ref: Ref<HTMLElement> }
 
 function ReportCitation({ href, label, name, excerpt }: { href?: string; label: string; name: string; excerpt?: string }) {
   const [open, setOpen] = useState(false)
@@ -23,14 +23,21 @@ function ReportCitation({ href, label, name, excerpt }: { href?: string; label: 
   </span>
 }
 
-export const ReportPreview = memo(function ReportPreview({ report, ref }: Props) {
-  const body = useRef<HTMLDivElement>(null)
+function ReportClose({ onClose }: { onClose: () => void }) {
+  return <button type="button" className="command-entry report-close" aria-label="收起研报预览" title="收起研报预览"
+    onClick={onClose}><HistoryIcon name="chevron" /></button>
+}
+
+const ReportContent = memo(function ReportContent({ report, body, onClose }: {
+  report?: ResearchTask; body: RefObject<HTMLDivElement | null>; onClose: () => void
+}) {
   if (report && typeof report.markdown !== 'string') throw new TypeError('报告正文格式无效')
   const showPrint = demoMode || !report?.files.some((file) => file.endsWith('.pdf'))
   return (
-    <aside className="report" aria-labelledby="report-title" ref={ref}>
+    <>
       <div className="report-header space-between">
-        <h2 id="report-title"><span className="report-heading-icon" aria-hidden>▤</span> 研报预览</h2>
+        <h2><HistoryIcon name="news" /> 研报预览</h2>
+        <ReportClose onClose={onClose} />
         {report && <nav className="downloads" aria-label="下载报告">
           {demoMode ? <a href={`data:text/markdown;charset=utf-8,${encodeURIComponent(report.markdown)}`}
             download="样例研报.md">Markdown ↓</a>
@@ -54,6 +61,48 @@ export const ReportPreview = memo(function ReportPreview({ report, ref }: Props)
       </Fragment>
         : <EmptyState className="empty-report" icon={<span className="document-icon" aria-hidden>▤</span>}
           description="生成的研报会显示在这里" />}
-    </aside>
+    </>
   )
+})
+
+export const ReportPreview = memo(function ReportPreview({ report, open, onClose }: {
+  report?: ResearchTask; open: boolean; onClose: () => void
+}) {
+  const panel = useRef<HTMLDialogElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const readingPosition = useRef<{ id?: string; top: number }>(undefined)
+  const reportId = report?.id
+
+  useLayoutEffect(() => {
+    const dialog = panel.current
+    if (!dialog) return
+    const viewport = window.matchMedia('(max-width: 900px)')
+
+    const sync = () => {
+      if (dialog.open && (!open || dialog.matches(':modal') !== viewport.matches)) {
+        readingPosition.current = { id: reportId, top: body.current?.scrollTop ?? 0 }
+        dialog.close()
+      }
+      if (!open || dialog.open) return
+      if (viewport.matches) dialog.showModal()
+      else dialog.show()
+      const position = readingPosition.current
+      if (position && position.id === reportId && body.current) body.current.scrollTop = position.top
+    }
+
+    sync()
+    viewport.addEventListener('change', sync)
+    return () => viewport.removeEventListener('change', sync)
+  }, [open, reportId])
+
+  return <dialog id="report-preview" ref={panel} className="report" aria-label="研报预览"
+    onCancel={(event) => { event.preventDefault(); onClose() }}>
+    <ErrorBoundary resetKey={report} fallback={(retry) => <>
+      <div className="report-header space-between"><h2>研报预览</h2><ReportClose onClose={onClose} /></div>
+      <EmptyState className="pane-error" role="alert" description="研报预览暂时无法显示"
+        action={{ label: '重试研报预览', run: retry }} />
+    </>}>
+      <ReportContent report={report} body={body} onClose={onClose} />
+    </ErrorBoundary>
+  </dialog>
 })

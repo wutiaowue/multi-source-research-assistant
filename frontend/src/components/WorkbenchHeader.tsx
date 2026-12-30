@@ -7,10 +7,11 @@ import { ThemeToggle } from './ThemeToggle'
 type Props = {
   status: 'checking' | 'online' | 'offline'
   themeButton: Ref<HTMLButtonElement>
+  reportPreview?: { open: boolean; toggle: (open: boolean) => void }
   onCommands: () => void
 }
 
-export function WorkbenchHeader({ status, themeButton, onCommands }: Props) {
+export function WorkbenchHeader({ status, themeButton, reportPreview, onCommands }: Props) {
   const commandShortcut = navigator.platform.startsWith('Mac') ? '⌘K' : 'Ctrl K'
   return (
     <header className="masthead space-between">
@@ -24,6 +25,11 @@ export function WorkbenchHeader({ status, themeButton, onCommands }: Props) {
         <HistoryIcon name="search" />
         <kbd aria-hidden>{commandShortcut}</kbd>
       </button>
+      {reportPreview && <button type="button" className="command-entry" aria-label="研报预览" title="研报预览"
+        aria-expanded={reportPreview.open} aria-controls="report-preview" onClick={(event) => {
+          event.currentTarget.focus({ preventScroll: true })
+          reportPreview.toggle(!reportPreview.open)
+        }}><HistoryIcon name="news" /><span>研报预览</span></button>}
       <ThemeToggle ref={themeButton} />
     </header>
   )

@@ -56,6 +56,7 @@ export function App() {
   const [draftKey, setDraftKey] = useState(0)
   const [draft, setDraft] = useState<Draft>()
   const [selection, setSelection] = useState<{ id: string; latest?: string }>()
+  const [reportOpen, setReportOpen] = useState(false)
   const [reconnecting, setReconnecting] = useState<ReadonlySet<string>>(() => new Set())
   const [dailyOpen, setDailyOpen] = useState(false)
   const [route, setRoute] = useState<AppRoute>(() => parseRoute(location.hash))
@@ -64,7 +65,6 @@ export function App() {
   const activeTasks = history.conversations.flatMap((item) => item.turns.filter((turn) => active(turn.task)).map(({ task }) => task))
   const queue = useActiveQueue(activeTasks.map(({ id, state }) => id + ':' + state).join(','), workbenchPanel === 'queue', queueSignal)
   const chatPanel = useRef<HTMLElement>(null)
-  const reportPanel = useRef<HTMLElement>(null)
   const themeButton = useRef<HTMLButtonElement>(null)
   const settingsButton = useRef<HTMLButtonElement>(null)
   const settingsOrigin = useRef<HTMLElement | null | undefined>(undefined)
@@ -170,12 +170,12 @@ export function App() {
     }
   }
 
-  const preview = useCallback((next: ResearchTask) => {
+  const preview = useCallback((next: ResearchTask, opener: HTMLButtonElement) => {
+    opener.focus({ preventScroll: true })
     setSelection({ id: next.id, latest: latest?.id })
-    if (reportPanel.current && reportPanel.current.getBoundingClientRect().top >= window.innerHeight) {
-      reportPanel.current.scrollIntoView({ block: 'start' })
-    }
+    setReportOpen(true)
   }, [latest?.id])
+  const closeReport = useCallback(() => setReportOpen(false), [])
 
   function changeReplyStyle(style: ReplyStyle) {
     setReplyStyle(style)
@@ -224,6 +224,7 @@ export function App() {
       {historyStatus !== 'loading' && activeTasks.map((task) => <TaskConnection key={task.id} task={task}
         onUpdate={reportTaskUpdate} onReconnect={reportReconnect} />)}
       <WorkbenchHeader status={status} themeButton={themeButton}
+        reportPreview={settingsOpen || dailyOpen ? undefined : { open: reportOpen, toggle: setReportOpen }}
         onCommands={() => setWorkbenchPanel('commands')} />
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
       <main className={settingsOpen ? 'workspace workspace-settings' : dailyOpen ? 'workspace workspace-daily' : 'workspace workspace-primary'}>
@@ -264,12 +265,7 @@ export function App() {
             onSubmit={send} onCancel={cancel} onOpenTemplates={() => setWorkbenchPanel('templates')}
             attachmentHistory={demoMode || currentConversation?.fromServer ? turns : undefined} />
         </section>
-        <ErrorBoundary resetKey={report} fallback={(retry) => <aside className="report" aria-label="研报预览" ref={reportPanel}>
-          <EmptyState className="pane-error" role="alert" description="研报预览暂时无法显示"
-            action={{ label: '重试研报预览', run: retry }} />
-        </aside>}>
-          <ReportPreview ref={reportPanel} report={report} />
-        </ErrorBoundary>
+        <ReportPreview report={report} open={reportOpen && !settingsOpen && !dailyOpen} onClose={closeReport} />
         {dailyOpen && <Suspense fallback={<section className="daily-page" role="status">正在加载 AI 日报…</section>}>
           <DailyNews onFetchFailed={reportDailyFailure} />
         </Suspense>}
