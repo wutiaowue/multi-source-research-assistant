@@ -115,7 +115,7 @@ const AssistantMessage = memo(function AssistantMessage({ task, onPreview, recon
         </div>
       </div>
       {!!followUps?.length && <div className="follow-ups" role="group" aria-label="建议追问" style={{
-        display: 'flex', flexWrap: 'wrap', gap: 8, margin: '8px 0 4px',
+        display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, margin: '8px 0 4px',
         paddingInlineStart: 'clamp(0px, 100vw - 560px, 36px)',
       }}>
         {followUps.map((text) => <button key={text} type="button" className="follow-up"
