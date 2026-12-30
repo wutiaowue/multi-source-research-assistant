@@ -5,12 +5,14 @@ import { HistoryIcon } from './ConversationMenu'
 import { EmptyState } from './EmptyState'
 import { MaterialEvidence } from './MaterialEvidence'
 import { RobotAvatar } from './RobotAvatar'
+import { TurnOutline } from './TurnOutline'
 import { UserMessage } from './UserMessage'
 import { active, statusText } from '../lib/history'
 import { remarkReportFields, reportSummary } from '../lib/report-format'
 import { shouldShowScrollToLatest } from '../lib/scroll-to-latest'
 import { styleVariable } from '../lib/style-names'
 import { taskTimeline } from '../lib/task-progress'
+import { activeTurnIndex } from '../lib/turn-outline'
 import type { ResearchTask, Turn } from '../types'
 
 const stepIcons = { running: '›', done: '✓', failed: '!', stopped: '×' }
@@ -138,15 +140,29 @@ type Props = {
 export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, onRecall, onFollowUp }: Props) {
   const [editing, setEditing] = useState<string>()
   const [showJump, setShowJump] = useState(false)
+  const [activeTurnId, setActiveTurnId] = useState<string>()
+  const [outlineViewport] = useState(() => typeof matchMedia === 'function'
+    ? matchMedia('screen and (min-width: 1200px)') : undefined)
+  const [outlineFits, setOutlineFits] = useState(outlineViewport?.matches ?? false)
   const thread = useRef<HTMLDivElement>(null)
   const messages = useRef<HTMLDivElement>(null)
   const followsLatest = useRef(true)
   const jumpVisible = useRef(false)
+  const highlightedTurn = useRef<string>(undefined)
   const scrollFrame = useRef<number>(undefined)
   const jumpTimer = useRef<number>(undefined)
   const task = turns.at(-1)?.task
   const editingTurn = turns.some((turn) => turn.task.id === editing)
   const hasTurns = turns.length > 0
+  const showOutline = turns.length >= 2 && outlineFits
+
+  useEffect(() => {
+    if (!outlineViewport) return
+    const update = () => setOutlineFits(outlineViewport.matches)
+    outlineViewport.addEventListener('change', update)
+    update()
+    return () => outlineViewport.removeEventListener('change', update)
+  }, [outlineViewport])
 
   const checkJump = useCallback(() => {
     if (scrollFrame.current !== undefined) return
@@ -155,11 +171,34 @@ export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, 
       const element = thread.current
       if (!element || jumpTimer.current !== undefined) return
       const visible = shouldShowScrollToLatest(element, followsLatest.current, jumpVisible.current)
-      if (visible === jumpVisible.current) return
-      jumpVisible.current = visible
-      setShowJump(visible)
+      if (visible !== jumpVisible.current) {
+        jumpVisible.current = visible
+        setShowJump(visible)
+      }
+      if (!outlineViewport?.matches || (messages.current?.childElementCount ?? 0) < 2) return
+      const articles = Array.from(element.querySelectorAll<HTMLElement>('[data-turn-id]'))
+      const { scrollTop, clientHeight, scrollHeight } = element
+      const origin = element.getBoundingClientRect().top - scrollTop
+      const index = scrollTop + clientHeight >= scrollHeight - 4 ? articles.length - 1
+        : activeTurnIndex(articles.map((article) => article.getBoundingClientRect().top - origin), scrollTop + 96)
+      const id = articles[index]?.dataset.turnId
+      if (id !== highlightedTurn.current) {
+        highlightedTurn.current = id
+        setActiveTurnId(id)
+      }
     })
-  }, [])
+  }, [outlineViewport])
+
+  const jumpToTurn = useCallback((taskId: string) => {
+    const element = thread.current
+    const article = element?.querySelector<HTMLElement>(`[data-turn-id="${CSS.escape(taskId)}"]`)
+    if (!element || !article) return
+    window.clearTimeout(jumpTimer.current)
+    jumpTimer.current = undefined
+    const top = article.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop - 12
+    element.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    checkJump()
+  }, [checkJump])
 
   const finishJump = useCallback(() => {
     if (jumpTimer.current === undefined) return
@@ -210,27 +249,32 @@ export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, 
   }, [task?.draft, editingTurn])
 
   return (
-    <div className="thread-shell" data-jump={hasTurns && showJump ? 'visible' : undefined}>
-      <div className="thread" ref={thread} onScroll={(event) => {
-        if (jumpTimer.current === undefined) {
-          const { scrollHeight, clientHeight, scrollTop } = event.currentTarget
-          followsLatest.current = scrollHeight - clientHeight - scrollTop < 120
-        }
-        checkJump()
-      }}>
-        {!hasTurns ? <EmptyState className="welcome" heading={<h1>我们要研究什么？</h1>}
-          icon={<RobotAvatar className="welcome-mark" alt="多源研报助手机器人标志" />} /> : <div className="turns" ref={messages}>
-          {turns.map((turn) => <article className="turn" key={turn.task.id}>
-            <UserMessage turn={turn} pending={pending} editing={editing === turn.task.id}
-              blocked={active(task) && task?.id !== turn.task.id}
-              onToggle={(open) => setEditing(open ? turn.task.id : undefined)} onEdit={onEdit} onRecall={onRecall} />
-            <AssistantMessage task={turn.task} onPreview={onPreview} reconnecting={reconnecting.has(turn.task.id)}
-              isLatest={turn.task.id === task?.id} pending={pending} onFollowUp={onFollowUp} />
-          </article>)}
-        </div>}
+    <div className={showOutline ? 'chat-main has-outline' : 'chat-main'}
+      style={{ display: 'grid', minWidth: 0, minHeight: 0,
+        gridTemplateColumns: showOutline ? '176px minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
+      {showOutline && <TurnOutline turns={turns} activeId={activeTurnId ?? turns[0]?.task.id} onJump={jumpToTurn} />}
+      <div className="thread-shell" data-jump={hasTurns && showJump ? 'visible' : undefined}>
+        <div className="thread" ref={thread} onScroll={(event) => {
+          if (jumpTimer.current === undefined) {
+            const { scrollHeight, clientHeight, scrollTop } = event.currentTarget
+            followsLatest.current = scrollHeight - clientHeight - scrollTop < 120
+          }
+          checkJump()
+        }}>
+          {!hasTurns ? <EmptyState className="welcome" heading={<h1>我们要研究什么？</h1>}
+            icon={<RobotAvatar className="welcome-mark" alt="多源研报助手机器人标志" />} /> : <div className="turns" ref={messages}>
+            {turns.map((turn) => <article className="turn" key={turn.task.id} data-turn-id={turn.task.id}>
+              <UserMessage turn={turn} pending={pending} editing={editing === turn.task.id}
+                blocked={active(task) && task?.id !== turn.task.id}
+                onToggle={(open) => setEditing(open ? turn.task.id : undefined)} onEdit={onEdit} onRecall={onRecall} />
+              <AssistantMessage task={turn.task} onPreview={onPreview} reconnecting={reconnecting.has(turn.task.id)}
+                isLatest={turn.task.id === task?.id} pending={pending} onFollowUp={onFollowUp} />
+            </article>)}
+          </div>}
+        </div>
+        {hasTurns && showJump && <button type="button" className="scroll-to-latest" aria-label="回到底部最新消息"
+          onClick={jumpToLatest}><HistoryIcon name="chevron" /><span>回到底部</span></button>}
       </div>
-      {hasTurns && showJump && <button type="button" className="scroll-to-latest" aria-label="回到底部最新消息"
-        onClick={jumpToLatest}><HistoryIcon name="chevron" /><span>回到底部</span></button>}
     </div>
   )
 }

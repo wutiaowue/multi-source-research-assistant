@@ -23,7 +23,6 @@
 :root {
   color-scheme: light;
   accent-color: var(--accent);
-  color: var(--ink);
   background: var(--canvas);
   font-family: "Inter", "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
   font-synthesis: none;
@@ -270,7 +269,7 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 .pane-error button { border: 1px solid var(--control); border-radius: 7px; padding: 5px 8px; }
 .document-icon { display: grid; place-items: center; width: 39px; height: 42px; border: 1px solid var(--control); border-radius: 7px; color: var(--accent); font-size: 19px; }
 .markdown { overflow: auto; flex: 1; padding: 18px clamp(14px, 2vw, 30px) 28px; line-height: 1.72; font-size: 13px; overflow-wrap: anywhere; }
-.markdown h1, .markdown h2, .markdown h3 { margin: 1.1em 0 .5em; font-weight: 720; }
+.markdown :is(h1, h2, h3) { margin: 1.1em 0 .5em; font-weight: 720; }
 .markdown h1 { font-size: 21px; }
 .markdown h2 { font-size: 17px; }
 .markdown h3 { font-size: 15px; }
@@ -290,7 +289,8 @@ body:has(.connection-banner) { --connection-banner-height: 32px; }
 }
 .markdown table { margin: 12px 0; width: 100%; }
 .markdown th, .markdown td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
-.document-icon, .markdown th, .markdown pre { background: var(--tint); }
+.document-icon, .markdown :is(th, pre), .turn-outline-item:hover { background: var(--tint); }
+:root, .turn-outline-item:hover { color: var(--ink); }
 .markdown pre { overflow: auto; padding: 12px; }
 
 @media (max-width: 900px) {
