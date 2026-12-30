@@ -4,6 +4,9 @@ import { styleVariable } from '../lib/style-names'
 import { turnLabel } from '../lib/turn-outline'
 import type { Turn } from '../types'
 
+export const OUTLINE_WIDTH = 168
+export const OUTLINE_LEFT = 12
+
 const line = styleVariable('--line')
 const muted = styleVariable('--muted')
 const buttonStyle: CSSProperties = {
@@ -33,8 +36,9 @@ export const TurnOutline = memo(function TurnOutline({ turns, activeId, onJump }
   }, [activeId])
 
   return <nav ref={rail} className="turn-outline" aria-label="会话轮次导航" style={{
-    minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', padding: '12px 8px 12px 10px',
-    borderInlineEnd: `1px solid ${line}`, background: styleVariable('--paper'), color: muted,
+    position: 'absolute', left: OUTLINE_LEFT, top: 16, zIndex: 2,
+    width: OUTLINE_WIDTH, maxHeight: 'min(60%, 420px)', overflowY: 'auto', overscrollBehavior: 'contain',
+    padding: 8, borderRadius: 12, boxShadow: '0 8px 24px #152d2020', color: muted,
   }}>
     <ol style={{ display: 'grid', gap: 2 }}>{turns.map((turn, index) => {
       const selected = turn.task.id === activeId

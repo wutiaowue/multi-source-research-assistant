@@ -5,7 +5,7 @@ import { HistoryIcon } from './ConversationMenu'
 import { EmptyState } from './EmptyState'
 import { MaterialEvidence } from './MaterialEvidence'
 import { RobotAvatar } from './RobotAvatar'
-import { TurnOutline } from './TurnOutline'
+import { OUTLINE_LEFT, OUTLINE_WIDTH, TurnOutline } from './TurnOutline'
 import { UserMessage } from './UserMessage'
 import { active, statusText } from '../lib/history'
 import { remarkReportFields, reportSummary } from '../lib/report-format'
@@ -137,13 +137,13 @@ type Props = {
   onFollowUp: (text: string) => void
 }
 
+const OUTLINE_MIN_THREAD_WIDTH = 880 + 2 * (OUTLINE_WIDTH + OUTLINE_LEFT + 8)
+
 export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, onRecall, onFollowUp }: Props) {
   const [editing, setEditing] = useState<string>()
   const [showJump, setShowJump] = useState(false)
   const [activeTurnId, setActiveTurnId] = useState<string>()
-  const [outlineViewport] = useState(() => typeof matchMedia === 'function'
-    ? matchMedia('screen and (min-width: 1200px)') : undefined)
-  const [outlineFits, setOutlineFits] = useState(outlineViewport?.matches ?? false)
+  const [outlineFits, setOutlineFits] = useState(false)
   const thread = useRef<HTMLDivElement>(null)
   const messages = useRef<HTMLDivElement>(null)
   const followsLatest = useRef(true)
@@ -154,15 +154,7 @@ export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, 
   const task = turns.at(-1)?.task
   const editingTurn = turns.some((turn) => turn.task.id === editing)
   const hasTurns = turns.length > 0
-  const showOutline = turns.length >= 2 && outlineFits
-
-  useEffect(() => {
-    if (!outlineViewport) return
-    const update = () => setOutlineFits(outlineViewport.matches)
-    outlineViewport.addEventListener('change', update)
-    update()
-    return () => outlineViewport.removeEventListener('change', update)
-  }, [outlineViewport])
+  const showOutline = turns.length >= 3 && outlineFits
 
   const checkJump = useCallback(() => {
     if (scrollFrame.current !== undefined) return
@@ -175,7 +167,7 @@ export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, 
         jumpVisible.current = visible
         setShowJump(visible)
       }
-      if (!outlineViewport?.matches || (messages.current?.childElementCount ?? 0) < 2) return
+      if ((messages.current?.childElementCount ?? 0) < 2) return
       const articles = Array.from(element.querySelectorAll<HTMLElement>('[data-turn-id]'))
       const { scrollTop, clientHeight, scrollHeight } = element
       const origin = element.getBoundingClientRect().top - scrollTop
@@ -187,7 +179,7 @@ export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, 
         setActiveTurnId(id)
       }
     })
-  }, [outlineViewport])
+  }, [])
 
   const jumpToTurn = useCallback((taskId: string) => {
     const element = thread.current
@@ -212,7 +204,10 @@ export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, 
   useEffect(() => {
     const element = thread.current
     if (!element) return
-    const observer = new ResizeObserver(checkJump)
+    const observer = new ResizeObserver(() => {
+      setOutlineFits(element.clientWidth >= OUTLINE_MIN_THREAD_WIDTH)
+      checkJump()
+    })
     observer.observe(element)
     if (messages.current) observer.observe(messages.current)
     element.addEventListener('scrollend', finishJump)
@@ -249,11 +244,10 @@ export function Conversation({ turns, pending, reconnecting, onPreview, onEdit, 
   }, [task?.draft, editingTurn])
 
   return (
-    <div className={showOutline ? 'chat-main has-outline' : 'chat-main'}
-      style={{ display: 'grid', minWidth: 0, minHeight: 0,
-        gridTemplateColumns: showOutline ? '176px minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
-      {showOutline && <TurnOutline turns={turns} activeId={activeTurnId ?? turns[0]?.task.id} onJump={jumpToTurn} />}
-      <div className="thread-shell" data-jump={hasTurns && showJump ? 'visible' : undefined}>
+    <div className="chat-main" style={{ display: 'grid', minWidth: 0, minHeight: 0, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+      <div className="thread-shell" data-jump={hasTurns && showJump ? 'visible' : undefined}
+        style={{ position: 'relative', display: 'grid', minHeight: 0, minWidth: 0 }}>
+        {showOutline && <TurnOutline turns={turns} activeId={activeTurnId ?? turns[0]?.task.id} onJump={jumpToTurn} />}
         <div className="thread" ref={thread} onScroll={(event) => {
           if (jumpTimer.current === undefined) {
             const { scrollHeight, clientHeight, scrollTop } = event.currentTarget
