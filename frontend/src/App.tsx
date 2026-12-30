@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { Composer, type ComposerHandle } from './components/Composer'
 import type { PaletteView } from './components/CommandPalette'
 import { Conversation } from './components/Conversation'
+import { HistoryIcon } from './components/ConversationMenu'
 import { EmptyState } from './components/EmptyState'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ReportPreview } from './components/ReportPreview'
@@ -253,7 +254,14 @@ export function App() {
               if (!changes && item.id === history.selected) selectConversation(null)
             }} />
         </ErrorBoundary>
-        <section ref={chatPanel} className="chat" aria-label="研究对话" tabIndex={-1}>
+        <section ref={chatPanel} className="chat" aria-label="研究对话" tabIndex={-1}
+          style={reportOpen ? undefined : { gridTemplateRows: 'auto minmax(0, 1fr) auto' }}>
+          <button type="button" className="command-entry" aria-label="展开研报预览" title="展开研报预览"
+            style={{ justifySelf: 'end', margin: '10px 18px 0 0' }}
+            aria-expanded={reportOpen} aria-controls="report-preview" onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true })
+              setReportOpen(true)
+            }}><HistoryIcon name="back" /></button>
           {pendingConversation ? <p className="notice" role="status">{detailError || '正在读取会话…'}</p>
             : <Conversation key={history.selected} turns={turns} onPreview={preview} pending={submitting || cancelling} reconnecting={reconnecting}
               onEdit={(turn, value) => send(value, [], turn)} onRecall={withdraw} />}
