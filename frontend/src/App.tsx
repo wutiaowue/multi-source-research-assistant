@@ -10,6 +10,7 @@ import { Sidebar } from './components/Sidebar'
 import { TaskConnection } from './components/TaskConnection'
 import { Toast } from './components/Toast'
 import { WorkbenchHeader } from './components/WorkbenchHeader'
+import { WorkspaceLayout } from './components/WorkspaceLayout'
 import { useActiveQueue } from './hooks/useActiveQueue'
 import { useHealth } from './hooks/useHealth'
 import { useTasks } from './hooks/useTasks'
@@ -228,7 +229,7 @@ export function App() {
         reportPreview={settingsOpen || dailyOpen ? undefined : { open: reportOpen, toggle: setReportOpen }}
         onCommands={() => setWorkbenchPanel('commands')} />
       {status === 'offline' && <div className="connection-banner">{disconnectMessage}</div>}
-      <main className={settingsOpen ? 'workspace workspace-settings' : dailyOpen ? 'workspace workspace-daily' : 'workspace workspace-primary'}>
+      <WorkspaceLayout view={settingsOpen ? 'settings' : dailyOpen ? 'daily' : 'primary'} reportOpen={reportOpen}>
         <ErrorBoundary resetKey={history.selected} fallback={(retry) => <aside className="history" aria-label="工作台侧栏">
           <EmptyState className="pane-error" role="alert" description="会话历史暂时无法显示"
             action={{ label: '重试会话历史', run: retry }} />
@@ -285,7 +286,7 @@ export function App() {
               onSave: (value) => updateModels('', value), onDelete: (id) => updateModels(`/${encodeURIComponent(id)}`),
             }} />
         </Suspense>}
-      </main>
+      </WorkspaceLayout>
       {workbenchPanel && workbenchPanel !== 'queue' && workbenchPanel !== 'sources' && <Suspense fallback={null}>
         <CommandPalette conversations={history.conversations} current={pendingConversation ? undefined : currentConversation}
           initialView={workbenchPanel} onOpenSettings={() => openSettings()}
